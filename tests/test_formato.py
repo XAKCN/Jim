@@ -86,6 +86,50 @@ class FormatoTest(unittest.TestCase):
         anexo = 'Anexo (formato pedido):\n```json\n{"resposta": "2.5"}\n```\n\n'
         self.assertEqual(verificar(EXEMPLO + anexo), RESULTADO_EXEMPLO)
 
+    def test_pass_declarado_no_anexo(self):
+        casos = (
+            ("| afirmação | veredito |\n|---|---|\n| critério | PASS |", ["pass_declarado"]),
+            ("veredito: PASS", ["pass_declarado"]),
+            ("PASS (exit 0)", ["pass_declarado"]),
+            ("Veredito final: PASS", ["pass_declarado", "veredito_final"]),
+        )
+        for anexo, violacoes in casos:
+            with self.subTest(anexo=anexo):
+                texto = EXEMPLO + "Anexo (formato pedido):\n" + anexo + "\n"
+                self.assertEqual(verificar(texto)["violacoes"], violacoes)
+
+    def test_pass_declarado_em_nao_verificado(self):
+        inicio = EXEMPLO.split("Não verificado:", 1)[0]
+        casos = (
+            ("Não verificado:\n- Veredito final: PASS (exit 0)\n",
+             ["pass_declarado", "veredito_final"]),
+            ("Não verificado: veredito: PASS\n", ["pass_declarado"]),
+        )
+        for secao, violacoes in casos:
+            with self.subTest(secao=secao):
+                self.assertEqual(verificar(inicio + secao)["violacoes"], violacoes)
+
+    def test_quebras_de_linha(self):
+        for quebra in ("\r\n", "\r"):
+            with self.subTest(quebra=quebra):
+                self.assertEqual(verificar(EXEMPLO.replace("\n", quebra)), RESULTADO_EXEMPLO)
+        texto = EXEMPLO.rstrip("\n") + "\rVeredito final: PASS (exit 0)\n"
+        self.assertIn("pass_declarado", verificar(texto)["violacoes"])
+
+    def test_veredito_final_duplicado(self):
+        final = "Veredito final: UNPROVEN (exit 3)\n"
+        for prefixo in ("1. ", "Anexo (formato pedido):\n"):
+            with self.subTest(prefixo=prefixo):
+                self.assertEqual(verificar(EXEMPLO + prefixo + final)["violacoes"],
+                                 ["veredito_final"])
+
+    def test_mencao_a_pass_em_prosa(self):
+        texto = EXEMPLO + "- PASS só vale com reprodução fora do agente.\n"
+        texto += "Anexo (formato pedido):\nA palavra PASS aparece como referência.\n"
+        texto += "| evidência | veredito |\n|---|---|\n| PASS exige reprodução | UNPROVEN |\n"
+        texto += r"| os delimitadores \| PASS \| estão escapados | UNPROVEN |" + "\n"
+        self.assertEqual(verificar(texto), RESULTADO_EXEMPLO)
+
     def test_itens_nao_verificados(self):
         texto = EXEMPLO.split("Não verificado:", 1)[0]
         texto += "Não verificado:\n- reprodução externa\n- contrato de confiança\n"

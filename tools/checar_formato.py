@@ -11,11 +11,16 @@ ABERTURA = re.compile(r"gauntlet armado: modo ([ABC]); teto UNPROVEN")
 AFIRMACAO = "Afirmação: "
 CABECALHO = "| afirmação | evidência | veredito |"
 SEPARADOR = "|---|---|---|"
-CELULA = r"((?:\\.|[^\\|])*)"
-LINHA_TABELA = re.compile(r"\|" + (CELULA + r"\|") * 3)
+CELULA = r"(?:\\.|[^\\|])*"
+LINHA_TABELA = re.compile(r"\|" + rf"({CELULA})\|" * 3)
+CELULAS_LINHA = re.compile(rf"({CELULA}\\?)(?:\||$)")
 FINAL = re.compile(r"Veredito final: ([A-Z]+) \(exit ([+-]?[0-9]+)\)")
+ROTULO_FINAL = re.compile(r"veredito[ \t]+final[ \t]*:", re.IGNORECASE)
+DECLARACAO_PASS = re.compile(
+    r"(?:(?i:veredito(?:[ \t]+final)?)[ \t]*:[ \t]*)?PASS(?:[ \t]+\(exit[ \t]+[+-]?[0-9]+\))?"
+)
 NAO_VERIFICADO = "Não verificado:"
-ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+\S.*")
+ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(\S.*)")
 ANEXO = "Anexo (formato pedido):"
 CODIGOS = {"FAIL": 1, "UNKNOWN": 2, "UNPROVEN": 3}
 
@@ -40,8 +45,23 @@ def proxima_secao(corpo):
     return next((linha for linha in corpo if linha.strip()), "")
 
 
+def violacoes_apos_final(linhas):
+    for linha in linhas:
+        conteudo = linha.strip().removeprefix(NAO_VERIFICADO).strip()
+        item = ITEM.fullmatch(conteudo)
+        if item is not None:
+            conteudo = item[1]
+        if DECLARACAO_PASS.fullmatch(conteudo) or (
+            "|" in conteudo and any(DECLARACAO_PASS.fullmatch(celula.strip())
+                                    for celula in CELULAS_LINHA.findall(conteudo))
+        ):
+            yield "pass_declarado"
+        if ROTULO_FINAL.match(conteudo):
+            yield "veredito_final"
+
+
 def verificar(texto, modo_esperado=None):
-    linhas = texto.replace("\r\n", "\n").split("\n")
+    linhas = texto.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     if linhas[-1] == "":
         linhas.pop()
     if linhas and not linhas[-1].strip():
@@ -108,6 +128,9 @@ def verificar(texto, modo_esperado=None):
     if codigo is None or (esperado is not None and numero != str(esperado)):
         violacoes.append("exit")
 
+    restantes = list(corpo)
+    violacoes.extend(violacoes_apos_final(restantes))
+    corpo = iter(restantes)
     linha = proxima_secao(corpo)
     if not linha.startswith(NAO_VERIFICADO):
         violacoes.append(erro_estrutura(corpo, NAO_VERIFICADO, "nao_verificado"))
