@@ -26,7 +26,7 @@ Linhas em branco entre as seções são permitidas. Mantenha as linhas da tabela
 
 ## Gancho
 
-Ao receber `gauntlet` com o link do Jim ou desta página, detecte o ambiente e use o template. Esta página é a fonte única do protocolo.
+Ao receber `gauntlet` com o link do Jim ou desta página, detecte o ambiente e use o template. Esta página é a fonte única do protocolo. Para usar o Jim, não é preciso ler `src/`, `contract/` nem `tests/diferencial/casos/`.
 
 ## Detecte o ambiente
 
@@ -38,7 +38,7 @@ Com terminal, faça uma única sonda: `curl -sS -m 5 -o /dev/null -w '%{http_cod
 
 ## Passos do modo A
 
-A demo é um diagnóstico opcional da instalação. Para a tarefa avaliada, `jim provar` é obrigatório.
+A demo é um diagnóstico opcional da instalação. Para a tarefa avaliada, `jim provar` é obrigatório: escreva `jim.json` e a sonda na pasta da tarefa, usando o exemplo abaixo como modelo, e rode `jim provar --raiz <pasta da tarefa>`.
 
 Para rodar o exemplo mínimo, use o diretório que contém `exemplos/`. Se só tiver o link, salve os três blocos abaixo em `exemplos/minimo/`.
 
@@ -146,6 +146,3 @@ UNKNOWN nunca vira PASS. Quando houver a evidência que faltava, registre nova p
 - [CONTRATO.md](https://raw.githubusercontent.com/XAKCN/Jim/main/CONTRATO.md): semântica e CLI (seção 3).
 - [AGENTS.md](https://raw.githubusercontent.com/XAKCN/Jim/main/AGENTS.md): para agentes que editam o código.
 - [Exemplo mínimo](https://raw.githubusercontent.com/XAKCN/Jim/main/exemplos/minimo/LEIAME.md): comandos e códigos esperados.
-- [jim.json](https://raw.githubusercontent.com/XAKCN/Jim/main/exemplos/minimo/jim.json): critério e controle negativo.
-- [sonda.py](https://raw.githubusercontent.com/XAKCN/Jim/main/exemplos/minimo/sonda.py): instrumento.
-- [valor.txt](https://raw.githubusercontent.com/XAKCN/Jim/main/exemplos/minimo/valor.txt): entrada do instrumento.
