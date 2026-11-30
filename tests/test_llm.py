@@ -28,15 +28,30 @@ class DocumentacaoLLMTest(unittest.TestCase):
                 self.assertLess(len(dados), 9_000)
                 texto = dados.decode("utf-8")
                 for trecho in (
-                    "gauntlet armado: modo X (descrição curta); teto Y", "UNPROVEN",
-                    "gauntlet armado: modo A (terminal com rede); teto UNPROVEN até reprodução fora do agente",
-                    "gauntlet armado: modo B (só web); teto UNPROVEN",
-                    "gauntlet armado: modo C (terminal sem rede); teto UNPROVEN",
+                    "## Antes de enviar",
+                    "gauntlet armado: modo <A|B|C>; teto UNPROVEN",
+                    "gauntlet armado: modo A; teto UNPROVEN", "UNPROVEN",
                     "Modo A", "Modo B", "Modo C", "uvx --from git+https://github.com/XAKCN/Jim",
                 ):
                     self.assertIn(trecho, texto)
                 if nome == "llms.txt":
-                    self.assertEqual(texto.splitlines()[0], "# Jim")
+                    linhas = texto.splitlines()
+                    self.assertEqual(linhas[0], "# Jim")
+                    resumo = next(linha for linha in linhas[1:] if linha.strip())
+                    self.assertTrue(resumo.startswith("> "))
+                    self.assertIn("Anexo (formato pedido):", resumo)
+                    primeira_secao = next((linha for linha in linhas if linha.startswith("## ")), None)
+                    self.assertEqual(primeira_secao, "## Template de resposta obrigatório")
+
+    def test_rotulos_do_template(self):
+        for nome in ("llms.txt", "GAUNTLET.md", "AGENTS.md"):
+            with self.subTest(arquivo=nome):
+                texto = (RAIZ / nome).read_text(encoding="utf-8")
+                trecho = texto.split("## Template de resposta obrigatório\n", 1)
+                self.assertEqual(len(trecho), 2)
+                template = trecho[1].split("\n## ", 1)[0]
+                for rotulo in ("Afirmação:", "Veredito final:", "Não verificado:", "Anexo (formato pedido):"):
+                    self.assertIn(rotulo, template)
 
     def test_documentacao_sem_teto_pass(self):
         for nome in ("GAUNTLET.md", "llms.txt", "README.md", "AGENTS.md", "exemplos/minimo/LEIAME.md"):

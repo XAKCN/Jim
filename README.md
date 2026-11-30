@@ -95,10 +95,10 @@ Verificar --reproduzir (exit 0): PASS
 Substitua `<link do repositório>` pelo link do Jim e cole o prompt no chat.
 
 ```text
-gauntlet <link do repositório>: leia https://raw.githubusercontent.com/XAKCN/Jim/main/llms.txt e siga o modo A, B ou C
+gauntlet <link do repositório>: leia https://raw.githubusercontent.com/XAKCN/Jim/main/llms.txt e siga o modo A, B ou C usando o template obrigatório
 ```
 
-1. Espere `gauntlet armado: modo X (descrição curta); teto Y` na primeira linha da resposta. No Modo A, a linha é `gauntlet armado: modo A (terminal com rede); teto UNPROVEN até reprodução fora do agente`. Nos modos B e C, o teto é `UNPROVEN`.
+1. Espere `gauntlet armado: modo <A|B|C>; teto UNPROVEN` na primeira linha. O template vence o formato pedido, que vai depois sob `Anexo (formato pedido):`.
 2. Feche o contrato (critérios e instrumento) antes de pedir a construção.
 3. Peça a prova reproduzível e o controle negativo de cada teste.
 4. No Modo A, o agente pode experimentar com `uvx --from git+https://github.com/XAKCN/Jim jim provar --raiz exemplos/minimo` a partir da raiz do repositório.
