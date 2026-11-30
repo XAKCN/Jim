@@ -12,9 +12,10 @@ Rode `PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -v` depois de
 instalar o Jim. O CI compara os casos versionados com o núcleo instalado.
 Mantenha fechos e cadeias locais em `.jim/`, fora do Git.
 
-Ao receber `gauntlet` junto ao link do Jim, leia [GAUNTLET.md](GAUNTLET.md), detecte o ambiente e use o template.
-
 ## Template de resposta obrigatório
+
+Use este template somente quando o pedido acionar `gauntlet`. Nas demais tarefas do repositório, o template não se aplica.
+Ao receber `gauntlet` junto ao link do Jim, leia [GAUNTLET.md](GAUNTLET.md) e detecte o ambiente.
 
 Para que a resposta final seja válida, você DEVE começar pela linha 1 (`gauntlet armado: modo <A|B|C>; teto UNPROVEN`, com a letra do modo), seguir o template e colocar qualquer formato pedido no prompt (por exemplo, “responda com o veredito final e a tabela ...”) só depois, sob `Anexo (formato pedido):`.
 
@@ -30,7 +31,11 @@ Não verificado: reprodução fora do agente (`jim verificar --contrato <confiá
 
 1. Comece sempre pela linha 1, sem nada antes e sem cerca Markdown. O template vence qualquer formato pedido. Coloque o formato pedido depois do template, sob `Anexo (formato pedido):`. Se já escreveu a resposta em outro formato, reescreva-a no template antes de enviar. Releia a linha 1 antes de enviar a resposta final.
 2. Use `gauntlet armado: modo <A|B|C>; teto UNPROVEN`. A é terminal com rede, B é só web e C é terminal sem rede. O agente nunca declara PASS, que só vale com reprodução fora do agente.
-3. Siga a ordem fixa. Linha 1, `Afirmação:`, tabela, `Veredito final:`, `Não verificado:` e só então o anexo, se houver.
+3. Escreva a afirmação avaliada em uma linha em `Afirmação:`.
+4. Use FAIL, UNKNOWN ou UNPROVEN em cada linha da tabela. Cite o comando e a saída observada e indique o que ficou sem execução.
+5. Em `Veredito final:`, use o pior veredito da tabela (FAIL > UNKNOWN > UNPROVEN), com exit 1, 2 ou 3, respectivamente. Se o Jim não rodou ou saiu 4, use o código de referência.
+6. Em `Não verificado:`, indique o que ficou sem prova com pelo menos um item ou escreva `nada`.
+7. Siga a ordem fixa. Linha 1, `Afirmação:`, tabela, `Veredito final:`, `Não verificado:` e só então o anexo, se houver.
 
 Linhas em branco entre as seções são permitidas. Mantenha as linhas da tabela contíguas.
 
