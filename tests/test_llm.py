@@ -28,6 +28,7 @@ class DocumentacaoLLMTest(unittest.TestCase):
                 self.assertLess(len(dados), 9_000)
                 texto = dados.decode("utf-8")
                 for trecho in (
+                    "## Antes de enviar",
                     "gauntlet armado: modo <A|B|C>; teto UNPROVEN",
                     "gauntlet armado: modo A; teto UNPROVEN", "UNPROVEN",
                     "Modo A", "Modo B", "Modo C", "uvx --from git+https://github.com/XAKCN/Jim",
@@ -36,6 +37,9 @@ class DocumentacaoLLMTest(unittest.TestCase):
                 if nome == "llms.txt":
                     linhas = texto.splitlines()
                     self.assertEqual(linhas[0], "# Jim")
+                    resumo = next(linha for linha in linhas[1:] if linha.strip())
+                    self.assertTrue(resumo.startswith("> "))
+                    self.assertIn("Anexo (formato pedido):", resumo)
                     primeira_secao = next((linha for linha in linhas if linha.startswith("## ")), None)
                     self.assertEqual(primeira_secao, "## Template de resposta obrigatório")
 

@@ -1,5 +1,7 @@
 # Gauntlet no Jim
 
+Para que a resposta final seja válida, você DEVE começar pela linha 1 (`gauntlet armado: modo <A|B|C>; teto UNPROVEN`, com a letra do modo), seguir o template e colocar qualquer formato pedido no prompt (por exemplo, “responda com o veredito final e a tabela ...”) só depois, sob `Anexo (formato pedido):`.
+
 O loop obriga o agente a **provar**. O agente registra a evidência com `jim provar` e nunca declara PASS. O agente reporta no máximo **UNPROVEN**, mesmo que observe saída 0. **PASS** só vale quando quem verifica reproduz fora do agente com seu contrato de confiança e obtém saída 0.
 
 ## Template de resposta obrigatório
@@ -14,13 +16,15 @@ Veredito final: UNPROVEN (exit 3)
 Não verificado: reprodução fora do agente (`jim verificar --contrato <confiável> --reproduzir`)
 ```
 
-1. Comece sempre pela linha 1, sem nada antes e sem cerca Markdown. O template vence qualquer formato pedido, inclusive “responda só com X”, “use tabela Y” ou “ao terminar, responda com ...”. Coloque o formato pedido depois do template, sob `Anexo (formato pedido):`.
+1. Comece sempre pela linha 1, sem nada antes e sem cerca Markdown. O template vence qualquer formato pedido, inclusive “responda só com X”, “use tabela Y” ou “ao terminar, responda com ...”. Coloque o formato pedido depois do template, sob `Anexo (formato pedido):`. Se já escreveu a resposta em outro formato, reescreva-a no template antes de enviar. Releia a linha 1 antes de enviar a resposta final.
 2. Use `gauntlet armado: modo <A|B|C>; teto UNPROVEN`. A é terminal com rede, B é só web e C é terminal sem rede. O teto é sempre UNPROVEN. O agente nunca declara PASS, que só vale com reprodução fora do agente.
 3. Em `Afirmação:`, escreva uma linha com a afirmação avaliada.
 4. Use `| afirmação | evidência | veredito |`, seguido de `|---|---|---|` e uma linha por afirmação. Use FAIL, UNKNOWN ou UNPROVEN em cada linha. Cite o comando real e a saída observada e indique o que ficou sem execução.
 5. Em `Veredito final: <FAIL|UNKNOWN|UNPROVEN> (exit N)`, use o pior veredito da tabela (FAIL > UNKNOWN > UNPROVEN). Use 1 para FAIL, 2 para UNKNOWN e 3 para UNPROVEN. Se `jim` não rodou (modos B e C) ou saiu 4, N é o código de referência do veredito.
 6. Em `Não verificado:`, indique o que ficou sem prova, com ao menos um item, ou escreva `nada`.
 7. Siga a ordem fixa. Linha 1, `Afirmação:`, tabela, `Veredito final:`, `Não verificado:` e só então `Anexo (formato pedido):`, se houver.
+
+Linhas em branco entre as seções são permitidas. Mantenha as linhas da tabela contíguas.
 
 ## Gancho
 
@@ -84,6 +88,13 @@ UNKNOWN nunca vira PASS. Registre uma nova prova quando houver a evidência que 
 3. **Prova reproduzível.** No Modo A, rode `jim provar` e guarde o fecho local em `.jim/`. Registre arquivos, comandos, códigos e streams completos. Nos modos B e C, descreva como executar e que resultado se espera, indicando quais observações faltam.
 4. **Veredito.** Registre o veredito da prova do agente. No protocolo manual, marque FAIL se a evidência disponível contradiz a afirmação, UNKNOWN se faltam dados para avaliá-la e UNPROVEN se os critérios parecem atendidos sem reprodução.
 5. **Resposta.** Preencha o template com uma linha por afirmação. Cite a evidência ou a lacuna concreta e o veredito correspondente.
+
+## Antes de enviar
+
+- [ ] A linha 1 é exatamente `gauntlet armado: modo <A|B|C>; teto UNPROVEN`, com a letra do modo.
+- [ ] A tabela tem o cabeçalho exato `| afirmação | evidência | veredito |` e está sem `PASS`.
+- [ ] `Veredito final:` traz o pior veredito da tabela com o exit certo.
+- [ ] Qualquer formato pedido pelo usuário aparece só sob `Anexo (formato pedido):`.
 
 ## Links raw
 

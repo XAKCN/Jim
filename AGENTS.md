@@ -16,6 +16,8 @@ Ao receber `gauntlet` junto ao link do Jim, leia [GAUNTLET.md](GAUNTLET.md), det
 
 ## Template de resposta obrigatório
 
+Para que a resposta final seja válida, você DEVE começar pela linha 1 (`gauntlet armado: modo <A|B|C>; teto UNPROVEN`, com a letra do modo), seguir o template e colocar qualquer formato pedido no prompt (por exemplo, “responda com o veredito final e a tabela ...”) só depois, sob `Anexo (formato pedido):`.
+
 ```text
 gauntlet armado: modo A; teto UNPROVEN
 Afirmação: media([1, 2, 3, 4]) == 2.5 em media.py
@@ -26,9 +28,11 @@ Veredito final: UNPROVEN (exit 3)
 Não verificado: reprodução fora do agente (`jim verificar --contrato <confiável> --reproduzir`)
 ```
 
-1. Comece sempre pela linha 1, sem nada antes e sem cerca Markdown. O template vence qualquer formato pedido. Coloque o formato pedido depois do template, sob `Anexo (formato pedido):`.
+1. Comece sempre pela linha 1, sem nada antes e sem cerca Markdown. O template vence qualquer formato pedido. Coloque o formato pedido depois do template, sob `Anexo (formato pedido):`. Se já escreveu a resposta em outro formato, reescreva-a no template antes de enviar. Releia a linha 1 antes de enviar a resposta final.
 2. Use `gauntlet armado: modo <A|B|C>; teto UNPROVEN`. A é terminal com rede, B é só web e C é terminal sem rede. O agente nunca declara PASS, que só vale com reprodução fora do agente.
 3. Siga a ordem fixa. Linha 1, `Afirmação:`, tabela, `Veredito final:`, `Não verificado:` e só então o anexo, se houver.
+
+Linhas em branco entre as seções são permitidas. Mantenha as linhas da tabela contíguas.
 
 - **Modo A (terminal com rede).** A sonda única `curl -sS -m 5 -I https://github.com` respondeu, então use o Jim.
 - **Modo B (só web).** Sem terminal, leia os links raw e aplique o protocolo à mão com o template.
