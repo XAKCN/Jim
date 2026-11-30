@@ -12,7 +12,7 @@ from textwrap import dedent
 import unittest
 from unittest.mock import patch
 
-from jim import _core, cli
+from jim import _core, cli, executor
 
 from tests.candidato import preparar
 from tests.diferencial import vigia
@@ -408,6 +408,16 @@ class ReproducaoIndependenteTest(unittest.TestCase):
             return dict(reversed(list(resultado.items()))) if indice else resultado
 
         codigo, stdout, stderr = self.verificar_com_resultados(alterar)
+        self.assertEqual(codigo, 0, stderr)
+        self.assertEqual(_core.json_estrito(stdout)["veredito"], "PASS")
+
+    def test_duracoes_distintas_nao_impedem_reproducao(self):
+        self.provar_candidato_coberto()
+
+        # As medições das duas execuções duram 1 s e 2 s, sem depender do relógio real.
+        with patch.object(executor, "monotonic", side_effect=(0.0, 1.0, 2.0, 4.0)):
+            codigo, stdout, stderr = self.verificar_com_resultados(lambda resultado, _: resultado)
+
         self.assertEqual(codigo, 0, stderr)
         self.assertEqual(_core.json_estrito(stdout)["veredito"], "PASS")
 
