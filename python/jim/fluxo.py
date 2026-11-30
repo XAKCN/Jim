@@ -26,11 +26,16 @@ def ler_contrato(caminho):
         ) from None
 
 
-def provar(raiz, contrato, fecho, cadeia):
+def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None):
     dados = ler_contrato(contrato)
     documento = _core.json_estrito(dados)
     caminhos = resolver_arquivos(raiz, documento)
-    _core.validar_contrato(documento, caminhos)
+    try:
+        _core.validar_contrato(documento, caminhos)
+    except _core.EntradaInvalida as erro:
+        if ao_rejeitar is not None:
+            ao_rejeitar(erro, documento, caminhos)
+        raise
     try:
         relativo = contrato.relative_to(raiz).as_posix()
     except ValueError:
@@ -57,6 +62,8 @@ def provar(raiz, contrato, fecho, cadeia):
     }
     with registro.preparar_evento(cadeia, {"tipo": "fecho", **evento}) as ancora:
         gravar_atomico(fecho, montado["dados"])
+    if ao_concluir is not None:
+        ao_concluir(montado["fecho"], documento["criterios"])
     return {**evento, "ancora_cadeia": ancora}
 
 

@@ -1,6 +1,7 @@
 """Interface de linha de comando do Jim."""
 
 import argparse
+from contextlib import suppress
 import re
 import sys
 from pathlib import Path
@@ -11,10 +12,18 @@ from .arquivos import ErroArquivos
 _ERRO = 4
 _SEM_REPRODUCAO = {"FAIL": 1, "UNKNOWN": 2, "UNPROVEN": 3}
 _COM_REPRODUCAO = {"PASS": 0, **_SEM_REPRODUCAO}
+_LIMITE_RESUMO = 512
+_R34 = "R-3.4: controles negativos exigem alterações de artefatos do critério: "
 
 
 class ErroUso(ValueError):
     pass
+
+
+class ErroControleNegativo(ErroUso):
+    def __init__(self, mensagem, detalhes):
+        super().__init__(mensagem)
+        self.detalhes = detalhes
 
 
 class Parser(argparse.ArgumentParser):
@@ -74,6 +83,78 @@ def parser_cli():
     return parser
 
 
+def valor_resumido(valor):
+    texto = valor if isinstance(valor, str) else repr(valor)
+    dados = texto.encode("utf-8")
+    if len(dados) <= _LIMITE_RESUMO:
+        return repr(texto) if isinstance(valor, str) else texto
+    prefixo = dados[:_LIMITE_RESUMO].decode("utf-8", errors="ignore")
+    exibido = repr(prefixo) if isinstance(valor, str) else prefixo
+    return f"{exibido} [truncado, {len(dados)} bytes no total]"
+
+
+def linhas_resumo(caminho, fecho, criterios):
+    veredito = fecho["veredito"]
+    yield f"Veredito: {veredito} (exit {_SEM_REPRODUCAO[veredito]})"
+    yield f"Fecho: {str(caminho)!r}"
+    gates = fecho["gate"]["criterios"]
+    for execucao in fecho["execucoes"]:
+        nome = execucao["criterio"]
+        gate = gates[nome]
+        motivo = valor_resumido(gate["motivo"]) if gate["motivo"] is not None else "nenhum"
+        criterio = criterios[nome]
+        esperado = valor_resumido(criterio["esperado"]) if "esperado" in criterio else criterio["regra"]
+        yield f"Critério {nome!r}: {gate['resultado']}. Motivo: {motivo}"
+        yield (f"  Esperado: {esperado} | Observado: {valor_resumido(execucao['saida'])}"
+               f" | exit {execucao['exit_code']} | stderr: {valor_resumido(execucao['stderr'])}")
+        for indice, controle in enumerate(execucao.get("controles_negativos", ()), 1):
+            yield (f"  Controle negativo {indice}: alterado={str(controle['alterado']).lower()}"
+                   f" | exit {controle['exit_code']} | Observado: {valor_resumido(controle['saida'])}"
+                   f" | stderr: {valor_resumido(controle['stderr'])}")
+
+
+def imprimir_detalhes(linhas):
+    if sys.stderr is not None:
+        with suppress(OSError):
+            for linha in linhas:
+                print(linha, file=sys.stderr, flush=True)
+
+
+def detalhar_contrato_rejeitado(erro, documento, caminhos):
+    mensagem = str(erro)
+    if not mensagem.startswith(_R34):
+        return
+    criterio = documento["criterios"][mensagem[len(_R34):]]
+    controles = criterio["controles_negativos"]
+    dependencias = set(criterio.get("depende_de", caminhos))
+    detalhes = []
+    if not isinstance(controles, list):
+        detalhes.append("controles_negativos deve ser uma lista.")
+    elif not controles:
+        detalhes.append("Lista vazia de controles_negativos.")
+    else:
+        for indice, controle in enumerate(controles, 1):
+            if not isinstance(controle, dict):
+                detalhes.append(f"Controle {indice} deve ser um objeto de alterações.")
+                continue
+            if not controle:
+                detalhes.append(f"Controle {indice} vazio.")
+            for chave, valor in controle.items():
+                motivos = []
+                if chave.endswith(".py"):
+                    motivos.append("termina em .py. Código ou instrumento não pode ser alterado")
+                if chave not in dependencias:
+                    motivos.append("fora de depende_de")
+                if valor is not None and not isinstance(valor, str):
+                    motivos.append("valor deve ser texto ou nulo")
+                if motivos:
+                    detalhes.append(f"Controle {indice}, chave {chave!r}: " + ", ".join(motivos))
+    detalhes.append("Use arquivos de entrada sem a extensão .py listados em depende_de "
+                    "(por padrão, os arquivos resolvidos do candidato). Informe ao menos um controle "
+                    "com uma alteração. Use texto para substituir ou nulo para remover o arquivo.")
+    raise ErroControleNegativo(mensagem, detalhes) from erro
+
+
 def executar(args):
     if args.comando == "cadeia":
         resultado = registro.verificar(args.arquivo, args.ancora)
@@ -93,7 +174,11 @@ def executar(args):
     fecho = (args.fecho or raiz / ".jim" / "fecho.json").resolve()
     if args.comando == "provar":
         cadeia = (args.cadeia or raiz / ".jim" / "cadeia.jsonl").resolve()
-        resultado = fluxo.provar(raiz, contrato, fecho, cadeia)
+        resultado = fluxo.provar(
+            raiz, contrato, fecho, cadeia,
+            ao_concluir=lambda documento, criterios: imprimir_detalhes(linhas_resumo(fecho, documento, criterios)),
+            ao_rejeitar=detalhar_contrato_rejeitado,
+        )
         return resultado, _SEM_REPRODUCAO[resultado["veredito"]], None
 
     resultado, motivo = fluxo.verificar(raiz, contrato, fecho, args.ancora, args.reproduzir,
@@ -120,6 +205,9 @@ def main(argv=None) -> int:
         return codigo
     except SystemExit as saida:
         return saida.code
+    except ErroControleNegativo as erro:
+        diagnosticar(str(erro))
+        imprimir_detalhes(erro.detalhes)
     except (ErroUso, ErroArquivos, _core.EntradaInvalida, _core.NaoImplementado) as erro:
         diagnosticar(str(erro))
     except OSError as erro:
