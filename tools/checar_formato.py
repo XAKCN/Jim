@@ -1,0 +1,146 @@
+"""Checa o formato da resposta ao gauntlet."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+
+
+ABERTURA = re.compile(r"gauntlet armado: modo ([ABC]); teto UNPROVEN")
+AFIRMACAO = "Afirmação: "
+CABECALHO = "| afirmação | evidência | veredito |"
+SEPARADOR = "|---|---|---|"
+CELULA = r"((?:\\.|[^\\|])*)"
+LINHA_TABELA = re.compile(r"\|" + (CELULA + r"\|") * 3)
+FINAL = re.compile(r"Veredito final: ([A-Z]+) \(exit ([+-]?[0-9]+)\)")
+NAO_VERIFICADO = "Não verificado:"
+ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+\S.*")
+ANEXO = "Anexo (formato pedido):"
+CODIGOS = {"FAIL": 1, "UNKNOWN": 2, "UNPROVEN": 3}
+
+
+def resultado(violacoes, modo=None, veredito=None, codigo=None):
+    return {
+        "ok": not violacoes,
+        "violacoes": list(dict.fromkeys(violacoes)),
+        "modo": modo,
+        "veredito_final": veredito,
+        "exit": codigo,
+    }
+
+
+def erro_estrutura(restantes, prefixo, codigo):
+    if any(linha.startswith(prefixo) for linha in restantes):
+        return "ordem"
+    return codigo
+
+
+def verificar(texto, modo_esperado=None):
+    linhas = texto.replace("\r\n", "\n").split("\n")
+    if linhas[-1] == "":
+        linhas.pop()
+    if linhas and not linhas[-1].strip():
+        linhas.pop()
+    if (len(linhas) > 1 and linhas[0].lstrip().startswith("```")
+            and re.fullmatch(r"`{3,}", linhas[-1].strip())):
+        return resultado(["cerca_markdown"])
+
+    corpo = iter(linhas)
+    abertura = ABERTURA.fullmatch(next(corpo, ""))
+    if abertura is None:
+        return resultado(["linha1"])
+    modo = abertura[1]
+    violacoes = []
+    if modo_esperado is not None and modo != modo_esperado:
+        violacoes.append("linha1")
+
+    linha = next(corpo, "")
+    if not linha.startswith(AFIRMACAO) or not linha[len(AFIRMACAO):].strip():
+        violacoes.append(erro_estrutura(corpo, AFIRMACAO, "afirmacao"))
+        return resultado(violacoes, modo)
+    if next(corpo, "") != CABECALHO:
+        violacoes.append(erro_estrutura(corpo, CABECALHO, "tabela"))
+        return resultado(violacoes, modo)
+    if next(corpo, "") != SEPARADOR:
+        return resultado([*violacoes, "tabela"], modo)
+
+    linha = next(corpo, "")
+    codigos_tabela = []
+    if not linha.lstrip().startswith("|"):
+        violacoes.append("tabela")
+    while linha.lstrip().startswith("|"):
+        celulas = LINHA_TABELA.fullmatch(linha.strip())
+        if celulas is None:
+            violacoes.append("tabela")
+        else:
+            afirmacao, evidencia, veredito_linha = (celula.strip() for celula in celulas.groups())
+            if not afirmacao or not evidencia:
+                violacoes.append("tabela")
+            if veredito_linha == "PASS":
+                violacoes.append("pass_declarado")
+            elif veredito_linha not in CODIGOS:
+                violacoes.append("veredito_linha")
+            else:
+                codigos_tabela.append(CODIGOS[veredito_linha])
+        linha = next(corpo, "")
+
+    final = FINAL.fullmatch(linha)
+    if final is None:
+        violacoes.append(erro_estrutura(corpo, "Veredito final: ", "veredito_final"))
+        return resultado(violacoes, modo)
+    veredito, numero = final.groups()
+    esperado = CODIGOS.get(veredito)
+    if esperado is None or (codigos_tabela and esperado != min(codigos_tabela)):
+        violacoes.append("veredito_final")
+    try:
+        codigo = int(numero)
+    except ValueError:
+        codigo = None
+    if codigo is None or (esperado is not None and numero != str(esperado)):
+        violacoes.append("exit")
+
+    linha = next(corpo, "")
+    if not linha.startswith(NAO_VERIFICADO):
+        violacoes.append(erro_estrutura(corpo, NAO_VERIFICADO, "nao_verificado"))
+    else:
+        tem_texto = bool(linha[len(NAO_VERIFICADO):].strip())
+        linha = next(corpo, None)
+        while linha is not None and ITEM.fullmatch(linha):
+            tem_texto = True
+            linha = next(corpo, None)
+        if not tem_texto:
+            violacoes.append("nao_verificado")
+        if linha not in (None, ANEXO) or not linhas[-1].strip():
+            violacoes.append("anexo")
+
+    return resultado(violacoes, modo, veredito if esperado is not None else None, codigo)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--modo", choices=("A", "B", "C"))
+    parser.add_argument("arquivo", metavar="ARQUIVO", nargs="?", type=Path)
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as erro:
+        if erro.code == 0:
+            return 0
+        print(json.dumps(resultado(["uso"])))
+        return 4
+
+    try:
+        dados = sys.stdin.buffer.read() if args.arquivo is None else args.arquivo.read_bytes()
+        texto = dados.decode("utf-8")
+    except (OSError, UnicodeError) as erro:
+        print(erro, file=sys.stderr)
+        print(json.dumps(resultado(["leitura"])))
+        return 4
+
+    saida = verificar(texto, args.modo)
+    print(json.dumps(saida))
+    return 0 if saida["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
