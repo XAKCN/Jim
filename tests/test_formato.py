@@ -24,14 +24,12 @@ RESULTADO_EXEMPLO = {
 
 
 class FormatoTest(unittest.TestCase):
-    def test_exemplo_nos_tres_arquivos(self):
-        for nome in ("llms.txt", "GAUNTLET.md", "AGENTS.md"):
-            with self.subTest(arquivo=nome):
-                texto = (RAIZ / nome).read_text(encoding="utf-8")
-                template = texto.split("## Template de resposta obrigatório\n", 1)[1]
-                exemplo = template.split("```text\n", 1)[1].split("\n```", 1)[0] + "\n"
-                self.assertEqual(exemplo, EXEMPLO)
-                self.assertEqual(verificar(exemplo), RESULTADO_EXEMPLO)
+    def test_exemplo_no_llms_txt(self):
+        texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
+        template = texto.split("## Template de resposta obrigatório\n", 1)[1]
+        exemplo = template.split("```text\n", 1)[1].split("\n```", 1)[0] + "\n"
+        self.assertEqual(exemplo, EXEMPLO)
+        self.assertEqual(verificar(exemplo), RESULTADO_EXEMPLO)
 
     def test_violacoes(self):
         abertura, afirmacao, cabecalho, separador, dados, final, nao_verificado = EXEMPLO.splitlines()

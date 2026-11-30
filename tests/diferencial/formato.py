@@ -1,13 +1,17 @@
 """Etiquetas dos casos para bytes, floats especiais e tuplas."""
 
 import base64
+import gzip
 import math
 from pathlib import Path
 import json
+import zlib
 
 from .limites import GRUPOS
 
 DIRETORIO = Path(__file__).with_name("casos")
+# O que comprimir.py emite: magic, CM=8, FLG=0, MTIME=0, XFL=2 (nível 9), OS=255.
+CABECALHO_GZIP = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff"
 
 
 def etiquetar(valor):
@@ -38,9 +42,21 @@ def decodificar(valor):
     return valor
 
 
+def descomprimir_membro_unico(dados):
+    """Descomprime um único membro gzip, com o cabeçalho esperado e sem sobra."""
+    if dados[:10] != CABECALHO_GZIP:
+        raise ValueError("cabeçalho gzip diferente do determinístico (sem campos opcionais)")
+    descompressor = zlib.decompressobj(wbits=31)
+    conteudo = descompressor.decompress(dados)
+    if not descompressor.eof or descompressor.unused_data != b"":
+        raise ValueError("gzip incompleto ou com dados após o membro")
+    return conteudo
+
+
 def carregar_casos():
     for nome in GRUPOS.values():
-        yield from json.loads((DIRETORIO / f"{nome}.json").read_text(encoding="ascii"))
+        dados = gzip.decompress((DIRETORIO / f"{nome}.json.gz").read_bytes())
+        yield from json.loads(dados.decode("ascii"))
 
 
 def textos(valor):

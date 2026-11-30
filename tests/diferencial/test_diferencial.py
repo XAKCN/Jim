@@ -9,7 +9,8 @@ from unittest.mock import patch
 from jim import _core
 
 from . import vigia
-from .formato import DIRETORIO, carregar_casos, decodificar, etiquetar, textos
+from .formato import (DIRETORIO, carregar_casos, decodificar, descomprimir_membro_unico,
+                      etiquetar, textos)
 from .limites import CAMINHO_PRIVADO, GRUPOS, LIMITES
 
 
@@ -56,10 +57,13 @@ class CasosTest(unittest.TestCase):
 
     def test_privacidade(self):
         privados = (getpass.getuser(), socket.gethostname())
-        self.assertEqual({p.name for p in DIRETORIO.glob("*.json")},
-                         {"ORACULO.json", *(f"{g}.json" for g in GRUPOS.values())})
-        for caminho in DIRETORIO.glob("*.json"):
-            conteudo = caminho.read_text(encoding="ascii")
+        nomes = {"ORACULO.json", *(f"{g}.json.gz" for g in GRUPOS.values())}
+        self.assertEqual({p.name for p in DIRETORIO.iterdir()}, nomes)
+        for caminho in DIRETORIO.iterdir():
+            dados = caminho.read_bytes()
+            if caminho.suffix == ".gz":
+                dados = descomprimir_membro_unico(dados)
+            conteudo = dados.decode("ascii")
             objeto = decodificar(json.loads(conteudo))
             for texto in (conteudo, *textos(objeto)):
                 self.assertFalse(CAMINHO_PRIVADO.search(texto), caminho.name)
