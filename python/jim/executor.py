@@ -1,11 +1,36 @@
 """Observa a execução dos instrumentos e de seus controles."""
 
+from contextlib import contextmanager
 import os
+from pathlib import Path
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from time import monotonic
 
-from .arquivos import ErroArquivos, caminho_regular, copiar
+from . import _core
+from .arquivos import ErroArquivos, caminho_regular
+
+
+@contextmanager
+def copiar(raiz, inventario):
+    """Materializa e confere o candidato em uma árvore descartável."""
+    with TemporaryDirectory(prefix="jim-") as temporario:
+        # Até três níveis acima da cópia ainda pertencem à árvore descartável.
+        copia = Path(temporario) / "execucao" / "pastas" / "candidato"
+        copia.mkdir(parents=True)
+        caminhos = list(inventario)
+        for relativo in caminhos:
+            origem = caminho_regular(raiz, relativo)
+            if origem is None:
+                raise ErroArquivos(f"R-3.13: arquivo indisponível para cópia: {relativo!r}")
+            destino = copia / relativo
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            destino.write_bytes(origem.read_bytes())
+        copiados = _core.inventariar(str(copia), caminhos)
+        if copiados != inventario:
+            raise ErroArquivos("R-3.13: inventário da cópia diverge da origem")
+        yield copia, copiados
 
 
 def executar(copia, comando, timeout_s, ambiente=None):

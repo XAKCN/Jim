@@ -26,8 +26,9 @@ class Mutante(NamedTuple):
 PIOR = '    pior = max(resultados, key=lambda resultado: _ORDEM_VEREDITOS.index(resultado["veredito"]))'
 COPIAS = (
     '    for _ in range(2):\n'
-    '        with copiar_reproducao(raiz, inventario) as (copia, antes):\n'
+    '        with copiar(raiz, inventario) as (copia, antes):\n'
 )
+REPRODUZIR_EM = 'def reproduzir_em(copia, antes, documento):\n'
 REPRODUZIR = '            reproducao = reproduzir_em(copia, antes, documento)'
 BLOCO_REPRODUCOES = (
     COPIAS + REPRODUZIR + '\n'
@@ -37,21 +38,21 @@ BLOCO_REPRODUCOES = (
     '            observacoes.append(reproducao["execucoes"])\n'
 )
 PASTAS = (
-    '        for nome in _PASTAS_REPRODUCAO:\n'
-    '            pasta = Path(temporario) / nome\n'
-    '            pasta.mkdir()\n'
-    '            ambiente[nome] = str(pasta)\n'
+    '    for nome in _PASTAS_REPRODUCAO:\n'
+    '        pasta = copia.parent / nome\n'
+    '        pasta.mkdir()\n'
+    '        ambiente[nome] = str(pasta)\n'
 )
 PREPARO_AMBIENTE = (
-    '        ambiente = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")\n'
-    '        ambiente.pop("PYTHONHASHSEED", None)\n' + PASTAS
+    '    ambiente = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")\n'
+    '    ambiente.pop("PYTHONHASHSEED", None)\n' + PASTAS
 )
 OBSERVAR_REPRODUCAO = (
-    '        return {\n'
-    '            "inventario_antes": antes,\n'
-    '            "execucoes": executar_criterios(copia, antes, documento, ambiente=ambiente),\n'
-    '            "inventario_depois": inventariar_restantes(copia, antes),\n'
-    '        }\n'
+    '    return {\n'
+    '        "inventario_antes": antes,\n'
+    '        "execucoes": executar_criterios(copia, antes, documento, ambiente=ambiente),\n'
+    '        "inventario_depois": inventariar_restantes(copia, antes),\n'
+    '    }\n'
 )
 
 MUTANTES = {
@@ -70,9 +71,27 @@ MUTANTES = {
     "uma-reproducao": Mutante("fluxo.py", REPRODUZIR, REPRODUZIR + ' if not resultados else reproducao'),
     "copias-simultaneas": Mutante(
         "fluxo.py", COPIAS,
-        '    with copiar_reproducao(raiz, inventario) as primeira, \\\n'
-        '         copiar_reproducao(raiz, inventario) as segunda:\n'
+        '    with copiar(raiz, inventario) as primeira, \\\n'
+        '         copiar(raiz, inventario) as segunda:\n'
         '        for copia, antes in (primeira, segunda):\n',
+    ),
+    "controles-sem-pai-descartavel": Mutante(
+        "executor.py", 'with copiar(copia, inventario) as (controle, _):',
+        'with arquivos.copiar(copia, inventario) as (controle, _):',
+        outras_trocas=(('from . import _core\n', 'from . import _core, arquivos\n'),),
+    ),
+    "copia-com-profundidade-um": Mutante(
+        "executor.py", 'Path(temporario) / "execucao" / "pastas" / "candidato"',
+        'Path(temporario) / "candidato"',
+    ),
+    "ambiente-fora-da-raiz": Mutante(
+        "fluxo.py", REPRODUZIR_EM + PREPARO_AMBIENTE + OBSERVAR_REPRODUCAO,
+        REPRODUZIR_EM
+        + '    from pathlib import Path\n'
+        + '    from tempfile import TemporaryDirectory\n\n'
+        + '    with TemporaryDirectory(prefix="jim-ambiente-") as temporario:\n'
+        + indent(PREPARO_AMBIENTE.replace('copia.parent / nome', 'Path(temporario) / nome')
+                 + OBSERVAR_REPRODUCAO, '    '),
     ),
     "sem-comparar-resultados": Mutante(
         "fluxo.py", '    if not _core.iguais(*resultados):\n'
@@ -105,22 +124,22 @@ MUTANTES = {
         '    if resultados[1]["veredito"] == "FAIL":\n'
         '        resultados[1] = resultados[0]\n' + PIOR,
     ),
-    "herdar-semente": Mutante("fluxo.py", '        ambiente.pop("PYTHONHASHSEED", None)\n', ''),
+    "herdar-semente": Mutante("fluxo.py", '    ambiente.pop("PYTHONHASHSEED", None)\n', ''),
     "herdar-diretorios": Mutante("fluxo.py", PASTAS, ''),
     "reusar-ambiente": Mutante(
         "fluxo.py",
-        'def reproduzir_em(copia, antes, documento):\n'
-        '    with TemporaryDirectory(prefix="jim-ambiente-") as temporario:\n'
-        + PREPARO_AMBIENTE + OBSERVAR_REPRODUCAO,
-        'def preparar_ambiente(temporario):\n' + indent(dedent(PREPARO_AMBIENTE), '    ')
+        REPRODUZIR_EM + PREPARO_AMBIENTE + OBSERVAR_REPRODUCAO,
+        'def preparar_ambiente(pai):\n' + PREPARO_AMBIENTE.replace('copia.parent / nome', 'pai / nome')
         + '    return ambiente\n\n\n'
         + 'def reproduzir_em(copia, antes, documento, ambiente):\n'
-        + indent(dedent(OBSERVAR_REPRODUCAO), '    '),
+        + OBSERVAR_REPRODUCAO,
         outras_trocas=(
             (
                 BLOCO_REPRODUCOES,
+                '    from pathlib import Path\n'
+                '    from tempfile import TemporaryDirectory\n\n'
                 '    with TemporaryDirectory(prefix="jim-ambiente-") as temporario:\n'
-                '        ambiente = preparar_ambiente(temporario)\n'
+                '        ambiente = preparar_ambiente(Path(temporario))\n'
                 + indent(BLOCO_REPRODUCOES.replace(
                     'reproduzir_em(copia, antes, documento)',
                     'reproduzir_em(copia, antes, documento, ambiente)',

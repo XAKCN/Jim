@@ -144,7 +144,10 @@ class ReproducaoIndependenteTest(unittest.TestCase):
         stderr = linhas[0]
         self.assertRegex(stderr, r"\bPASS\b.*contrato reproduzido")
         self.assertIn(digest(self.confiavel), stderr)
-        self.assertIn("2 reproduções independentes idênticas", stderr)
+        self.assertIn("2 reproduções idênticas em cópias e ambientes separados", stderr)
+        self.assertIn("O isolamento do sistema de arquivos não é garantido além das pastas descartáveis", stderr)
+        self.assertIn("Caminhos absolutos fora delas continuam compartilhados", stderr)
+        self.assertIn("instrumentos revisados por quem verifica", stderr)
         self.assertRegex(stderr, r"não atesta.*(?:verdade|veracidade)")
         self.assertIn("afirmação em linguagem natural", stderr)
 
@@ -250,6 +253,47 @@ class ReproducaoIndependenteTest(unittest.TestCase):
         self.assertEqual(self.ler_rastro(), [False, True])
         self.assertEqual(_core.json_estrito(processo.stdout)["veredito"], "UNPROVEN")
 
+    def verificar_cache_descartavel(self, relativo, *, variavel=None, com_controle=False):
+        self.definir_contrato({"controle": False}, com_controle=com_controle)
+        self.sonda.write_text(dedent(f'''\
+            import json
+            import os
+            from pathlib import Path
+
+            controle = {com_controle!r} and Path("modo.txt").read_text() == "controle"
+            rastro = Path({str(self.rastro)!r})
+            if rastro.exists() and (not {com_controle!r} or controle):
+                variavel = {variavel!r}
+                raiz = Path(os.environ[variavel]) if variavel else Path.cwd()
+                cache = raiz / {relativo!r} / "cache-t31.txt"
+                if cache.exists():
+                    token = cache.read_text(encoding="utf-8")
+                else:
+                    token = str(len(rastro.read_bytes().splitlines()))
+                    cache.write_text(token, encoding="utf-8")
+                with rastro.open("a", encoding="utf-8") as arquivo:
+                    print(token, file=arquivo)
+                print("cache:", token)
+            print(json.dumps({{"controle": controle}}))
+            '''), encoding="utf-8")
+        self.provar()
+        # Ativa o cache após provar e distingue as duas execuções com cache novo.
+        self.rastro.touch()
+        self.codigo(self.verificar(), 3, "J-N3")
+        self.assertEqual(self.ler_rastro(), [0, 1])
+
+    def test_cache_dois_niveis_acima_da_copia(self):
+        self.verificar_cache_descartavel("../..")
+
+    def test_cache_dois_niveis_acima_de_tmpdir(self):
+        self.verificar_cache_descartavel("../..", variavel="TMPDIR")
+
+    def test_cache_dois_niveis_acima_de_home(self):
+        self.verificar_cache_descartavel("../..", variavel="HOME")
+
+    def test_cache_no_pai_do_controle_negativo(self):
+        self.verificar_cache_descartavel("..", com_controle=True)
+
     def test_cache_no_diretorio_pai_nao_atravessa_reproducoes(self):
         self.sonda.write_text(dedent(f'''\
             import json
@@ -274,7 +318,8 @@ class ReproducaoIndependenteTest(unittest.TestCase):
             print(json.dumps({{"trilhas": [["L"], ["R"]]}}))
             '''), encoding="utf-8")
         self.provar()
-        (Path(self.ambiente["TMPDIR"]) / "cache-t31.txt").unlink()
+        original, = self.ler_rastro()
+        self.assertFalse(Path(original["pai"]).exists())
         self.rastro.unlink()
 
         self.codigo(self.verificar(), 3, "J-N3")
@@ -325,6 +370,9 @@ class ReproducaoIndependenteTest(unittest.TestCase):
             self.assertIn(execucao["semente"], (None, "random"))
             self.assertEqual(execucao["tmp"], execucao["pastas"]["TMPDIR"])
             caminhos = set(execucao["pastas"].values()) | {execucao["copia"]}
+            raiz_descartavel = Path(execucao["copia"]).parents[2]
+            self.assertTrue(all(Path(caminho).parents[2] == raiz_descartavel for caminho in caminhos))
+            self.assertFalse(raiz_descartavel.exists())
             self.assertTrue(caminhos.isdisjoint(herdadas), execucao)
             herdadas.update(caminhos)
 
