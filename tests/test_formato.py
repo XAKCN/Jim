@@ -16,7 +16,7 @@ Afirmação: media([1, 2, 3, 4]) == 2.5 em media.py
 |---|---|---|
 | media([1, 2, 3, 4]) == 2.5 | `jim provar` saiu 3; resultado 2.5; controle com [1, 2, 3, 5] rejeitado | UNPROVEN |
 Veredito final: UNPROVEN (exit 3)
-Não verificado: reprodução fora do agente (`jim verificar --contrato <confiável> --reproduzir`)
+Não verificado: reprodução fora do agente com contrato de confiança e âncora do fecho
 """
 RESULTADO_EXEMPLO = {
     "ok": True, "violacoes": [], "modo": "A", "veredito_final": "UNPROVEN", "exit": 3,

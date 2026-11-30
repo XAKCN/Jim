@@ -2,7 +2,7 @@
 
 O loop obriga o agente a **PROVAR**. Registre a evidência com `jim provar`, reporte no máximo
 **UNPROVEN**, mesmo que observe saída 0, e nunca declare PASS. PASS só vale com reprodução fora
-do agente e saída 0 de `jim verificar --contrato CONFIANCA/jim.json --reproduzir`.
+do agente e saída 0 de `jim verificar --contrato CONFIANCA/jim.json --reproduzir --contrato-sha256 HEX --ancora HEX`.
 
 ## Gauntlet
 

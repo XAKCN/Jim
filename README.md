@@ -47,19 +47,21 @@ python3 -m venv .venv && .venv/bin/pip install git+https://github.com/XAKCN/Jim
 ```mermaid
 flowchart TD
     C["Contrato (jim.json)"] --> P["jim provar<br/>agente; teto UNPROVEN"]
-    P -->|UNPROVEN| V["jim verificar --contrato CONFIANCA/jim.json --reproduzir<br/>quem verifica; fora do agente"]
+    P -->|UNPROVEN| V["jim verificar --reproduzir --contrato-sha256 HEX --ancora HEX<br/>quem verifica; fora do agente"]
     P -->|"FAIL ou UNKNOWN"| R["Veredito: FAIL ou UNKNOWN"]
-    V -->|reprodução confere| S["Veredito: PASS"]
+    V -->|duas reproduções idênticas| S["Veredito: PASS"]
     V -->|evidência diverge ou contradiz| F["Veredito: FAIL"]
     V -->|falta informação ou entrada malformada| U["Veredito: UNKNOWN"]
-    V -->|reprodução não cobre o fecho| N["Veredito: UNPROVEN"]
+    V -->|faltam condições para reproduzir ou as execuções diferem| N["Veredito: UNPROVEN"]
 ```
 
 ![Ilustração do loop de prova do Jim](docs/img/loop.png)
 
 O contrato define arquivos, critérios, instrumentos Python e saídas esperadas.
-O núcleo Rust valida os dados e decide o veredito. O Python cuida de arquivos e subprocessos e
-nunca decide; a CLI converte o veredito em código de saída.
+O núcleo Rust valida a evidência e decide cada veredito. A CLI combina os vereditos de duas
+reproduções independentes e exige que as execuções sejam idênticas, incluindo os streams completos.
+Quem verifica fornece o SHA-256 dos bytes do contrato obtido fora do candidato e a âncora do fecho.
+O exit 0 confirma que o contrato foi reproduzido, dentro do que seus critérios medem.
 Os instrumentos rodam com as permissões do usuário: execute só os confiáveis.
 
 ## Demo: falso PASS pego ao vivo
@@ -93,8 +95,8 @@ gauntlet <link do repositório>: leia https://raw.githubusercontent.com/XAKCN/Ji
 ```
 
 O [llms.txt](https://raw.githubusercontent.com/XAKCN/Jim/main/llms.txt) traz os passos e o formato
-da resposta. Para verificar, reproduza fora do agente com sua própria cópia confiável do contrato,
-nunca com a que o agente entregou.
+da resposta. Para reproduzir fora do agente, use sua própria cópia confiável do contrato em
+`--contrato`, o hash externo em `--contrato-sha256` e o `fecho_sha256` recebido em `--ancora`.
 
 ## Chatbot sem rede (Claude.ai, ChatGPT)
 
