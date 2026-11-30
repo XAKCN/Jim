@@ -1,6 +1,7 @@
 """Etiquetas dos casos para bytes, floats especiais e tuplas."""
 
 import base64
+import gzip
 import math
 from pathlib import Path
 import json
@@ -40,7 +41,8 @@ def decodificar(valor):
 
 def carregar_casos():
     for nome in GRUPOS.values():
-        yield from json.loads((DIRETORIO / f"{nome}.json").read_text(encoding="ascii"))
+        dados = gzip.decompress((DIRETORIO / f"{nome}.json.gz").read_bytes())
+        yield from json.loads(dados.decode("ascii"))
 
 
 def textos(valor):
