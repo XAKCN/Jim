@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from jim import _core
 
-from tests.candidato import contrato_bytes
+from tests.candidato import CONTRATO, contrato_bytes
 from tests.diferencial import vigia
 from tests.test_cli import chamar
 
@@ -16,6 +16,10 @@ from tests.test_cli import chamar
 RAIZ = Path(__file__).resolve().parents[1]
 RAW = "https://raw.githubusercontent.com/XAKCN/Jim/main/"
 LINK_RAW = re.compile(r'https://raw\.githubusercontent\.com/[^\s)>`\]"|]+')
+SONDA_HTTP = r"curl -sS -m 5 -I -o /dev/null -w '%{http_code}\n' https://github.com"
+SONDA_HTTP_ANTIGA = "curl -sS -m 5 -I https://github.com"
+BLOCO = re.compile(rb"(?m)^[ \t]*```([^`\r\n]*)\r?\n(.*?)^[ \t]*```[ \t]*\r?$", re.S)
+ARQUIVOS_MINIMOS = ("jim.json", "sonda.py", "valor.txt")
 
 
 class DocumentacaoLLMTest(unittest.TestCase):
@@ -28,7 +32,7 @@ class DocumentacaoLLMTest(unittest.TestCase):
             "gauntlet armado: modo <A|B|C>; teto UNPROVEN",
             "gauntlet armado: modo A; teto UNPROVEN", "UNPROVEN",
             "Modo A", "Modo B", "Modo C", "uvx --from git+https://github.com/XAKCN/Jim",
-            "curl -sS -m 5 -I https://github.com",
+            SONDA_HTTP,
             "| 0 | PASS |", "| 1 | FAIL |", "| 2 | UNKNOWN |", "| 3 | UNPROVEN |",
             "| 4 | Erro sem veredito |",
         ):
@@ -42,6 +46,65 @@ class DocumentacaoLLMTest(unittest.TestCase):
         self.assertIn("Anexo (formato pedido):", resumo)
         primeira_secao = next((linha for linha in linhas if linha.startswith("## ")), None)
         self.assertEqual(primeira_secao, "## Template de resposta obrigatório")
+
+    def test_modos_classificam_codigo_http(self):
+        texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
+        with self.subTest(regra="comando antigo"):
+            self.assertNotIn(SONDA_HTTP_ANTIGA, texto, "Remova a sonda de cabeçalhos")
+        for modo, regra in (
+            ("A", r"\bqualquer\b.*\bHTTP\b"),
+            ("C", r"(?:\b000\b.*\bou\b.*falh|falh.*\bou\b.*\b000\b)"),
+        ):
+            with self.subTest(modo=modo):
+                achou = re.search(rf"(?im)^(?=.*\bmodo {modo}\b)(?=.*{regra})", texto)
+                self.assertIsNotNone(achou, f"Falta a regra do modo {modo} para a sonda HTTP")
+
+    def test_llms_explica_r34_e_rejeicao(self):
+        texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
+        regra = re.search(r"R-3\.4[^\n]*(?:\n(?!\s*\n)[^\n]*)*", texto)
+        self.assertIsNotNone(regra, "Falta explicar R-3.4")
+        trecho = regra[0]
+        for requisito in (
+            r"controles_negativos",
+            r"\bchaves?\b.*\bdepende_de\b",
+            r"(?:sem|não|proibid).*\.py|\.py.*(?:proibid|vedad)",
+            r"(?:texto|string)\s+(?:ou|e)\s+`?(?:nulo|null)",
+        ):
+            with self.subTest(requisito=requisito):
+                self.assertRegex(trecho, "(?is)" + requisito)
+        self.assertRegex(texto, r"(?im)(?:critério[^.\n]*rejeit|viol[ae][^.\n]*propriedade)")
+        self.assertRegex(texto, r"(?im)(?:não basta|insuficiente|não é suficiente)[^.\n]*(?:mudar|alterar|trocar)")
+
+    def test_llms_modelo_r34_valido(self):
+        dados = (RAIZ / "llms.txt").read_bytes()
+        for bloco in BLOCO.finditer(dados):
+            if bloco[1].split()[:1] != [b"json"] and not bloco[2].lstrip().startswith(b"{"):
+                continue
+            documento = _core.json_estrito(bloco[2])
+            if not isinstance(documento, dict):
+                continue
+            modelo = dict(CONTRATO["criterios"]["dobro"], **documento)
+            criterios = documento.get("criterios", {"modelo": modelo})
+            if any("depende_de" in criterio and criterio.get("controles_negativos")
+                   for criterio in criterios.values()):
+                contrato = documento if "esquema" in documento else dict(CONTRATO, criterios=criterios)
+                caminhos = {caminho for criterio in criterios.values()
+                            for caminho in [criterio["comando"][0], *criterio.get("depende_de", [])]}
+                _core.validar_contrato(contrato, sorted(caminhos))
+                return
+        self.fail("Falta um modelo JSON válido com depende_de e controles_negativos")
+
+    def test_llms_demo_opcional_e_prova_obrigatoria(self):
+        texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
+        for requisito, padrao in (
+            ("demo opcional", r"\bdemo\b[^.]*diagnóstico[^.]*opcional|\bdemo\b[^.]*opcional[^.]*diagnóstico"),
+            ("prova obrigatória", r"\bjim provar\b[^.]*(?:obrigatóri|continua necessári)"),
+        ):
+            with self.subTest(requisito=requisito):
+                self.assertIsNotNone(re.search(padrao, texto, re.I), f"Falta dizer que {requisito}")
+        passos = texto.split("## Passos do modo A", 1)[-1].split("\n## ", 1)[0]
+        self.assertNotRegex(passos, r"(?im)^.*\bREADME(?:\.md)?\b.*(?:instala|\bdemo\b)")
+        self.assertNotRegex(passos, r"(?im)^.*(?:instala|\bdemo\b).*\bREADME(?:\.md)?\b")
 
     def test_rotulos_do_template(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
@@ -101,6 +164,36 @@ class DocumentacaoLLMTest(unittest.TestCase):
 
 
 class ExemploMinimoTest(unittest.TestCase):
+    def test_llms_embute_e_prova_exemplo_minimo(self):
+        dados = (RAIZ / "llms.txt").read_bytes()
+        blocos = {}
+        for bloco in BLOCO.finditer(dados):
+            anteriores = dados[:bloco.start()].rstrip().splitlines()
+            titulo = anteriores[-1] if anteriores else b""
+            for nome in ARQUIVOS_MINIMOS:
+                arquivo = rb"(?<![\w./-])" + re.escape(nome.encode()) + rb"(?![\w./-])"
+                if re.search(arquivo, bloco[1]) or re.search(arquivo, titulo):
+                    self.assertNotIn(nome, blocos, f"Bloco duplicado para {nome}")
+                    blocos[nome] = bloco[2]
+        self.assertEqual(set(blocos), set(ARQUIVOS_MINIMOS), "Faltam blocos nomeados do exemplo mínimo")
+
+        with TemporaryDirectory() as temporario:
+            raiz = Path(temporario)
+            for nome, conteudo in blocos.items():
+                self.assertEqual(conteudo, (RAIZ / "exemplos/minimo" / nome).read_bytes(), nome)
+                (raiz / nome).write_bytes(conteudo)
+            # Só provar em subprocesso, sem pedir a reprodução coberta pela vigia.
+            processo = chamar("provar", raiz=raiz)
+            self.assertEqual(processo.returncode, 3, processo)
+            self.assertEqual(_core.json_estrito(processo.stdout.encode("utf-8"))["veredito"], "UNPROVEN")
+            fecho = _core.json_estrito((raiz / ".jim" / "fecho.json").read_bytes())
+        self.assertEqual(fecho["gate"]["criterios"]["dobro"]["resultado"], "PASS")
+        controle, = fecho["execucoes"][0]["controles_negativos"]
+        self.assertIs(controle["alterado"], True)
+        self.assertEqual(controle["exit_code"], 0)
+        self.assertEqual(controle["saida"], {"dobro": 6})
+        self.assertEqual(fecho["execucoes"][0]["saida"], {"dobro": 4})
+
     def test_provar_e_verificar(self):
         exemplo = RAIZ / "exemplos/minimo"
         demo = RAIZ / "demo"

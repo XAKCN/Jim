@@ -3,6 +3,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -226,3 +227,62 @@ class CLIPontaAPontaTest(unittest.TestCase):
             oculto.chmod(0o700)
         self.assertEqual((resultado.returncode, resultado.stdout), (4, ""), resultado)
         self.assertTrue(resultado.stderr.startswith("J-C7: "), resultado.stderr)
+
+
+class ControleNegativoCLITest(unittest.TestCase):
+    MENSAGEM_NUCLEO = "R-3.4: controles negativos exigem alterações de artefatos do critério: dobro"
+
+    def provar(self, controles):
+        with TemporaryDirectory() as temporario:
+            raiz = Path(temporario)
+            contrato = copy.deepcopy(CONTRATO)
+            contrato["criterios"]["dobro"].update(
+                depende_de=["sonda.py", "valor.txt"],
+                controles_negativos=controles,
+            )
+            preparar(raiz, contrato)
+            (raiz / "outro.txt").write_text("entrada fora do critério\n", encoding="utf-8")
+            return chamar("provar", raiz=raiz)
+
+    def conferir_erro(self, processo):
+        self.assertEqual((processo.returncode, processo.stdout), (4, ""), processo)
+        primeira, *detalhes = processo.stderr.splitlines()
+        self.assertEqual(primeira, self.MENSAGEM_NUCLEO)
+        return detalhes
+
+    def test_r34_preserva_exit_e_mensagem_do_nucleo(self):
+        for controles in ([{"sonda.py": ""}], [{"outro.txt": "3"}], [{"valor.txt": 3}], [{}], []):
+            with self.subTest(controles=controles):
+                self.conferir_erro(self.provar(controles))
+
+    def test_r34_detalha_cada_chave_invalida(self):
+        controles = [{"sonda.py": "", "outro.txt": "3", "valor.txt": 3}]
+        detalhes = self.conferir_erro(self.provar(controles))
+        encontradas = set()
+        for chave, motivo in (
+            ("sonda.py", r"(?=.*(?:instrumento|código))(?=.*(?:não pod|proibid|vedad))(?=.*alter)"),
+            ("outro.txt", r"(?=.*depende_de)(?=.*(?:fora|ausente|não))"),
+            ("valor.txt", r"(?=.*(?:texto|string))(?=.*(?:nulo|null))"),
+        ):
+            with self.subTest(chave=chave):
+                linhas = [linha for linha in detalhes if chave in linha and re.search(motivo, linha, re.I)]
+                self.assertTrue(linhas, f"Motivo ausente para {chave}: {detalhes}")
+                self.assertNotIn(linhas[0], encontradas, "Cada chave precisa de uma linha própria")
+                encontradas.add(linhas[0])
+        self.assertRegex("\n".join(detalhes), r"(?im)\b(?:use|liste|inclua|escolha|informe|declare)\b[^\n]*depende_de")
+
+    def test_r34_distingue_controle_e_lista_vazios(self):
+        for controles, motivo in (
+            ([{}], r"controle\b.*vazio|controle\b.*(?:sem|ao menos uma)\s+alteraç"),
+            ([], r"lista\b.*vazia|lista\b.*ao menos um\s+controle"),
+        ):
+            with self.subTest(controles=controles):
+                detalhes = self.conferir_erro(self.provar(controles))
+                self.assertRegex("\n".join(detalhes), "(?im)" + motivo)
+                self.assertRegex("\n".join(detalhes), r"(?i)\b(?:use|adicione|inclua|informe|declare|forneça)\b")
+
+    def test_controle_valido_sem_diagnostico_r34(self):
+        processo = self.provar([{"valor.txt": "3\n"}])
+        self.assertEqual(processo.returncode, 3, processo)
+        self.assertNotIn("R-3.4", processo.stderr)
+        self.assertNotRegex(processo.stderr, r"(?im)^.*\b(?:chave inválida|lista vazia|controle vazio)\b")
