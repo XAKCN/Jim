@@ -10,6 +10,8 @@ import zlib
 from .limites import GRUPOS
 
 DIRETORIO = Path(__file__).with_name("casos")
+# O que comprimir.py emite: magic, CM=8, FLG=0, MTIME=0, XFL=2 (nível 9), OS=255.
+CABECALHO_GZIP = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff"
 
 
 def etiquetar(valor):
@@ -41,9 +43,9 @@ def decodificar(valor):
 
 
 def descomprimir_membro_unico(dados):
-    """Descomprime um único membro gzip, sem campos opcionais nem sobra."""
-    if dados[:2] != b"\x1f\x8b" or dados[3:4] != b"\x00":
-        raise ValueError("cabeçalho gzip inválido ou com campos opcionais")
+    """Descomprime um único membro gzip, com o cabeçalho esperado e sem sobra."""
+    if dados[:10] != CABECALHO_GZIP:
+        raise ValueError("cabeçalho gzip diferente do determinístico (sem campos opcionais)")
     descompressor = zlib.decompressobj(wbits=31)
     conteudo = descompressor.decompress(dados)
     if not descompressor.eof or descompressor.unused_data != b"":

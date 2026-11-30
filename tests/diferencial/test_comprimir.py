@@ -2,9 +2,10 @@ import gzip
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from .comprimir import comprimir
-from .formato import descomprimir_membro_unico
+from .formato import CABECALHO_GZIP, descomprimir_membro_unico
 from .limites import GRUPOS
 
 
@@ -20,8 +21,7 @@ class ComprimirTest(unittest.TestCase):
                 comprimir(diretorio)
                 rodadas.append({p.name: p.read_bytes() for p in diretorio.iterdir()})
         self.assertEqual(rodadas[0], rodadas[1])
-        # Sem nome embutido (flags) e com mtime zerado.
-        self.assertEqual({b[3:8] for b in rodadas[0].values()}, {bytes(5)})
+        self.assertEqual({b[:10] for b in rodadas[0].values()}, {CABECALHO_GZIP})
         self.assertEqual({n: gzip.decompress(b) for n, b in rodadas[0].items()},
                          {f"{n}.json.gz": d for n, d in originais.items()})
 
@@ -37,6 +37,12 @@ class ComprimirTest(unittest.TestCase):
                 comprimir(diretorio)
             self.assertEqual({p.name: p.read_bytes() for p in diretorio.iterdir()}, antes)
 
+    def test_erro_de_acesso_nao_vira_grupo_ausente(self):
+        with TemporaryDirectory() as temporario:
+            with patch.object(Path, "stat", side_effect=PermissionError("acesso simulado")):
+                with self.assertRaisesRegex(PermissionError, "acesso simulado"):
+                    comprimir(Path(temporario))
+
 
 class FormatoGzipTest(unittest.TestCase):
     def test_recusa_nome_embutido(self):
@@ -48,3 +54,17 @@ class FormatoGzipTest(unittest.TestCase):
                     saida.write(b"[]\n")
             with self.assertRaisesRegex(ValueError, "campos opcionais"):
                 descomprimir_membro_unico(caminho.read_bytes())
+
+    def test_recusa_texto_em_mtime_xfl_e_os(self):
+        valido = gzip.compress(b"[]\n", compresslevel=9, mtime=0)
+        valido = CABECALHO_GZIP + valido[10:]
+        with TemporaryDirectory() as temporario:
+            caminho = Path(temporario) / "sintetico.json.gz"
+            caminho.write_bytes(valido)
+            self.assertEqual(descomprimir_membro_unico(caminho.read_bytes()), b"[]\n")
+            for campo, inicio, texto in (("MTIME", 4, b"user"), ("XFL", 8, b"u"),
+                                         ("OS", 9, b"u")):
+                with self.subTest(campo=campo):
+                    caminho.write_bytes(valido[:inicio] + texto + valido[inicio + len(texto):])
+                    with self.assertRaisesRegex(ValueError, "cabeçalho gzip"):
+                        descomprimir_membro_unico(caminho.read_bytes())

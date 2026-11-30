@@ -6,15 +6,27 @@ Rode depois de `gerar.py`.
 import gzip
 import os
 from pathlib import Path
+from stat import S_ISREG
 from tempfile import mkstemp
 
 from .formato import DIRETORIO
 from .limites import GRUPOS
 
 
+def existe(origem):
+    """Só FileNotFoundError conta como ausente; outros erros de acesso propagam."""
+    try:
+        modo = origem.stat().st_mode
+    except FileNotFoundError:
+        return False
+    if not S_ISREG(modo):
+        raise OSError(f"não é um arquivo regular: {origem.name}")
+    return True
+
+
 def comprimir(diretorio=DIRETORIO):
     origens = [diretorio / f"{nome}.json" for nome in GRUPOS.values()]
-    ausentes = [origem.name for origem in origens if not origem.is_file()]
+    ausentes = [origem.name for origem in origens if not existe(origem)]
     if ausentes:
         raise FileNotFoundError(f"casos ausentes: {', '.join(ausentes)}")
     for origem in origens:
