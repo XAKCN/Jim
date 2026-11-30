@@ -62,8 +62,8 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 ```
 
 `jim provar` lê por padrão o `RAIZ/jim.json` do candidato. Quem verifica usa `--contrato` com a cópia de confiança, `hash_contrato` com o SHA-256 obtido fora do candidato e `ancora_fecho` com o SHA-256 do fecho. No exemplo mínimo, use o `exemplos/minimo/jim.json` do repositório confiável.
-PASS só sai da CLI com `jim verificar --reproduzir --contrato-sha256 <hash informado por quem verifica> --ancora <sha256 do fecho>` e duas reproduções independentes idênticas.
-PASS confirma que o contrato foi reproduzido. A verdade da afirmação em linguagem natural fica fora desse veredito.
+PASS só sai da CLI com `jim verificar --reproduzir --contrato-sha256 <hash informado por quem verifica> --ancora <sha256 do fecho>` e 2 reproduções idênticas em cópias e ambientes separados.
+O isolamento do sistema de arquivos não é garantido além das pastas descartáveis. Caminhos absolutos fora delas continuam compartilhados. PASS só é confiável com instrumentos revisados por quem verifica. A verdade da afirmação em linguagem natural fica fora desse veredito.
 
 ## Vereditos e códigos de saída
 
