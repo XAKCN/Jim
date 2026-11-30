@@ -14,6 +14,10 @@ from unittest.mock import patch
 
 from jim import _core, cli
 
+from tests.candidato import preparar
+from tests.diferencial import vigia
+from tests.test_cli import chamar
+
 
 PASTAS = ("TMPDIR", "HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME")
 CAPTURA = '''\
@@ -99,6 +103,15 @@ class ReproducaoIndependenteTest(unittest.TestCase):
         self.codigo(processo, codigo)
         return _core.json_estrito(processo.stdout)
 
+    def provar_candidato_coberto(self):
+        # Chamadas diretas ao núcleo passam pela vigia na suíte completa.
+        self.sonda.unlink()
+        self.modulo.unlink()
+        preparar(self.raiz)
+        self.confiavel.write_bytes(self.contrato.read_bytes())
+        processo = chamar("provar", "--raiz", str(self.raiz), relogio_fixo=True)
+        self.assertEqual(processo.returncode, 3, (processo.stdout, processo.stderr))
+
     def argumentos_verificar(self, *, contrato=None, hash_contrato=True, ancora=True, reproduzir=True):
         contrato = contrato or self.confiavel
         args = ["verificar", "--raiz", str(self.raiz), "--contrato", str(contrato)]
@@ -123,7 +136,7 @@ class ReproducaoIndependenteTest(unittest.TestCase):
         return [_core.json_estrito(linha) for linha in self.rastro.read_bytes().splitlines()]
 
     def test_contrato_reproduzido(self):
-        self.provar()
+        self.provar_candidato_coberto()
         processo = self.verificar()
         self.codigo(processo, 0)
         linhas = processo.stderr.decode("utf-8").splitlines()
@@ -137,13 +150,21 @@ class ReproducaoIndependenteTest(unittest.TestCase):
 
         dados = self.fecho.read_bytes()
         fecho = _core.json_estrito(dados)
-        campos = ("criterio", "comando", "exit_code", "stdout", "stderr", "duracao_s")
-        observadas = [{campo: execucao[campo] for campo in campos} for execucao in fecho["execucoes"]]
+        campos_derivados = {"saida", "stdout_sha256", "stderr_sha256"}
+        observadas = []
+        for execucao in fecho["execucoes"]:
+            observada = {campo: valor for campo, valor in execucao.items() if campo not in campos_derivados}
+            observada["controles_negativos"] = [
+                {campo: valor for campo, valor in controle.items() if campo not in campos_derivados}
+                for controle in execucao["controles_negativos"]
+            ]
+            observadas.append(observada)
         referencia = _core.verificar_fecho(dados, self.confiavel.read_bytes(), fecho["arquivos"], {
             "inventario_antes": fecho["arquivos"], "inventario_depois": fecho["arquivos_depois"],
             "execucoes": observadas,
         }, digest(self.fecho))
         self.assertEqual(processo.stdout, _core.json_canonico(referencia) + b"\n")
+        vigia.registrar_fecho(referencia["fecho_sha256"])
 
     def test_sem_hash(self):
         self.registrar_execucao()
@@ -370,7 +391,7 @@ class ReproducaoIndependenteTest(unittest.TestCase):
         return codigo, dados, stderr.getvalue()
 
     def test_resultado_canonico_do_nucleo_diverge(self):
-        self.provar()
+        self.provar_candidato_coberto()
 
         def alterar(resultado, indice):
             return dict(resultado, candidato=None) if indice else resultado
@@ -381,7 +402,7 @@ class ReproducaoIndependenteTest(unittest.TestCase):
         self.assertEqual(_core.json_estrito(stdout)["veredito"], "UNPROVEN")
 
     def test_resultado_canonico_independe_da_ordem_das_chaves(self):
-        self.provar()
+        self.provar_candidato_coberto()
 
         def alterar(resultado, indice):
             return dict(reversed(list(resultado.items()))) if indice else resultado
@@ -391,7 +412,7 @@ class ReproducaoIndependenteTest(unittest.TestCase):
         self.assertEqual(_core.json_estrito(stdout)["veredito"], "PASS")
 
     def test_pior_veredito_das_reproducoes(self):
-        self.provar()
+        self.provar_candidato_coberto()
         motivos = {"UNPROVEN": "J-P3: reprodução incompleta", "UNKNOWN": "J-V2: fecho ilegível",
                    "FAIL": "J-P4: reprodução diverge do gravado"}
         for par, esperado, prefixo in (

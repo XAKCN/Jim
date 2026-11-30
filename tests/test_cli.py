@@ -1,4 +1,5 @@
 import copy
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -48,7 +49,8 @@ class CLITest(unittest.TestCase):
             (("provar",), ("Executa os instrumentos", "Diretório do candidato",
                            "Caminho do contrato", "Caminho do fecho", "Caminho da cadeia")),
             (("verificar",), ("Confere o fecho", "Diretório do candidato", "Caminho do contrato",
-                              "Caminho do fecho", "SHA-256 esperado", "Reexecuta os instrumentos")),
+                              "Caminho do fecho", "SHA-256 esperado", "Reexecuta os instrumentos",
+                              "--contrato-sha256")),
             (("cadeia",), ("Opera sobre a cadeia", "Confere a integridade")),
             (("cadeia", "verificar"), ("Confere a integridade", "Arquivo JSONL", "Número e hash")),
         ):
@@ -129,7 +131,8 @@ class CLITest(unittest.TestCase):
         resultado_invalido = {"veredito": "PASS", "motivo": None, "reproducao": None}
         for args in (["provar"], ["verificar"], ["verificar", "--reproduzir"]):
             with self.subTest(args=args):
-                with patch.object(cli.fluxo, args[0], return_value=resultado_invalido), \
+                retorno = resultado_invalido if args[0] == "provar" else (resultado_invalido, None)
+                with patch.object(cli.fluxo, args[0], return_value=retorno), \
                         patch.object(sys, "stdout") as stdout, patch.object(sys, "stderr") as stderr:
                     self.assertEqual(cli.main(args), 4)
                 self.assertEqual(stdout.mock_calls, [])
@@ -147,23 +150,26 @@ class CLIPontaAPontaTest(unittest.TestCase):
         processo = chamar(*args, raiz=self.raiz, relogio_fixo=True)
         saida = json.loads(processo.stdout) if processo.stdout else {}
         if saida.get("veredito") == "PASS" or (processo.returncode == 0 and args[0] in ("provar", "verificar")):
-            import hashlib
-
             from tests.diferencial import vigia
 
-            digest = hashlib.sha256((self.raiz / ".jim" / "fecho.json").read_bytes()).hexdigest()
+            digest = sha256((self.raiz / ".jim" / "fecho.json").read_bytes()).hexdigest()
             self.assertEqual(saida["fecho_sha256"], digest)
             vigia.registrar_fecho(digest)
         self.assertEqual(processo.returncode, codigo, (processo.stdout, processo.stderr))
         self.assertEqual(len(processo.stdout.splitlines()), 1)
         return saida
 
+    def opcoes_reproducao(self):
+        contrato = sha256((self.raiz / "jim.json").read_bytes()).hexdigest()
+        fecho = sha256((self.raiz / ".jim" / "fecho.json").read_bytes()).hexdigest()
+        return "--reproduzir", "--contrato-sha256", contrato, "--ancora", fecho
+
     def test_a7_a8_candidato_real_e_adulteracoes(self):
         preparar(self.raiz)
         prova = self.rodar("provar", codigo=3)
         self.assertEqual(prova["veredito"], "UNPROVEN")
         self.assertEqual(self.rodar("verificar", codigo=3)["veredito"], "UNPROVEN")
-        self.assertEqual(self.rodar("verificar", "--reproduzir", codigo=0)["veredito"], "PASS")
+        self.assertEqual(self.rodar("verificar", *self.opcoes_reproducao(), codigo=0)["veredito"], "PASS")
         cadeia = ".jim/cadeia.jsonl"
         self.rodar("cadeia", "verificar", cadeia, codigo=3)
         ancora = prova["ancora_cadeia"]
@@ -173,20 +179,20 @@ class CLIPontaAPontaTest(unittest.TestCase):
 
         valor = self.raiz / "valor.txt"
         valor.write_bytes(b"3\n")
-        self.rodar("verificar", "--reproduzir", codigo=1)
+        self.rodar("verificar", *self.opcoes_reproducao(), codigo=1)
         valor.write_bytes(b"2\n")
         fecho = self.raiz / ".jim" / "fecho.json"
         dados = fecho.read_bytes()
         sem_selo_novo = dados.replace(b'"duracao_s":1.0', b'"duracao_s":2.0', 1)
         self.assertNotEqual(sem_selo_novo, dados)
         fecho.write_bytes(sem_selo_novo)
-        saida = self.rodar("verificar", "--reproduzir", codigo=1)
+        saida = self.rodar("verificar", *self.opcoes_reproducao(), codigo=1)
         self.assertTrue(saida["motivo"].startswith("J-V4b: "), saida)
 
         corrompido = dados.replace(b'"veredito":"UNPROVEN"', b'"veredito":"XNPROVEN"', 1)
         self.assertNotEqual(corrompido, dados)
         fecho.write_bytes(corrompido)
-        saida = self.rodar("verificar", "--reproduzir", codigo=2)
+        saida = self.rodar("verificar", *self.opcoes_reproducao(), codigo=2)
         self.assertEqual(saida["veredito"], "UNKNOWN")
 
     def test_a8_relogio_quebra_reproducao(self):
@@ -200,7 +206,7 @@ class CLIPontaAPontaTest(unittest.TestCase):
         )
         preparar(self.raiz, contrato, sonda)
         self.rodar("provar", codigo=3)
-        resultado = self.rodar("verificar", "--reproduzir", codigo=1)
+        resultado = self.rodar("verificar", *self.opcoes_reproducao(), codigo=1)
         self.assertTrue(resultado["motivo"].startswith("J-P4: "), resultado)
 
     def test_reproducao_recusa_diretorio_nao_listavel_no_glob(self):
@@ -211,11 +217,11 @@ class CLIPontaAPontaTest(unittest.TestCase):
         oculto = self.raiz / "oculto"
         oculto.mkdir()
         (oculto / "extra.py").touch()
-        self.rodar("verificar", "--reproduzir", codigo=1)
+        self.rodar("verificar", *self.opcoes_reproducao(), codigo=1)
 
         oculto.chmod(0o111)
         try:
-            resultado = chamar("verificar", "--reproduzir", raiz=self.raiz)
+            resultado = chamar("verificar", *self.opcoes_reproducao(), raiz=self.raiz)
         finally:
             oculto.chmod(0o700)
         self.assertEqual((resultado.returncode, resultado.stdout), (4, ""), resultado)

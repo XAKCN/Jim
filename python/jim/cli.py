@@ -34,6 +34,12 @@ def ler_ancora(texto):
     return {"n": int(n), "cabeca": cabeca}
 
 
+def ler_sha256(texto):
+    if re.fullmatch(r"[0-9a-f]{64}", texto) is None:
+        raise argparse.ArgumentTypeError("SHA-256 deve ter 64 dígitos hexadecimais minúsculos")
+    return texto
+
+
 def parser_cli():
     parser = Parser(prog="jim", description="Registra evidências e verifica provas reproduzíveis.")
     parser.add_argument("--version", action="version", version=f"jim {__version__}",
@@ -53,8 +59,10 @@ def parser_cli():
     provar.add_argument("--cadeia", type=Path,
                         help="Caminho da cadeia (padrão: RAIZ/.jim/cadeia.jsonl).")
     verificar.add_argument("--ancora", metavar="HEX", help="SHA-256 esperado do fecho.")
+    verificar.add_argument("--contrato-sha256", metavar="HEX", type=ler_sha256,
+                           help="SHA-256 esperado do contrato, obtido fora do candidato.")
     verificar.add_argument("--reproduzir", action="store_true",
-                           help="Reexecuta os instrumentos de um fecho íntegro que ficou UNPROVEN.")
+                           help="Reexecuta os instrumentos duas vezes. Exige --contrato-sha256 e --ancora.")
     ajuda_cadeia = "Opera sobre a cadeia de registros."
     cadeia = comandos.add_parser("cadeia", help=ajuda_cadeia, description=ajuda_cadeia)
     subcomandos = cadeia.add_subparsers(required=True)
@@ -88,9 +96,12 @@ def executar(args):
         resultado = fluxo.provar(raiz, contrato, fecho, cadeia)
         return resultado, _SEM_REPRODUCAO[resultado["veredito"]], None
 
-    resultado = fluxo.verificar(raiz, contrato, fecho, args.ancora, args.reproduzir)
+    resultado, motivo = fluxo.verificar(raiz, contrato, fecho, args.ancora, args.reproduzir,
+                                         contrato_sha256=args.contrato_sha256)
+    if resultado is None:
+        return None, _SEM_REPRODUCAO["UNPROVEN"], motivo
     codigos = _COM_REPRODUCAO if args.reproduzir and resultado["reproducao"] is not None else _SEM_REPRODUCAO
-    return resultado, codigos[resultado["veredito"]], resultado["motivo"]
+    return resultado, codigos[resultado["veredito"]], motivo
 
 
 def diagnosticar(mensagem):
@@ -101,10 +112,11 @@ def main(argv=None) -> int:
     try:
         args = parser_cli().parse_args(argv)
         resultado, codigo, motivo = executar(args)
-        linha = _core.json_canonico(resultado) + b"\n"
+        linha = _core.json_canonico(resultado) + b"\n" if resultado is not None else None
         if motivo is not None:
             diagnosticar(motivo)
-        sys.stdout.buffer.write(linha)
+        if linha is not None:
+            sys.stdout.buffer.write(linha)
         return codigo
     except SystemExit as saida:
         return saida.code
