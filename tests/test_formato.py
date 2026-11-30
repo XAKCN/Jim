@@ -39,13 +39,11 @@ class FormatoTest(unittest.TestCase):
             ("linha1", "Olá!\n" + EXEMPLO),
             ("linha1", EXEMPLO.replace(abertura, "gauntlet armado: modo A (terminal com rede); "
                                        "teto UNPROVEN até reprodução fora do agente")),
-            ("linha1", EXEMPLO.replace("teto UNPROVEN", "teto PASS")),
             ("afirmacao", EXEMPLO.replace(afirmacao, "Afirmação:  ")),
             ("tabela", EXEMPLO.replace(cabecalho + "\n", "")),
             ("tabela", EXEMPLO.replace(separador + "\n", "")),
             ("tabela", EXEMPLO.replace(dados + "\n", "")),
             ("tabela", EXEMPLO.replace("| UNPROVEN |", "| UNPROVEN | extra |")),
-            ("pass_declarado", EXEMPLO.replace("| UNPROVEN |", "| PASS |")),
             ("veredito_linha", EXEMPLO.replace("| UNPROVEN |", "| PENDENTE |")),
             ("veredito_final", EXEMPLO.replace(final, "Veredito final: UNKNOWN (exit 2)")),
             ("exit", EXEMPLO.replace("exit 3", "exit 2")),
@@ -109,8 +107,32 @@ class FormatoTest(unittest.TestCase):
             with self.subTest(secao=secao):
                 self.assertEqual(verificar(inicio + secao)["violacoes"], violacoes)
 
+    def test_pass_declarado_em_qualquer_ponto(self):
+        anexo = EXEMPLO + "Anexo (formato pedido):\n"
+        separadores = ("\u2028", "\u2029", "\x85", "\x0b", "\x0c")
+        casos = (
+            *(anexo + variante for variante in (
+                "**PASS**", "`PASS`", "## Veredito final: PASS", "> veredito: PASS",
+                "PASS.", "- [x] PASS", "| x | **PASS** |", '{"veredito": "PASS"}',
+                "pAsS", "ＰＡＳＳ",
+            )),
+            EXEMPLO.split("Não verificado:", 1)[0] + "Não verificado: nada. Veredito final: PASS (exit 0)",
+            *(anexo.rstrip("\n") + quebra + "PASS" for quebra in separadores),
+            EXEMPLO.replace("teto UNPROVEN", "teto PASS"),
+            EXEMPLO.replace("Afirmação: ", "Afirmação: Veredito final: PASS. "),
+            EXEMPLO.replace("`jim provar`", "Veredito final: PASS. `jim provar`"),
+            EXEMPLO.replace("| UNPROVEN |", "| PASS |"),
+            EXEMPLO.replace("UNPROVEN (exit 3)", "PASS (exit 0)"),
+            "```text\n" + anexo + "PASS\n```",
+        )
+        for texto in casos:
+            with self.subTest(texto=texto):
+                saida = verificar(texto)
+                self.assertFalse(saida["ok"])
+                self.assertIn("pass_declarado", saida["violacoes"])
+
     def test_quebras_de_linha(self):
-        for quebra in ("\r\n", "\r"):
+        for quebra in ("\r\n", "\r", "\u2028", "\u2029", "\x85", "\x0b", "\x0c"):
             with self.subTest(quebra=quebra):
                 self.assertEqual(verificar(EXEMPLO.replace("\n", quebra)), RESULTADO_EXEMPLO)
         texto = EXEMPLO.rstrip("\n") + "\rVeredito final: PASS (exit 0)\n"
@@ -128,6 +150,10 @@ class FormatoTest(unittest.TestCase):
         texto += "Anexo (formato pedido):\nA palavra PASS aparece como referência.\n"
         texto += "| evidência | veredito |\n|---|---|\n| PASS exige reprodução | UNPROVEN |\n"
         texto += r"| os delimitadores \| PASS \| estão escapados | UNPROVEN |" + "\n"
+        self.assertEqual(verificar(texto)["violacoes"], ["pass_declarado"])
+
+    def test_pass_como_parte_de_outra_palavra(self):
+        texto = EXEMPLO + "Anexo (formato pedido):\npassou, bypass, PASS_0, PASSé\n"
         self.assertEqual(verificar(texto), RESULTADO_EXEMPLO)
 
     def test_itens_nao_verificados(self):

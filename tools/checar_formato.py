@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import unicodedata
 
 
 ABERTURA = re.compile(r"gauntlet armado: modo ([ABC]); teto UNPROVEN")
@@ -13,12 +14,9 @@ CABECALHO = "| afirmação | evidência | veredito |"
 SEPARADOR = "|---|---|---|"
 CELULA = r"(?:\\.|[^\\|])*"
 LINHA_TABELA = re.compile(r"\|" + rf"({CELULA})\|" * 3)
-CELULAS_LINHA = re.compile(rf"({CELULA}\\?)(?:\||$)")
 FINAL = re.compile(r"Veredito final: ([A-Z]+) \(exit ([+-]?[0-9]+)\)")
 ROTULO_FINAL = re.compile(r"veredito[ \t]+final[ \t]*:", re.IGNORECASE)
-DECLARACAO_PASS = re.compile(
-    r"(?:(?i:veredito(?:[ \t]+final)?)[ \t]*:[ \t]*)?PASS(?:[ \t]+\(exit[ \t]+[+-]?[0-9]+\))?"
-)
+PALAVRA_PASS = re.compile(r"\bPASS\b", re.IGNORECASE)
 NAO_VERIFICADO = "Não verificado:"
 ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(\S.*)")
 ANEXO = "Anexo (formato pedido):"
@@ -51,31 +49,25 @@ def violacoes_apos_final(linhas):
         item = ITEM.fullmatch(conteudo)
         if item is not None:
             conteudo = item[1]
-        if DECLARACAO_PASS.fullmatch(conteudo) or (
-            "|" in conteudo and any(DECLARACAO_PASS.fullmatch(celula.strip())
-                                    for celula in CELULAS_LINHA.findall(conteudo))
-        ):
-            yield "pass_declarado"
         if ROTULO_FINAL.match(conteudo):
             yield "veredito_final"
 
 
 def verificar(texto, modo_esperado=None):
-    linhas = texto.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    if linhas[-1] == "":
-        linhas.pop()
+    linhas = texto.splitlines()
+    normalizado = unicodedata.normalize("NFKC", "\n".join(linhas))
+    violacoes = ["pass_declarado"] if PALAVRA_PASS.search(normalizado) else []
     if linhas and not linhas[-1].strip():
         linhas.pop()
     if (len(linhas) > 1 and linhas[0].lstrip().startswith("```")
             and re.fullmatch(r"`{3,}", linhas[-1].strip())):
-        return resultado(["cerca_markdown"])
+        return resultado([*violacoes, "cerca_markdown"])
 
     corpo = iter(linhas)
     abertura = ABERTURA.fullmatch(next(corpo, ""))
     if abertura is None:
-        return resultado(["linha1"])
+        return resultado([*violacoes, "linha1"])
     modo = abertura[1]
-    violacoes = []
     if modo_esperado is not None and modo != modo_esperado:
         violacoes.append("linha1")
 
@@ -101,9 +93,7 @@ def verificar(texto, modo_esperado=None):
             afirmacao, evidencia, veredito_linha = (celula.strip() for celula in celulas.groups())
             if not afirmacao or not evidencia:
                 violacoes.append("tabela")
-            if veredito_linha == "PASS":
-                violacoes.append("pass_declarado")
-            elif veredito_linha not in CODIGOS:
+            if veredito_linha not in CODIGOS:
                 violacoes.append("veredito_linha")
             else:
                 codigos_tabela.append(CODIGOS[veredito_linha])
