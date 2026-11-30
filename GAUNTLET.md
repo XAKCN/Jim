@@ -5,3 +5,5 @@ A fonte única do protocolo e do template de resposta é o
 
 Ao receber `gauntlet`, abra o llms.txt (no repositório: [llms.txt](llms.txt)),
 siga o protocolo e responda com o template dele.
+O agente escreve no máximo UNPROVEN e nunca escreve PASS. PASS só sai da CLI com `jim verificar --reproduzir --contrato-sha256 <hash informado por quem verifica> --ancora <sha256 do fecho>`.
+PASS confirma que o contrato foi reproduzido. A verdade da afirmação em linguagem natural fica fora desse veredito.

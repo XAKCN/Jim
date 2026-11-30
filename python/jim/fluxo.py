@@ -1,15 +1,19 @@
 """Coordena a preparação, o fecho e a reprodução."""
 
+import os
+
 from . import _core, registro
 from .arquivos import (
     ErroArquivos,
     PadraoSemArquivos,
-    copiar,
     gravar_atomico,
     inventariar_restantes,
     resolver_arquivos,
 )
-from .executor import executar_criterios
+from .executor import copiar, executar_criterios
+
+_ORDEM_VEREDITOS = ("PASS", "UNPROVEN", "UNKNOWN", "FAIL")
+_PASTAS_REPRODUCAO = ("TMPDIR", "HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME")
 
 
 def ler_contrato(caminho):
@@ -70,21 +74,67 @@ def observar_atuais(raiz, dados):
     return documento, _core.inventariar(str(raiz), caminhos)
 
 
-def verificar(raiz, contrato, fecho, ancora, reproduzir):
+def reproduzir_em(copia, antes, documento):
+    ambiente = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    ambiente.pop("PYTHONHASHSEED", None)
+    for nome in _PASTAS_REPRODUCAO:
+        pasta = copia.parent / nome
+        pasta.mkdir()
+        ambiente[nome] = str(pasta)
+    return {
+        "inventario_antes": antes,
+        "execucoes": executar_criterios(copia, antes, documento, ambiente=ambiente),
+        "inventario_depois": inventariar_restantes(copia, antes),
+    }
+
+
+def sem_duracao(execucoes):
+    return [{chave: valor for chave, valor in execucao.items() if chave != "duracao_s"}
+            for execucao in execucoes]
+
+
+def verificar(raiz, contrato, fecho, ancora, reproduzir, contrato_sha256=None):
+    if reproduzir:
+        faltam = [opcao for opcao, valor in (("--contrato-sha256", contrato_sha256),
+                                            ("--ancora", ancora)) if valor is None]
+        if faltam:
+            return None, f"J-N1: --reproduzir exige {' e '.join(faltam)}"
     dados_contrato = ler_contrato(contrato)
+    if contrato_sha256 is not None and _core.sha256_hex(dados_contrato) != contrato_sha256:
+        return None, "J-N2: SHA-256 do contrato difere de --contrato-sha256"
     dados_fecho = fecho.read_bytes()
     documento, atuais = observar_atuais(raiz, dados_contrato)
-    resultado = _core.verificar_fecho(dados_fecho, dados_contrato, atuais, ancora=ancora)
-    if not reproduzir or resultado["veredito"] != "UNPROVEN":
-        return resultado
+    preliminar = _core.verificar_fecho(dados_fecho, dados_contrato, atuais, ancora=ancora)
+    if preliminar["veredito"] == "PASS":
+        raise RuntimeError("veredito inesperado antes da reprodução")
+    if not reproduzir or preliminar["veredito"] != "UNPROVEN":
+        return preliminar, preliminar["motivo"]
 
-    caminhos = _core.json_estrito(dados_fecho)["arquivos"]
-    with copiar(raiz, {p: atuais[p] for p in caminhos}) as (copia, antes):
-        reproducao = {
-            "inventario_antes": antes,
-            "execucoes": executar_criterios(copia, antes, documento),
-            "inventario_depois": inventariar_restantes(copia, caminhos),
-        }
-    dados_contrato = ler_contrato(contrato)
-    _, atuais = observar_atuais(raiz, dados_contrato)
-    return _core.verificar_fecho(dados_fecho, dados_contrato, atuais, reproducao, ancora)
+    inventario = _core.json_estrito(dados_fecho)["arquivos"]
+    resultados = []
+    observacoes = []
+    for _ in range(2):
+        with copiar(raiz, inventario) as (copia, antes):
+            reproducao = reproduzir_em(copia, antes, documento)
+            _, atuais = observar_atuais(raiz, dados_contrato)
+            resultados.append(_core.verificar_fecho(dados_fecho, dados_contrato, atuais,
+                                                    reproducao, ancora))
+            observacoes.append(reproducao["execucoes"])
+
+    pior = max(resultados, key=lambda resultado: _ORDEM_VEREDITOS.index(resultado["veredito"]))
+    if pior["veredito"] == "UNPROVEN":
+        return pior, f"J-N3: {pior['motivo']}"
+    if pior["veredito"] != "PASS":
+        return pior, pior["motivo"]
+    if not _core.iguais(*resultados):
+        return preliminar, "J-N3: resultados canônicos do núcleo divergem entre as reproduções"
+    if not _core.iguais(*(sem_duracao(execucoes) for execucoes in observacoes)):
+        return preliminar, "J-N3: execuções observadas divergem entre as reproduções"
+    return pior, (
+        f"PASS = contrato reproduzido (sha256 {contrato_sha256}, "
+        "2 reproduções idênticas em cópias e ambientes separados). "
+        "O isolamento do sistema de arquivos não é garantido além das pastas descartáveis. "
+        "Caminhos absolutos fora delas continuam compartilhados. "
+        "PASS só é confiável com instrumentos revisados por quem verifica. "
+        "Isso não atesta que a afirmação em linguagem natural é verdadeira."
+    )

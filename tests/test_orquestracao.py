@@ -50,7 +50,7 @@ class OrquestracaoTest(unittest.TestCase):
                 patch.object(executor, "executar", wraps=executor.executar) as executar:
             with arquivos.copiar(self.raiz, inventariar(self.raiz, itens)) as (copia, inventario):
                 obtido, = executor.executar_criterios(copia, inventario, contrato)
-                self.assertEqual(executar.call_args_list[-1], call(copia, ["sonda.py"], 900))
+                self.assertEqual(executar.call_args_list[-1], call(copia, ["sonda.py"], 900, ambiente=None))
                 self.assertEqual(len({args.args[0] for args in executar.call_args_list}), 4)
                 self.assertEqual((copia / "valor.txt").read_bytes(), b"2")
         self.assertEqual(obtido["comando"], ["python", "sonda.py"])
@@ -76,16 +76,19 @@ class OrquestracaoTest(unittest.TestCase):
         contrato, fecho = self.raiz / "jim.json", self.raiz / "fecho.json"
         contrato.write_bytes(b"contrato")
         fecho.write_bytes(b"fecho")
+        contrato_sha256, ancora = (hashlib.sha256(p.read_bytes()).hexdigest() for p in (contrato, fecho))
         for veredito, reproduzir in (("FAIL", True), ("UNKNOWN", True), ("UNPROVEN", False)):
             with self.subTest(veredito=veredito, reproduzir=reproduzir):
-                resultado = {"veredito": veredito}
+                resultado = {"veredito": veredito, "motivo": "motivo do núcleo"}
                 with patch.object(fluxo, "observar_atuais", return_value=({}, {})), \
                         patch.object(_core, "verificar_fecho", return_value=resultado) as nucleo, \
                         patch.object(fluxo, "executar_criterios") as executar:
-                    self.assertEqual(fluxo.verificar(self.raiz, contrato, fecho, None, reproduzir),
-                                     resultado)
+                    self.assertEqual(
+                        fluxo.verificar(self.raiz, contrato, fecho, ancora, reproduzir, contrato_sha256),
+                        (resultado, resultado["motivo"]),
+                    )
                 executar.assert_not_called()
-                nucleo.assert_called_once_with(b"fecho", b"contrato", {}, ancora=None)
+                nucleo.assert_called_once_with(b"fecho", b"contrato", {}, ancora=ancora)
 
     def test_registro_preserva_cadeia_se_nucleo_recusar(self):
         cadeia = self.raiz / "cadeia.jsonl"

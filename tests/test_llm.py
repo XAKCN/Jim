@@ -117,18 +117,21 @@ class ExemploMinimoTest(unittest.TestCase):
             (raiz / "jim.json").write_bytes(dados)
             contrato_diferencial = raiz.parent / "contrato_diferencial.json"
             contrato_diferencial.write_bytes(dados)
-            confianca = ("--contrato", str(contrato_diferencial))
+            confianca = ("--contrato", str(contrato_diferencial), "--contrato-sha256", sha256(dados).hexdigest())
+            fecho = raiz / ".jim/fecho.json"
             for comando, opcoes, codigo, veredito in (
                 ("provar", (), 3, "UNPROVEN"),
                 ("verificar", confianca, 3, "UNPROVEN"),
                 ("verificar", (*confianca, "--reproduzir"), 0, "PASS"),
             ):
                 with self.subTest(comando=comando, opcoes=opcoes):
+                    if "--reproduzir" in opcoes:
+                        opcoes += ("--ancora", sha256(fecho.read_bytes()).hexdigest())
                     processo = chamar(comando, "--raiz", str(raiz), *opcoes, relogio_fixo=True)
                     self.assertEqual(processo.returncode, codigo, processo)
                     saida = _core.json_estrito(processo.stdout.encode("utf-8"))
                     self.assertEqual(saida["veredito"], veredito)
                     if codigo == 0:
-                        digest = sha256((raiz / ".jim/fecho.json").read_bytes()).hexdigest()
+                        digest = sha256(fecho.read_bytes()).hexdigest()
                         self.assertEqual(saida["fecho_sha256"], digest)
                         vigia.registrar_fecho(digest)

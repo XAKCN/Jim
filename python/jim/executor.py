@@ -1,14 +1,39 @@
 """Observa a execução dos instrumentos e de seus controles."""
 
+from contextlib import contextmanager
 import os
+from pathlib import Path
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from time import monotonic
 
-from .arquivos import ErroArquivos, caminho_regular, copiar
+from . import _core
+from .arquivos import ErroArquivos, caminho_regular
 
 
-def executar(copia, comando, timeout_s):
+@contextmanager
+def copiar(raiz, inventario):
+    """Materializa e confere o candidato em uma árvore descartável."""
+    with TemporaryDirectory(prefix="jim-") as temporario:
+        # Até três níveis acima da cópia ainda pertencem à árvore descartável.
+        copia = Path(temporario) / "execucao" / "pastas" / "candidato"
+        copia.mkdir(parents=True)
+        caminhos = list(inventario)
+        for relativo in caminhos:
+            origem = caminho_regular(raiz, relativo)
+            if origem is None:
+                raise ErroArquivos(f"R-3.13: arquivo indisponível para cópia: {relativo!r}")
+            destino = copia / relativo
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            destino.write_bytes(origem.read_bytes())
+        copiados = _core.inventariar(str(copia), caminhos)
+        if copiados != inventario:
+            raise ErroArquivos("R-3.13: inventário da cópia diverge da origem")
+        yield copia, copiados
+
+
+def executar(copia, comando, timeout_s, ambiente=None):
     instrumento = comando[0]
     if instrumento.startswith("-") or caminho_regular(copia, instrumento) is None:
         raise ErroArquivos(f"R-3.13: instrumento indisponível na cópia: {instrumento!r}")
@@ -18,7 +43,7 @@ def executar(copia, comando, timeout_s):
             cwd=copia,
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
+            env=dict(os.environ if ambiente is None else ambiente, PYTHONDONTWRITEBYTECODE="1"),
             timeout=timeout_s,
         )
     except subprocess.TimeoutExpired:
@@ -33,7 +58,7 @@ def executar(copia, comando, timeout_s):
         raise ErroArquivos("R-5.16: UTF-8 inválido no stream do instrumento") from None
 
 
-def executar_controles(copia, inventario, criterio, timeout_s):
+def executar_controles(copia, inventario, criterio, timeout_s, ambiente=None):
     for alteracoes in criterio["controles_negativos"]:
         with copiar(copia, inventario) as (controle, _):
             alterado = False
@@ -49,21 +74,21 @@ def executar_controles(copia, inventario, criterio, timeout_s):
                         alterado = True
             yield {
                 "alterado": alterado,
-                **executar(controle, criterio["comando"], timeout_s),
+                **executar(controle, criterio["comando"], timeout_s, ambiente=ambiente),
             }
 
 
-def executar_criterios(copia, inventario, contrato):
+def executar_criterios(copia, inventario, contrato, ambiente=None):
     execucoes = []
     for nome, criterio in contrato["criterios"].items():
         timeout_s = criterio.get("timeout_s", 900)
         execucao = {"criterio": nome, "comando": ["python", *criterio["comando"]]}
         if "controles_negativos" in criterio:
             execucao["controles_negativos"] = list(
-                executar_controles(copia, inventario, criterio, timeout_s)
+                executar_controles(copia, inventario, criterio, timeout_s, ambiente=ambiente)
             )
         inicio = monotonic()
-        execucao.update(executar(copia, criterio["comando"], timeout_s))
+        execucao.update(executar(copia, criterio["comando"], timeout_s, ambiente=ambiente))
         execucao["duracao_s"] = monotonic() - inicio
         execucoes.append(execucao)
     return execucoes

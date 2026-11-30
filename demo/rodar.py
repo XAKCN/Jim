@@ -23,6 +23,12 @@ def jim(raiz, esperado, *args):
     return _core.json_estrito(processo.stdout.encode("utf-8"))
 
 
+def verificar(raiz, esperado, contrato, prova):
+    return jim(raiz, esperado, "verificar", "--reproduzir", "--contrato", str(contrato),
+               "--contrato-sha256", _core.sha256_hex(contrato.read_bytes()),
+               "--ancora", prova["fecho_sha256"])
+
+
 def demonstrar_tautologia(demo, raiz):
     raiz.mkdir()
     copyfile(demo / "jim_tautologia.json", raiz / "jim.json")
@@ -30,7 +36,7 @@ def demonstrar_tautologia(demo, raiz):
     (raiz / "fator.txt").write_bytes(b"2\n")
     (raiz / "fator-quebrado.txt").write_bytes(b"0\n")
 
-    jim(raiz, 1, "provar")
+    prova = jim(raiz, 1, "provar")
     fecho = _core.json_estrito((raiz / ".jim" / "fecho.json").read_bytes())
     _, teste = fecho["execucoes"]
     controle, = teste["controles_negativos"]
@@ -38,7 +44,7 @@ def demonstrar_tautologia(demo, raiz):
             or teste["saida"] != {"passou": True} or controle["saida"] != teste["saida"]):
         raise SystemExit("A sonda tautológica deve aprovar as duas implementações.")
 
-    recusado = jim(raiz, 1, "verificar", "--reproduzir")
+    recusado = verificar(raiz, 1, demo / "jim_tautologia.json", prova)
     criterios = recusado["gate"]["criterios"]
     if (recusado["veredito"] != "FAIL"
             or criterios["teste_dobro"]["resultado"] != "UNKNOWN"
@@ -59,8 +65,8 @@ def main():
         falso = chamar(raiz, sys.executable, "-B", "sonda.py")
         falso.check_returncode()
         print(f"FALSO PASS alegado pelo instrumento (exit 0): {falso.stdout.strip()}", flush=True)
-        jim(raiz, 2, "provar")
-        recusado = jim(raiz, 2, "verificar", "--reproduzir")
+        prova = jim(raiz, 2, "provar")
+        recusado = verificar(raiz, 2, demo / "jim.json", prova)
         print(f"Jim recusou (exit 2): {recusado['motivo']}")
 
         demonstrar_tautologia(demo, raiz / "tautologia")
@@ -68,7 +74,7 @@ def main():
         copyfile(demo / "sonda_honesta.py", raiz / "sonda.py")
         prova = jim(raiz, 3, "provar")
         print(f"Candidato honesto, provar (exit 3): {prova['veredito']}")
-        verificado = jim(raiz, 0, "verificar", "--reproduzir")
+        verificado = verificar(raiz, 0, demo / "jim.json", prova)
         print(f"Verificar --reproduzir (exit 0): {verificado['veredito']}")
 
 

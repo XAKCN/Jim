@@ -109,6 +109,7 @@ não devolveu.
    na integridade): copia os caminhos de `fecho.arquivos` para temporário novo, mede
    `inventario_antes`, roda como em `provar`, mede `inventario_depois` e chama
    `verificar_fecho(..., reproducao)`. Só aqui pode sair PASS.
+   Com `--reproduzir`, PASS exige `--contrato-sha256` informado por fora, `--ancora` e duas reproduções independentes idênticas. A CLI apenas combina os vereditos do núcleo. Sem essas condições, o máximo é UNPROVEN (exit 3).
 5. Imprime a `Verificacao` em JSON canônico.
 
 **`jim cadeia verificar ARQ [--ancora N:HEX]`**: `verificar_cadeia`; sai 0 se íntegra e
