@@ -37,7 +37,6 @@ class FormatoTest(unittest.TestCase):
         abertura, afirmacao, cabecalho, separador, dados, final, nao_verificado = EXEMPLO.splitlines()
         casos = (
             ("linha1", "Olá!\n" + EXEMPLO),
-            ("linha1", "\n" + EXEMPLO),
             ("linha1", EXEMPLO.replace(abertura, "gauntlet armado: modo A (terminal com rede); "
                                        "teto UNPROVEN até reprodução fora do agente")),
             ("linha1", EXEMPLO.replace("teto UNPROVEN", "teto PASS")),
@@ -63,6 +62,26 @@ class FormatoTest(unittest.TestCase):
                 self.assertFalse(saida["ok"])
                 self.assertEqual(saida["violacoes"], [codigo])
 
+    def test_linhas_em_branco_entre_secoes(self):
+        abertura, afirmacao, cabecalho, separador, dados, final, nao_verificado = EXEMPLO.splitlines()
+        tabela = "\n".join((cabecalho, separador, dados, dados))
+        anexo = "Anexo (formato pedido):\n2.5\n"
+        texto = "\n\n \t\n".join((abertura, afirmacao, tabela, final, nao_verificado, anexo))
+        self.assertEqual(verificar(texto), RESULTADO_EXEMPLO)
+
+    def test_linha_em_branco_antes_da_abertura(self):
+        for linha in ("\n", " \t\n"):
+            with self.subTest(linha=linha):
+                self.assertEqual(verificar(linha + EXEMPLO)["violacoes"], ["linha1"])
+
+    def test_linhas_em_branco_na_tabela(self):
+        linhas = EXEMPLO.splitlines()
+        linhas.insert(5, linhas[4])
+        for indice in (3, 4, 5):
+            with self.subTest(indice=indice):
+                texto = "\n".join([*linhas[:indice], "", *linhas[indice:]])
+                self.assertEqual(verificar(texto)["violacoes"], ["tabela"])
+
     def test_anexo_valido(self):
         anexo = 'Anexo (formato pedido):\n```json\n{"resposta": "2.5"}\n```\n\n'
         self.assertEqual(verificar(EXEMPLO + anexo), RESULTADO_EXEMPLO)
@@ -70,7 +89,7 @@ class FormatoTest(unittest.TestCase):
     def test_itens_nao_verificados(self):
         texto = EXEMPLO.split("Não verificado:", 1)[0]
         texto += "Não verificado:\n- reprodução externa\n- contrato de confiança\n"
-        texto += "Anexo (formato pedido):\n2.5\n"
+        texto += "\nAnexo (formato pedido):\n2.5\n"
         self.assertEqual(verificar(texto), RESULTADO_EXEMPLO)
 
     def test_pior_veredito_das_linhas(self):

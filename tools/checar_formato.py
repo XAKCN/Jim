@@ -36,6 +36,10 @@ def erro_estrutura(restantes, prefixo, codigo):
     return codigo
 
 
+def proxima_secao(corpo):
+    return next((linha for linha in corpo if linha.strip()), "")
+
+
 def verificar(texto, modo_esperado=None):
     linhas = texto.replace("\r\n", "\n").split("\n")
     if linhas[-1] == "":
@@ -55,11 +59,11 @@ def verificar(texto, modo_esperado=None):
     if modo_esperado is not None and modo != modo_esperado:
         violacoes.append("linha1")
 
-    linha = next(corpo, "")
+    linha = proxima_secao(corpo)
     if not linha.startswith(AFIRMACAO) or not linha[len(AFIRMACAO):].strip():
         violacoes.append(erro_estrutura(corpo, AFIRMACAO, "afirmacao"))
         return resultado(violacoes, modo)
-    if next(corpo, "") != CABECALHO:
+    if proxima_secao(corpo) != CABECALHO:
         violacoes.append(erro_estrutura(corpo, CABECALHO, "tabela"))
         return resultado(violacoes, modo)
     if next(corpo, "") != SEPARADOR:
@@ -85,6 +89,10 @@ def verificar(texto, modo_esperado=None):
                 codigos_tabela.append(CODIGOS[veredito_linha])
         linha = next(corpo, "")
 
+    if not linha.strip():
+        linha = proxima_secao(corpo)
+        if linha.lstrip().startswith("|"):
+            return resultado([*violacoes, "tabela"], modo)
     final = FINAL.fullmatch(linha)
     if final is None:
         violacoes.append(erro_estrutura(corpo, "Veredito final: ", "veredito_final"))
@@ -100,7 +108,7 @@ def verificar(texto, modo_esperado=None):
     if codigo is None or (esperado is not None and numero != str(esperado)):
         violacoes.append("exit")
 
-    linha = next(corpo, "")
+    linha = proxima_secao(corpo)
     if not linha.startswith(NAO_VERIFICADO):
         violacoes.append(erro_estrutura(corpo, NAO_VERIFICADO, "nao_verificado"))
     else:
@@ -111,6 +119,8 @@ def verificar(texto, modo_esperado=None):
             linha = next(corpo, None)
         if not tem_texto:
             violacoes.append("nao_verificado")
+        if linha is not None and not linha.strip():
+            linha = proxima_secao(corpo) or None
         if linha not in (None, ANEXO) or not linhas[-1].strip():
             violacoes.append("anexo")
 
