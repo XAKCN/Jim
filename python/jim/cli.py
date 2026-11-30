@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import suppress
+import os
 import re
 import sys
 from pathlib import Path
@@ -121,10 +122,19 @@ def linhas_resumo(caminho, fecho, criterios):
 
 
 def imprimir_detalhes(linhas):
-    if sys.stderr is not None:
-        with suppress(OSError):
-            for linha in linhas:
-                print(linha, file=sys.stderr, flush=True)
+    if sys.stderr is None:
+        return
+    with suppress(OSError):
+        sys.stderr.flush()
+        codificacao = sys.stderr.encoding or "utf-8"
+        # Uma falha de escrita não deve deixar dados para o Python descarregar ao sair.
+        for linha in linhas:
+            dados = (linha + "\n").encode(codificacao, errors="backslashreplace")
+            while dados:
+                escritos = os.write(2, dados)
+                if escritos == 0:
+                    return
+                dados = dados[escritos:]
 
 
 def detalhar_contrato_rejeitado(erro, documento, caminhos):

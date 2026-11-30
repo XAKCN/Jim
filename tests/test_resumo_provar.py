@@ -1,7 +1,10 @@
 import copy
 from hashlib import sha256
+import os
 from pathlib import Path
 import re
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -190,6 +193,48 @@ class ResumoProvarTest(unittest.TestCase):
         self.assertRegex(resumo, rf"(?im)^integração: FAIL[^\n]*{re.escape(motivo)}")
         self.assertIn("Critério 'dobro': aprovado no gate.", resumo)
         self.assertNotRegex(resumo, r"(?i)\bPASS\b")
+
+    def test_stderr_indisponivel_preserva_exit_e_stdout(self):
+        # A duração entra no hash do fecho. Fixe o relógio e use cadeias vazias
+        # para comparar a linha JSON byte a byte com a da execução de referência.
+        inicio = [
+            sys.executable, "-B", "-c",
+            "import itertools, sys; from jim import executor, cli; "
+            "executor.monotonic = itertools.count(step=1.0).__next__; sys.exit(cli.main())",
+            "provar",
+        ]
+        for veredito, esperado in (("FAIL", 5), ("UNPROVEN", 4)):
+            with TemporaryDirectory() as temporario:
+                raiz = Path(temporario)
+                contrato = copy.deepcopy(CONTRATO)
+                contrato["criterios"]["dobro"]["esperado"]["dobro"] = esperado
+                preparar(raiz, contrato)
+
+                def executar(stderr, cadeia):
+                    return subprocess.run(
+                        [*inicio, "--cadeia", f".jim/{cadeia}.jsonl"],
+                        cwd=raiz, stdout=subprocess.PIPE, stderr=stderr, timeout=15,
+                    )
+
+                normal = executar(subprocess.PIPE, "normal")
+                self.assertEqual(normal.returncode, EXITS[veredito])
+                if Path("/dev/full").exists():
+                    with self.subTest(veredito=veredito, stderr="/dev/full"):
+                        with open("/dev/full", "wb") as cheio:
+                            processo = executar(cheio, "cheio")
+                        self.assertEqual(processo.stdout, normal.stdout)
+                        self.assertEqual(processo.returncode, normal.returncode)
+                with self.subTest(veredito=veredito, stderr="pipe fechado"):
+                    leitor, escritor = os.pipe()
+                    os.close(leitor)
+                    try:
+                        fechado = executar(escritor, "fechado")
+                    finally:
+                        os.close(escritor)
+                    self.assertEqual(fechado.stdout, normal.stdout)
+                    self.assertEqual(fechado.returncode, normal.returncode)
+                with self.subTest(veredito=veredito, stderr="normal"):
+                    self.assertNotRegex(normal.stderr, rb"(?i)\bPASS\b")
 
     def test_resumo_usa_rotulo_de_aprovacao(self):
         resumo, _, _, _ = self.provar(0, aprovados=1)
