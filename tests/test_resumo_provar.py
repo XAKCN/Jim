@@ -286,3 +286,60 @@ class ResumoProvarTest(unittest.TestCase):
         resumo, _, _, _ = self.provar(0, aprovados=1)
         self.assertIn("Critério 'criterio-t32-00': aprovado no gate.", resumo)
         self.assertNotRegex(resumo, r"(?i)\bPASS\b")
+
+    def test_resumo_completo_em_pipe_nao_bloqueante_lento(self):
+        import fcntl
+        import threading
+        import time
+
+        if not hasattr(fcntl, "F_SETPIPE_SZ"):
+            self.skipTest("sem F_SETPIPE_SZ nesta plataforma")
+        falhas = 40
+        with TemporaryDirectory() as temporario:
+            raiz = Path(temporario)
+            contrato = copy.deepcopy(CONTRATO)
+            modelo = contrato["criterios"].pop("dobro")
+            for indice in range(falhas):
+                contrato["criterios"][f"nb-{indice:02d}"] = dict(modelo, esperado={"dobro": 5})
+            preparar(raiz, contrato)
+            leitor, escritor = os.pipe()
+            fcntl.fcntl(escritor, fcntl.F_SETPIPE_SZ, 4096)
+            os.set_blocking(escritor, False)
+            recebido = bytearray()
+
+            def ler():
+                time.sleep(1.5)  # o processo termina de escrever antes de haver leitor
+                with os.fdopen(leitor, "rb") as arquivo:
+                    while pedaco := arquivo.read(1024):
+                        recebido.extend(pedaco)
+                        time.sleep(0.001)
+
+            fio = threading.Thread(target=ler)
+            fio.start()
+            try:
+                processo = subprocess.run(
+                    [sys.executable, "-B", "-m", "jim.cli", "provar"],
+                    cwd=raiz, stdout=subprocess.PIPE, stderr=escritor, timeout=120,
+                )
+            finally:
+                os.close(escritor)
+            fio.join(30)
+        self.assertEqual(processo.returncode, EXITS["FAIL"])
+        texto = recebido.decode("utf-8")
+        for indice in range(falhas):
+            with self.subTest(criterio=indice):
+                self.assertIn(f"Critério 'nb-{indice:02d}'", texto)
+
+    def test_resumo_avisa_quando_a_diferenca_esta_no_trecho_omitido(self):
+        sonda = (
+            "import json\n"
+            "print(json.dumps({'texto': 'a' * 400 + 'Y' + 'b' * 400}))\n"
+        )
+        with TemporaryDirectory() as temporario:
+            raiz = Path(temporario)
+            contrato = copy.deepcopy(CONTRATO)
+            contrato["criterios"]["dobro"]["esperado"] = {"texto": "a" * 400 + "X" + "b" * 400}
+            preparar(raiz, contrato, sonda)
+            processo = chamar("provar", raiz=raiz)
+        self.assertEqual(processo.returncode, EXITS["FAIL"], processo.stderr)
+        self.assertRegex(processo.stderr, r"ATENÇÃO: esperado e observado diferem no trecho omitido")

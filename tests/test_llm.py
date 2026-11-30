@@ -16,7 +16,7 @@ from tests.test_cli import chamar
 RAIZ = Path(__file__).resolve().parents[1]
 RAW = "https://raw.githubusercontent.com/XAKCN/Jim/main/"
 LINK_RAW = re.compile(r'https://raw\.githubusercontent\.com/[^\s)>`\]"|]+')
-SONDA_HTTP = r"curl -sS -m 5 -o /dev/null -w '%{http_code}\n' https://github.com"
+SONDA_HTTP = r"curl -sS -m 5 -I -o /dev/null -w '%{http_code}\n' https://github.com"
 SONDA_HTTP_ANTIGA = "curl -sS -m 5 -I https://github.com"
 BLOCO = re.compile(rb"(?m)^[ \t]*```([^`\r\n]*)\r?\n(.*?)^[ \t]*```[ \t]*\r?$", re.S)
 ARQUIVOS_MINIMOS = ("jim.json", "sonda.py", "valor.txt")

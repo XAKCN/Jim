@@ -30,7 +30,7 @@ Ao receber `gauntlet` com o link do Jim ou desta página, detecte o ambiente e u
 
 ## Detecte o ambiente
 
-Com terminal, faça uma única sonda: `curl -sS -m 5 -o /dev/null -w '%{http_code}\n' https://github.com`.
+Com terminal, faça uma única sonda: `curl -sS -m 5 -I -o /dev/null -w '%{http_code}\n' https://github.com`.
 
 - **Modo A (terminal com rede).** Se a sonda concluir, qualquer código HTTP indica modo A. Siga os passos do modo A.
 - **Modo B (só web).** Sem terminal, leia os links raw e aplique o protocolo à mão com o template. Não execute nada nem tente clone, curl, pip ou uvx.

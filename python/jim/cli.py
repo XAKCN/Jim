@@ -4,6 +4,7 @@ import argparse
 from contextlib import suppress
 import os
 import re
+import select
 import sys
 from pathlib import Path
 
@@ -115,6 +116,8 @@ def linhas_resumo(caminho, fecho, criterios):
     yield f"Veredito: {veredito} (exit {_SEM_REPRODUCAO[veredito]})"
     yield f"Fecho: {str(caminho)!r}"
     gate = fecho["gate"]
+    reprovados = sum(gate["criterios"][e["criterio"]]["resultado"] != "PASS" for e in fecho["execucoes"])
+    yield f"Critérios: {len(fecho['execucoes'])}; não aprovados no gate: {reprovados}"
     for chave, rotulo in (("contrato", "Contrato"), ("integracao", "Integração")):
         if gate[chave]["resultado"] != "PASS":
             yield f"{rotulo}: {resultado_resumido(gate[chave])}"
@@ -123,7 +126,13 @@ def linhas_resumo(caminho, fecho, criterios):
         criterio = criterios[nome]
         esperado = valor_resumido(criterio["esperado"]) if "esperado" in criterio else criterio["regra"]
         yield f"Critério {nome!r}: {resultado_resumido(gate['criterios'][nome])}"
-        yield (f"  Esperado: {esperado} | {observado_resumido(execucao)}"
+        observado = observado_resumido(execucao)
+        aviso = ""
+        if (execucao["saida"] is not None and "esperado" in criterio
+                and criterio["esperado"] != execucao["saida"]
+                and valor_resumido(criterio["esperado"]) == valor_resumido(execucao["saida"])):
+            aviso = " | ATENÇÃO: esperado e observado diferem no trecho omitido (veja o fecho)"
+        yield (f"  Esperado: {esperado} | {observado}{aviso}"
                f" | exit {execucao['exit_code']} | stderr: {valor_resumido(execucao['stderr'])}")
         for indice, controle in enumerate(execucao.get("controles_negativos", ()), 1):
             yield (f"  Controle negativo {indice}: alterado={str(controle['alterado']).lower()}"
@@ -141,7 +150,13 @@ def imprimir_detalhes(linhas):
         for linha in linhas:
             dados = (linha + "\n").encode(codificacao, errors="backslashreplace")
             while dados:
-                escritos = os.write(2, dados)
+                try:
+                    escritos = os.write(2, dados)
+                except BlockingIOError:
+                    # Pipe não bloqueante cheio: espera o leitor, no máximo 5 s por tentativa.
+                    if not select.select([], [2], [], 5)[1]:
+                        return
+                    continue
                 if escritos == 0:
                     return
                 dados = dados[escritos:]
