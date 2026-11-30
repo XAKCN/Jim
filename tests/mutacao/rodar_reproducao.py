@@ -24,8 +24,18 @@ class Mutante(NamedTuple):
 
 
 PIOR = '    pior = max(resultados, key=lambda resultado: _ORDEM_VEREDITOS.index(resultado["veredito"]))'
-COPIAS = '    with copiar(raiz, inventario) as primeira, copiar(raiz, inventario) as segunda:'
+COPIAS = (
+    '    for _ in range(2):\n'
+    '        with copiar_reproducao(raiz, inventario) as (copia, antes):\n'
+)
 REPRODUZIR = '            reproducao = reproduzir_em(copia, antes, documento)'
+BLOCO_REPRODUCOES = (
+    COPIAS + REPRODUZIR + '\n'
+    '            _, atuais = observar_atuais(raiz, dados_contrato)\n'
+    '            resultados.append(_core.verificar_fecho(dados_fecho, dados_contrato, atuais,\n'
+    '                                                    reproducao, ancora))\n'
+    '            observacoes.append(reproducao["execucoes"])\n'
+)
 PASTAS = (
     '        for nome in _PASTAS_REPRODUCAO:\n'
     '            pasta = Path(temporario) / nome\n'
@@ -58,6 +68,12 @@ MUTANTES = {
         '_core.sha256_hex(dados_contrato) == contrato_sha256',
     ),
     "uma-reproducao": Mutante("fluxo.py", REPRODUZIR, REPRODUZIR + ' if not resultados else reproducao'),
+    "copias-simultaneas": Mutante(
+        "fluxo.py", COPIAS,
+        '    with copiar_reproducao(raiz, inventario) as primeira, \\\n'
+        '         copiar_reproducao(raiz, inventario) as segunda:\n'
+        '        for copia, antes in (primeira, segunda):\n',
+    ),
     "sem-comparar-resultados": Mutante(
         "fluxo.py", '    if not _core.iguais(*resultados):\n'
         '        return preliminar, "J-N3: resultados canônicos do núcleo divergem entre as reproduções"\n',
@@ -101,10 +117,15 @@ MUTANTES = {
         + 'def reproduzir_em(copia, antes, documento, ambiente):\n'
         + indent(dedent(OBSERVAR_REPRODUCAO), '    '),
         outras_trocas=(
-            (COPIAS, '    with TemporaryDirectory(prefix="jim-ambiente-") as temporario, \\\n'
-             + COPIAS.replace('    with ', '         ', 1) + '\n'
-             '        ambiente = preparar_ambiente(temporario)'),
-            (REPRODUZIR, REPRODUZIR.replace('documento)', 'documento, ambiente)')),
+            (
+                BLOCO_REPRODUCOES,
+                '    with TemporaryDirectory(prefix="jim-ambiente-") as temporario:\n'
+                '        ambiente = preparar_ambiente(temporario)\n'
+                + indent(BLOCO_REPRODUCOES.replace(
+                    'reproduzir_em(copia, antes, documento)',
+                    'reproduzir_em(copia, antes, documento, ambiente)',
+                ), '    '),
+            ),
         ),
     ),
     # O executor também define a variável, antes de iniciar cada instrumento.

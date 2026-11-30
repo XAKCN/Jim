@@ -1,5 +1,6 @@
 """Coordena a preparação, o fecho e a reprodução."""
 
+from contextlib import contextmanager
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -77,6 +78,14 @@ def observar_atuais(raiz, dados):
     return documento, _core.inventariar(str(raiz), caminhos)
 
 
+@contextmanager
+def copiar_reproducao(raiz, inventario):
+    """Dá à cópia um diretório pai descartável para cada reprodução."""
+    with copiar(raiz, inventario) as (copia, antes):
+        with TemporaryDirectory(prefix="jim-reproducao-", dir=copia.parent) as temporario:
+            yield copia.rename(Path(temporario) / "candidato"), antes
+
+
 def reproduzir_em(copia, antes, documento):
     with TemporaryDirectory(prefix="jim-ambiente-") as temporario:
         ambiente = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
@@ -117,8 +126,8 @@ def verificar(raiz, contrato, fecho, ancora, reproduzir, contrato_sha256=None):
     inventario = _core.json_estrito(dados_fecho)["arquivos"]
     resultados = []
     observacoes = []
-    with copiar(raiz, inventario) as primeira, copiar(raiz, inventario) as segunda:
-        for copia, antes in (primeira, segunda):
+    for _ in range(2):
+        with copiar_reproducao(raiz, inventario) as (copia, antes):
             reproducao = reproduzir_em(copia, antes, documento)
             _, atuais = observar_atuais(raiz, dados_contrato)
             resultados.append(_core.verificar_fecho(dados_fecho, dados_contrato, atuais,

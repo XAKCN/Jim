@@ -250,6 +250,40 @@ class ReproducaoIndependenteTest(unittest.TestCase):
         self.assertEqual(self.ler_rastro(), [False, True])
         self.assertEqual(_core.json_estrito(processo.stdout)["veredito"], "UNPROVEN")
 
+    def test_cache_no_diretorio_pai_nao_atravessa_reproducoes(self):
+        self.sonda.write_text(dedent(f'''\
+            import json
+            from pathlib import Path
+            from secrets import token_hex
+
+            cache = Path("../cache-t31.txt")
+            havia = cache.exists()
+            if havia:
+                token = cache.read_text(encoding="utf-8")
+            else:
+                token = token_hex(32)
+                cache.write_text(token, encoding="utf-8")
+            rastro = Path({str(self.rastro)!r})
+            observacao = {{"havia": havia, "token": token, "pai": str(Path.cwd().parent)}}
+            if rastro.exists():
+                primeira = json.loads(rastro.read_text(encoding="utf-8").splitlines()[0])
+                observacao["pai_anterior_existe"] = Path(primeira["pai"]).exists()
+            with rastro.open("a", encoding="utf-8") as arquivo:
+                print(json.dumps(observacao), file=arquivo)
+            print(token)
+            print(json.dumps({{"trilhas": [["L"], ["R"]]}}))
+            '''), encoding="utf-8")
+        self.provar()
+        (Path(self.ambiente["TMPDIR"]) / "cache-t31.txt").unlink()
+        self.rastro.unlink()
+
+        self.codigo(self.verificar(), 3, "J-N3")
+        primeira, segunda = self.ler_rastro()
+        self.assertFalse(primeira["havia"])
+        self.assertFalse(segunda["havia"], "a segunda reprodução encontrou o cache da primeira")
+        self.assertFalse(segunda["pai_anterior_existe"])
+        self.assertNotEqual(primeira["token"], segunda["token"])
+
     def test_ambientes_isolados(self):
         self.sonda.write_text(dedent(f'''\
             import json

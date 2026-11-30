@@ -62,7 +62,9 @@ O núcleo Rust valida a evidência e decide cada veredito. A CLI combina os vere
 reproduções independentes e exige que as execuções sejam idênticas, incluindo os streams completos.
 Quem verifica fornece o SHA-256 dos bytes do contrato obtido fora do candidato e a âncora do fecho.
 O exit 0 confirma que o contrato foi reproduzido, dentro do que seus critérios medem.
-Os instrumentos rodam com as permissões do usuário: execute só os confiáveis.
+O isolamento de arquivos entre as reproduções não é garantido (instrumentos rodam com as permissões
+do usuário e podem compartilhar estado por caminho absoluto), então PASS só é confiável com
+instrumentos revisados por quem verifica.
 
 ## Demo: falso PASS pego ao vivo
 
