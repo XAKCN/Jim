@@ -5,7 +5,7 @@ import re
 from tempfile import TemporaryDirectory
 import unittest
 
-from jim import _core
+from jim import _core, cli
 
 from tests.candidato import CONTRATO, preparar
 from tests.test_cli import chamar
@@ -68,6 +68,7 @@ class ResumoProvarTest(unittest.TestCase):
         self.assertEqual(saida["fecho_sha256"], sha256(dados).hexdigest())
         self.assertEqual(saida["candidato"], fecho["candidato"])
         self.assertEqual(processo.stdout.encode("utf-8"), _core.json_canonico(saida) + b"\n")
+        self.assertNotRegex(processo.stderr, r"(?i)\bPASS\b")
         return processo.stderr, caminho, fecho, contrato["criterios"]
 
     def entradas(self, resumo):
@@ -161,3 +162,36 @@ class ResumoProvarTest(unittest.TestCase):
         self.assertRegex(resumo, rf"(?im)trunc\w*[^\n]*\b{total}\b")
         self.assertIn("aviso-criterio-t32-00", resumo)
         self.assertTrue(original not in resumo, "O resumo contém todo o stderr longo")
+
+    def test_resumo_explica_contrato_com_premissas_invalidas(self):
+        with TemporaryDirectory() as temporario:
+            raiz = Path(temporario)
+            preparar(raiz, dict(CONTRATO, premissas=[]))
+            processo = chamar("provar", raiz=raiz)
+            fecho = _core.json_estrito((raiz / ".jim" / "fecho.json").read_bytes())
+        self.assertEqual(processo.returncode, 2)
+        self.assertEqual(fecho["gate"]["criterios"]["dobro"]["resultado"], "PASS")
+        self.assertRegex(processo.stderr, r"(?im)^contrato: UNKNOWN[^\n]*R-2\.17: premissas deve ser dict por critério")
+        self.assertNotRegex(processo.stderr, r"(?i)\bPASS\b")
+
+    def test_resumo_explica_integracao_reprovada(self):
+        motivo = "R-2.22: integração de outro candidato"
+        aprovado = {"resultado": "PASS", "motivo": None}
+        fecho = {
+            "veredito": "FAIL",
+            "gate": {
+                "contrato": aprovado,
+                "integracao": {"resultado": "FAIL", "motivo": motivo},
+                "criterios": {"dobro": aprovado},
+            },
+            "execucoes": [{"criterio": "dobro", "saida": {"dobro": 4}, "exit_code": 0, "stderr": ""}],
+        }
+        resumo = "\n".join(cli.linhas_resumo(Path(".jim/fecho.json"), fecho, CONTRATO["criterios"]))
+        self.assertRegex(resumo, rf"(?im)^integração: FAIL[^\n]*{re.escape(motivo)}")
+        self.assertIn("Critério 'dobro': aprovado no gate.", resumo)
+        self.assertNotRegex(resumo, r"(?i)\bPASS\b")
+
+    def test_resumo_usa_rotulo_de_aprovacao(self):
+        resumo, _, _, _ = self.provar(0, aprovados=1)
+        self.assertIn("Critério 'criterio-t32-00': aprovado no gate.", resumo)
+        self.assertNotRegex(resumo, r"(?i)\bPASS\b")

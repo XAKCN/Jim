@@ -93,18 +93,25 @@ def valor_resumido(valor):
     return f"{exibido} [truncado, {len(dados)} bytes no total]"
 
 
+def resultado_resumido(gate):
+    resultado = "aprovado no gate" if gate["resultado"] == "PASS" else gate["resultado"]
+    motivo = valor_resumido(gate["motivo"]) if gate["motivo"] is not None else "nenhum"
+    return f"{resultado}. Motivo: {motivo}"
+
+
 def linhas_resumo(caminho, fecho, criterios):
     veredito = fecho["veredito"]
     yield f"Veredito: {veredito} (exit {_SEM_REPRODUCAO[veredito]})"
     yield f"Fecho: {str(caminho)!r}"
-    gates = fecho["gate"]["criterios"]
+    gate = fecho["gate"]
+    for chave, rotulo in (("contrato", "Contrato"), ("integracao", "Integração")):
+        if gate[chave]["resultado"] != "PASS":
+            yield f"{rotulo}: {resultado_resumido(gate[chave])}"
     for execucao in fecho["execucoes"]:
         nome = execucao["criterio"]
-        gate = gates[nome]
-        motivo = valor_resumido(gate["motivo"]) if gate["motivo"] is not None else "nenhum"
         criterio = criterios[nome]
         esperado = valor_resumido(criterio["esperado"]) if "esperado" in criterio else criterio["regra"]
-        yield f"Critério {nome!r}: {gate['resultado']}. Motivo: {motivo}"
+        yield f"Critério {nome!r}: {resultado_resumido(gate['criterios'][nome])}"
         yield (f"  Esperado: {esperado} | Observado: {valor_resumido(execucao['saida'])}"
                f" | exit {execucao['exit_code']} | stderr: {valor_resumido(execucao['stderr'])}")
         for indice, controle in enumerate(execucao.get("controles_negativos", ()), 1):
