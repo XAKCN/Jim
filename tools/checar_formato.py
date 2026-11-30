@@ -56,6 +56,9 @@ def violacoes_apos_final(linhas):
 def verificar(texto, modo_esperado=None):
     linhas = texto.splitlines()
     normalizado = unicodedata.normalize("NFKC", "\n".join(linhas))
+    normalizado = "".join(
+        caractere for caractere in normalizado if unicodedata.category(caractere) != "Cf"
+    )
     violacoes = ["pass_declarado"] if PALAVRA_PASS.search(normalizado) else []
     if linhas and not linhas[-1].strip():
         linhas.pop()

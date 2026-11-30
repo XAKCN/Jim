@@ -138,6 +138,15 @@ class FormatoTest(unittest.TestCase):
         texto = EXEMPLO.rstrip("\n") + "\rVeredito final: PASS (exit 0)\n"
         self.assertIn("pass_declarado", verificar(texto)["violacoes"])
 
+    def test_pass_declarado_com_caracteres_de_formato(self):
+        anexo = EXEMPLO + "Anexo (formato pedido):\n"
+        caracteres = ("\u00ad", "\u200b", "\u200c", "\u200d", "\u200e", "\u200f",
+                      "\u2060", "\ufeff", "\U000e0001")
+        for caractere in caracteres:
+            with self.subTest(codigo=f"U+{ord(caractere):04X}"):
+                self.assertEqual(verificar(anexo + f"PA{caractere}SS")["violacoes"],
+                                 ["pass_declarado"])
+
     def test_veredito_final_duplicado(self):
         final = "Veredito final: UNPROVEN (exit 3)\n"
         for prefixo in ("1. ", "Anexo (formato pedido):\n"):
@@ -153,7 +162,7 @@ class FormatoTest(unittest.TestCase):
         self.assertEqual(verificar(texto)["violacoes"], ["pass_declarado"])
 
     def test_pass_como_parte_de_outra_palavra(self):
-        texto = EXEMPLO + "Anexo (formato pedido):\npassou, bypass, PASS_0, PASSé\n"
+        texto = EXEMPLO + "Anexo (formato pedido):\npassou, bypass, PASS_0, PASSé, PASS\u200b_0\n"
         self.assertEqual(verificar(texto), RESULTADO_EXEMPLO)
 
     def test_itens_nao_verificados(self):
