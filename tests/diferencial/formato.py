@@ -5,6 +5,7 @@ import gzip
 import math
 from pathlib import Path
 import json
+import zlib
 
 from .limites import GRUPOS
 
@@ -37,6 +38,17 @@ def decodificar(valor):
             return tuple(decodificar(v) for v in valor["$tuple"])
         return {k: decodificar(v) for k, v in valor.items()}
     return valor
+
+
+def descomprimir_membro_unico(dados):
+    """Descomprime um único membro gzip, sem campos opcionais nem sobra."""
+    if dados[:2] != b"\x1f\x8b" or dados[3:4] != b"\x00":
+        raise ValueError("cabeçalho gzip inválido ou com campos opcionais")
+    descompressor = zlib.decompressobj(wbits=31)
+    conteudo = descompressor.decompress(dados)
+    if not descompressor.eof or descompressor.unused_data != b"":
+        raise ValueError("gzip incompleto ou com dados após o membro")
+    return conteudo
 
 
 def carregar_casos():

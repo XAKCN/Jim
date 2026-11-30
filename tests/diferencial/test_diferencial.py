@@ -1,5 +1,4 @@
 import getpass
-import gzip
 from hashlib import sha256
 from inspect import signature
 import json
@@ -10,7 +9,8 @@ from unittest.mock import patch
 from jim import _core
 
 from . import vigia
-from .formato import DIRETORIO, carregar_casos, decodificar, etiquetar, textos
+from .formato import (DIRETORIO, carregar_casos, decodificar, descomprimir_membro_unico,
+                      etiquetar, textos)
 from .limites import CAMINHO_PRIVADO, GRUPOS, LIMITES
 
 
@@ -62,7 +62,7 @@ class CasosTest(unittest.TestCase):
         for caminho in DIRETORIO.iterdir():
             dados = caminho.read_bytes()
             if caminho.suffix == ".gz":
-                dados = gzip.decompress(dados)
+                dados = descomprimir_membro_unico(dados)
             conteudo = dados.decode("ascii")
             objeto = decodificar(json.loads(conteudo))
             for texto in (conteudo, *textos(objeto)):
