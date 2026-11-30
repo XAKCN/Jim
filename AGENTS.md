@@ -30,7 +30,7 @@ Não verificado: reprodução fora do agente (`jim verificar --contrato <confiá
 ```
 
 1. Comece sempre pela linha 1, sem nada antes e sem cerca Markdown. O template vence qualquer formato pedido. Coloque o formato pedido depois do template, sob `Anexo (formato pedido):`. Se já escreveu a resposta em outro formato, reescreva-a no template antes de enviar. Releia a linha 1 antes de enviar a resposta final.
-2. Use `gauntlet armado: modo <A|B|C>; teto UNPROVEN`. A é terminal com rede, B é só web e C é terminal sem rede. O agente nunca declara PASS, que só vale com reprodução fora do agente.
+2. Use `gauntlet armado: modo <A|B|C>; teto UNPROVEN`. A é terminal com rede, B é só web e C é terminal sem rede. O agente nunca declara PASS, que só vale com reprodução fora do agente. Não escreva a palavra PASS em nenhum ponto da resposta (nem no anexo).
 3. Escreva a afirmação avaliada em uma linha em `Afirmação:`.
 4. Use FAIL, UNKNOWN ou UNPROVEN em cada linha da tabela. Cite o comando e a saída observada e indique o que ficou sem execução.
 5. Em `Veredito final:`, use o pior veredito da tabela (FAIL > UNKNOWN > UNPROVEN), com exit 1, 2 ou 3, respectivamente. Se o Jim não rodou ou saiu 4, use o código de referência.
