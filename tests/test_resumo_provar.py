@@ -28,6 +28,34 @@ if valor == "2":
 print(json.dumps({"valor": f"{valor}-{nome}"}))
 sys.exit(int(exit_normal) if valor == "2" else int(valor == "beta"))
 """
+SONDA_TRACEBACK = """from pathlib import Path
+import sys
+import traceback
+
+def fundo():
+    raise RuntimeError("exceção no fim da sonda")
+
+def meio():
+    fundo()
+
+def inicio():
+    meio()
+
+def instrumento():
+    inicio()
+
+def executar():
+    instrumento()
+
+if Path("valor.txt").read_text(encoding="utf-8").strip() == "2":
+    try:
+        executar()
+    except RuntimeError:
+        traceback.print_exc(file=getattr(sys, sys.argv[1]))
+        sys.exit(1)
+else:
+    print('{"dobro": 6}')
+"""
 
 
 class ResumoProvarTest(unittest.TestCase):
@@ -235,6 +263,24 @@ class ResumoProvarTest(unittest.TestCase):
                     self.assertEqual(fechado.returncode, normal.returncode)
                 with self.subTest(veredito=veredito, stderr="normal"):
                     self.assertNotRegex(normal.stderr, rb"(?i)\bPASS\b")
+
+    def test_resumo_conserva_pontas_do_traceback(self):
+        for stream in ("stderr", "stdout"):
+            with self.subTest(stream=stream), TemporaryDirectory() as temporario:
+                raiz = Path(temporario)
+                contrato = copy.deepcopy(CONTRATO)
+                contrato["criterios"]["dobro"]["comando"].append(stream)
+                preparar(raiz, contrato, SONDA_TRACEBACK)
+                processo = chamar("provar", raiz=raiz)
+                fecho = _core.json_estrito((raiz / ".jim" / "fecho.json").read_bytes())
+                execucao, = fecho["execucoes"]
+                self.assertIsNone(execucao["saida"])
+                total = len(execucao[stream].encode("utf-8"))
+                self.assertGreater(total, 512)
+                campo = "stderr" if stream == "stderr" else r"Observado \(stdout\)"
+                self.assertRegex(processo.stderr, rf"{campo}: [^\n]*Traceback \(most recent call last\)")
+                self.assertRegex(processo.stderr, rf"truncado no meio, {total} bytes no total[^\n]*RuntimeError: exceção no fim da sonda")
+                self.assertNotRegex(processo.stderr, r"(?i)\bPASS\b")
 
     def test_resumo_usa_rotulo_de_aprovacao(self):
         resumo, _, _, _ = self.provar(0, aprovados=1)

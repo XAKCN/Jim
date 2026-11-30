@@ -85,19 +85,29 @@ def parser_cli():
 
 
 def valor_resumido(valor):
-    texto = valor if isinstance(valor, str) else repr(valor)
+    eh_texto = isinstance(valor, str)
+    texto = valor if eh_texto else repr(valor)
     dados = texto.encode("utf-8")
     if len(dados) <= _LIMITE_RESUMO:
-        return repr(texto) if isinstance(valor, str) else texto
-    prefixo = dados[:_LIMITE_RESUMO].decode("utf-8", errors="ignore")
-    exibido = repr(prefixo) if isinstance(valor, str) else prefixo
-    return f"{exibido} [truncado, {len(dados)} bytes no total]"
+        return repr(texto) if eh_texto else texto
+    metade = _LIMITE_RESUMO // 2
+    inicio = dados[:metade].decode("utf-8", errors="ignore")
+    fim = dados[-metade:].decode("utf-8", errors="ignore")
+    if eh_texto:
+        inicio, fim = repr(inicio), repr(fim)
+    return f"{inicio} [truncado no meio, {len(dados)} bytes no total] {fim}"
 
 
 def resultado_resumido(gate):
     resultado = "aprovado no gate" if gate["resultado"] == "PASS" else gate["resultado"]
     motivo = valor_resumido(gate["motivo"]) if gate["motivo"] is not None else "nenhum"
     return f"{resultado}. Motivo: {motivo}"
+
+
+def observado_resumido(execucao):
+    if execucao["saida"] is None:
+        return f"Observado (stdout): {valor_resumido(execucao['stdout'])}"
+    return f"Observado: {valor_resumido(execucao['saida'])}"
 
 
 def linhas_resumo(caminho, fecho, criterios):
@@ -113,11 +123,11 @@ def linhas_resumo(caminho, fecho, criterios):
         criterio = criterios[nome]
         esperado = valor_resumido(criterio["esperado"]) if "esperado" in criterio else criterio["regra"]
         yield f"Critério {nome!r}: {resultado_resumido(gate['criterios'][nome])}"
-        yield (f"  Esperado: {esperado} | Observado: {valor_resumido(execucao['saida'])}"
+        yield (f"  Esperado: {esperado} | {observado_resumido(execucao)}"
                f" | exit {execucao['exit_code']} | stderr: {valor_resumido(execucao['stderr'])}")
         for indice, controle in enumerate(execucao.get("controles_negativos", ()), 1):
             yield (f"  Controle negativo {indice}: alterado={str(controle['alterado']).lower()}"
-                   f" | exit {controle['exit_code']} | Observado: {valor_resumido(controle['saida'])}"
+                   f" | exit {controle['exit_code']} | {observado_resumido(controle)}"
                    f" | stderr: {valor_resumido(controle['stderr'])}")
 
 
