@@ -55,15 +55,25 @@ python3 -m venv .venv && .venv/bin/pip install git+https://github.com/XAKCN/Jim
 
 Com rede, o maturin baixa Rust se não houver `rustc >= 1.85`.
 
-Entregue a quem verifica o fecho de `.jim/`, a versão dos arquivos e os comandos. Em outro ambiente, quem verifica roda, com `uvx` ou o venv:
+Entregue o fecho de `.jim/`, a versão dos arquivos e os comandos. Quem verifica roda em outro ambiente com `uvx` ou o venv:
 
 ```sh
 jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir --contrato-sha256 "$hash_contrato" --ancora "$ancora_fecho"
 ```
 
-`jim provar` lê por padrão o `RAIZ/jim.json` do candidato. Quem verifica usa `--contrato` com a cópia de confiança, `hash_contrato` com o SHA-256 obtido fora do candidato e `ancora_fecho` com o SHA-256 do fecho. No exemplo mínimo, use o `exemplos/minimo/jim.json` do repositório confiável.
-PASS só sai da CLI com `jim verificar --reproduzir --contrato-sha256 <hash informado por quem verifica> --ancora <sha256 do fecho>` e 2 reproduções idênticas em cópias e ambientes separados.
-O isolamento do sistema de arquivos não é garantido além das pastas descartáveis. Caminhos absolutos fora delas continuam compartilhados. PASS só é confiável com instrumentos revisados por quem verifica. A verdade da afirmação em linguagem natural fica fora desse veredito.
+Por padrão, `jim provar` lê `RAIZ/jim.json`.
+Quem verifica usa a cópia confiável de `exemplos/minimo/jim.json`, seu SHA-256 obtido fora do candidato e o SHA-256 do fecho como âncora. O comando só emite PASS com esses dados e 2 reproduções idênticas em cópias e ambientes separados. Caminhos absolutos fora das pastas descartáveis continuam compartilhados. Revise os instrumentos antes de confiar no veredito, que cobre os critérios do contrato.
+
+## Confirmação externa (para quem verifica)
+
+Use `jim confirmar` para conferir a conclusão do agente.
+
+- 0 — O agente disse correto, o confirmador isolado concluiu CORRETO e o contrato congelado foi reproduzido com hash e âncora.
+- 1 — Discordância ou ambos concluem incorreto.
+- 3 — Indecidível, falta artefato ou modo sem isolamento.
+- 4 — Falha de integridade, de isolamento ou erro do confirmador.
+
+Quem verifica pode registrar no anexo `Confirmação externa: jim confirmar (exit N)`, com N em 0, 1, 3 ou 4 (nunca 2).
 
 ## Controle negativo
 
