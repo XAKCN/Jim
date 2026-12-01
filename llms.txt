@@ -73,8 +73,8 @@ Use `jim confirmar --json ARQ`. O teto do agente continua UNPROVEN.
 - 3 — Indecidível, falta artefato ou sem isolamento.
 - 4 — Erro de integridade, isolamento ou do confirmador.
 
-Quem verifica registra no anexo `Confirmação externa: jim confirmar (exit N) arquivo=<caminho> sha256=<64 hex minúsculos>` com o caminho e o SHA-256 do relatório de `--json`.
-O checador só aceita a linha com `--tarefa` e o hash do arquivo conferido, e o agente não escreve essa linha.
+Quem verifica anexa `Confirmação externa: jim confirmar (exit N) arquivo=<caminho> sha256=<64 hex minúsculos>` com caminho e hash do relatório de `--json`.
+Exige `--tarefa` e hash do arquivo conferido. Vincule o relatório com `--contrato-sha256` e `--ancora`. Só quem verifica escreve a linha.
 
 ## Controle negativo
 
