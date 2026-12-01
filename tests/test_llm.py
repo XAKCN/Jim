@@ -119,7 +119,10 @@ class DocumentacaoLLMTest(unittest.TestCase):
         inicio, secao = texto.split("## Confirmação externa (para quem verifica)\n", 1)
         secao = secao.split("\n## ", 1)[0]
         self.assertEqual(re.findall(r"(?m)^- ([0-9]+) — ", secao), ["0", "1", "3", "4"])
-        self.assertIn("`Confirmação externa: jim confirmar (exit N)`", secao)
+        self.assertIn("`Confirmação externa: jim confirmar (exit N) arquivo=<caminho> sha256=<64 hex minúsculos>`", secao)
+        self.assertRegex(secao, r"`--tarefa`[^.\n]*hash do arquivo[^.\n]*conferido")
+        self.assertIn("o agente não escreve essa linha", secao)
+        self.assertIn("`--json`", secao)
         self.assertNotRegex(secao, r"(?i)\bPASS\b")
         self.assertIn("O teto do agente continua UNPROVEN.", secao)
         self.assertIn("O teto é sempre UNPROVEN. O agente nunca declara PASS", inicio)
