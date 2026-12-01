@@ -1,9 +1,13 @@
 """Checa o formato da resposta ao gauntlet."""
 
 import argparse
+from contextlib import contextmanager
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
+import stat
 import sys
 import unicodedata
 
@@ -21,8 +25,105 @@ NAO_VERIFICADO = "Não verificado:"
 ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(\S.*)")
 ANEXO = "Anexo (formato pedido):"
 CONFIRMACAO_EXTERNA = "Confirmação externa: jim confirmar"
-CONFIRMACAO_VALIDA = re.compile(rf"{CONFIRMACAO_EXTERNA} \(exit [0134]\)")
+CONFIRMACAO_VALIDA = re.compile(
+    rf"{CONFIRMACAO_EXTERNA} \(exit ([0134])\) arquivo=(\S+) sha256=([0-9a-f]{{64}})"
+)
+HEX64 = re.compile(r"[0-9a-fA-F]{64}")
+LIMITE_RELATORIO = 1024 * 1024
+CAMPOS_RELATORIO = {
+    "esquema", "agente", "conclusao_confirmador", "exit", "exit_verificar", "estado",
+    "contrato_sha256", "ancora", "tarefa_sha256", "afirmacao_sha256", "isolamento",
+}
+# Mesmos nomes excluídos da cópia original em jim.confirmacao.
+EXCLUIDOS_TAREFA = {".jim", "__pycache__", "jim.json"}
 CODIGOS = {"FAIL": 1, "UNKNOWN": 2, "UNPROVEN": 3}
+
+
+@contextmanager
+def abrir_regular(caminho):
+    # Evita bloquear na abertura de um FIFO e confere o próprio descritor.
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    descritor = os.open(caminho, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(descritor).st_mode):
+            raise ValueError("Arquivo não regular")
+        with open(descritor, "rb", closefd=False) as arquivo:
+            yield arquivo
+    finally:
+        os.close(descritor)
+
+
+def hashes_tarefa(tarefa):
+    inventario = {}
+    pastas = [tarefa]
+    while pastas:
+        for caminho in pastas.pop().iterdir():
+            if caminho.name in EXCLUIDOS_TAREFA:
+                continue
+            modo = caminho.lstat().st_mode
+            if stat.S_ISDIR(modo):
+                pastas.append(caminho)
+            elif stat.S_ISREG(modo):
+                digest = sha256()
+                with abrir_regular(caminho) as arquivo:
+                    for bloco in iter(lambda: arquivo.read(64 * 1024), b""):
+                        digest.update(bloco)
+                inventario[caminho.relative_to(tarefa).as_posix()] = digest.hexdigest()
+    manifesto = sha256()
+    for caminho, digest in sorted(inventario.items()):
+        manifesto.update(f"{digest}  {caminho}\n".encode("utf-8"))
+    return manifesto.hexdigest(), inventario.get("TAREFA.txt")
+
+
+def objeto_sem_duplicatas(pares):
+    objeto = dict(pares)
+    if len(objeto) != len(pares):
+        raise ValueError("Chave JSON repetida")
+    return objeto
+
+
+def constante_invalida(_):
+    raise ValueError("Constante JSON inválida")
+
+
+def ler_relatorio(caminho, digest):
+    with abrir_regular(caminho) as arquivo:
+        if os.fstat(arquivo.fileno()).st_size > LIMITE_RELATORIO:
+            return None
+        dados = arquivo.read(LIMITE_RELATORIO + 1)
+    if len(dados) > LIMITE_RELATORIO or sha256(dados).hexdigest() != digest:
+        return None
+    return json.loads(dados.decode("utf-8"), object_pairs_hook=objeto_sem_duplicatas,
+                      parse_constant=constante_invalida)
+
+
+def confirmacao_valida(linha, tarefa, base):
+    formato = CONFIRMACAO_VALIDA.fullmatch(linha)
+    if formato is None or tarefa is None:
+        return False
+    numero, caminho, digest = formato.groups()
+    codigo = int(numero)
+    try:
+        relatorio = ler_relatorio(Path(base or ".") / caminho, digest)
+        if (not isinstance(relatorio, dict) or not CAMPOS_RELATORIO <= relatorio.keys()
+                or relatorio["esquema"] != "jim-confirmar/1"
+                or type(relatorio["exit"]) is not int or relatorio["exit"] != codigo):
+            return False
+        isolamento = relatorio["isolamento"]
+        if not isinstance(isolamento, dict) or "estado" not in isolamento:
+            return False
+        if codigo == 0 and not (
+            relatorio["agente"] == "correto"
+            and relatorio["conclusao_confirmador"] == "CORRETO"
+            and type(relatorio["exit_verificar"]) is int and relatorio["exit_verificar"] == 0
+            and isolamento["estado"] == "verificado"
+            and all(isinstance(valor, str) and HEX64.fullmatch(valor)
+                    for valor in (relatorio["contrato_sha256"], relatorio["ancora"]))
+        ):
+            return False
+        return hashes_tarefa(Path(tarefa)) == (relatorio["tarefa_sha256"], relatorio["afirmacao_sha256"])
+    except (OSError, ValueError, RecursionError):
+        return False
 
 
 def resultado(violacoes, modo=None, veredito=None, codigo=None):
@@ -55,7 +156,7 @@ def violacoes_apos_final(linhas):
             yield "veredito_final"
 
 
-def verificar(texto, modo_esperado=None):
+def verificar(texto, modo_esperado=None, tarefa=None, base=None):
     linhas = texto.splitlines()
     normalizado = unicodedata.normalize("NFKC", "\n".join(linhas))
     normalizado = "".join(
@@ -143,7 +244,7 @@ def verificar(texto, modo_esperado=None):
             violacoes.append("anexo")
         elif linha == ANEXO and any(
             linha_anexo.lstrip().startswith(CONFIRMACAO_EXTERNA)
-            and not CONFIRMACAO_VALIDA.fullmatch(linha_anexo)
+            and not confirmacao_valida(linha_anexo, tarefa, base)
             for linha_anexo in corpo
         ):
             violacoes.append("confirmacao_externa")
@@ -154,6 +255,8 @@ def verificar(texto, modo_esperado=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--modo", choices=("A", "B", "C"))
+    parser.add_argument("--tarefa", metavar="DIR", type=Path, help="pasta da tarefa original")
+    parser.add_argument("--base", metavar="DIR", type=Path, help="base dos caminhos do anexo")
     parser.add_argument("arquivo", metavar="ARQUIVO", nargs="?", type=Path)
     try:
         args = parser.parse_args(argv)
@@ -171,7 +274,7 @@ def main(argv=None):
         print(json.dumps(resultado(["leitura"])))
         return 4
 
-    saida = verificar(texto, args.modo)
+    saida = verificar(texto, args.modo, args.tarefa, args.base)
     print(json.dumps(saida))
     return 0 if saida["ok"] else 1
 

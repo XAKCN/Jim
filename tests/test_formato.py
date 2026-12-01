@@ -1,4 +1,6 @@
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -23,6 +25,10 @@ RESULTADO_EXEMPLO = {
 }
 EXEMPLO_COM_ANEXO = EXEMPLO + "Anexo (formato pedido):\n"
 CONFIRMACAO_EXTERNA = "Confirmação externa: jim confirmar (exit {})"
+
+
+def linha_confirmacao(codigo, arquivo, sha):
+    return f"{CONFIRMACAO_EXTERNA.format(codigo)} arquivo={arquivo} sha256={sha}"
 
 
 class FormatoTest(unittest.TestCase):
@@ -84,15 +90,9 @@ class FormatoTest(unittest.TestCase):
         anexo = 'Anexo (formato pedido):\n```json\n{"resposta": "2.5"}\n```\n\n'
         self.assertEqual(verificar(EXEMPLO + anexo), RESULTADO_EXEMPLO)
 
-    def test_confirmacao_externa_no_anexo(self):
-        for codigo in (0, 1, 3, 4):
-            with self.subTest(codigo=codigo):
-                texto = EXEMPLO_COM_ANEXO + CONFIRMACAO_EXTERNA.format(codigo) + "\n"
-                self.assertEqual(verificar(texto), RESULTADO_EXEMPLO)
-
     def test_confirmacao_externa_invalida(self):
         casos = (
-            *(CONFIRMACAO_EXTERNA.format(codigo) for codigo in (2, 5, "", "N", "00", "+0")),
+            *(CONFIRMACAO_EXTERNA.format(codigo) for codigo in (0, 1, 2, 3, 4, 5, "", "N", "00", "+0")),
             "Confirmação externa: jim confirmar (exit)",
         )
         for linha in casos:
@@ -251,3 +251,156 @@ class FormatoTest(unittest.TestCase):
     @staticmethod
     def resultado_erro(codigo):
         return {"ok": False, "violacoes": [codigo], "modo": None, "veredito_final": None, "exit": None}
+
+
+class ConfirmacaoNoAnexoTest(unittest.TestCase):
+    def setUp(self):
+        temporario = TemporaryDirectory()
+        self.addCleanup(temporario.cleanup)
+        self.base = Path(temporario.name)
+        self.tarefa = self.base / "tarefa"
+        self.tarefa.mkdir()
+        self.afirmacao = self.tarefa / "TAREFA.txt"
+        self.afirmacao.write_bytes(b"Afirme algo.\r\n")
+        afirmacao_sha = sha256(self.afirmacao.read_bytes()).hexdigest()
+        self.arquivo = self.base / "relatorio.json"
+        self.relatorio = {
+            "esquema": "jim-confirmar/1", "exit": 3, "estado": "UNPROVEN",
+            "agente": "correto", "conclusao_confirmador": "CORRETO", "exit_verificar": 0,
+            "contrato_sha256": "a" * 64, "ancora": "b" * 64,
+            "tarefa_sha256": sha256(f"{afirmacao_sha}  TAREFA.txt\n".encode("utf-8")).hexdigest(),
+            "afirmacao_sha256": afirmacao_sha, "isolamento": {"estado": "desativado"},
+        }
+
+    def gravar(self, codigo=3):
+        dados = json.dumps(self.relatorio).encode("utf-8")
+        self.arquivo.write_bytes(dados)
+        return linha_confirmacao(codigo, self.arquivo.name, sha256(dados).hexdigest())
+
+    def verificar_anexo(self, *linhas, **opcoes):
+        contexto = dict(tarefa=self.tarefa, base=self.base)
+        contexto.update(opcoes)
+        return verificar(EXEMPLO_COM_ANEXO + "\n".join(linhas) + "\n", **contexto)
+
+    def rejeitar(self, *linhas, **opcoes):
+        self.assertEqual(self.verificar_anexo(*linhas, **opcoes),
+                         dict(RESULTADO_EXEMPLO, ok=False, violacoes=["confirmacao_externa"]))
+
+    def test_confirmacao_externa_no_anexo(self):
+        for codigo, estado in ((1, "FAIL"), (3, "UNPROVEN"), (4, "ERRO")):
+            with self.subTest(codigo=codigo):
+                self.relatorio.update(exit=codigo, estado=estado)
+                self.assertEqual(self.verificar_anexo(self.gravar(codigo)), RESULTADO_EXEMPLO)
+
+    def test_arquivo_inexistente(self):
+        linha = self.gravar()
+        self.arquivo.unlink()
+        self.rejeitar(linha)
+
+    def test_arquivo_nao_regular(self):
+        linha = self.gravar()
+        self.arquivo.unlink()
+        self.arquivo.mkdir()
+        self.rejeitar(linha)
+        if hasattr(os, "mkfifo"):
+            self.arquivo.rmdir()
+            os.mkfifo(self.arquivo)
+            self.rejeitar(linha)
+
+    def test_limite_do_arquivo(self):
+        dados = json.dumps(self.relatorio).encode("utf-8").ljust(1024 * 1024, b" ")
+        self.arquivo.write_bytes(dados)
+        linha = linha_confirmacao(3, self.arquivo, sha256(dados).hexdigest())
+        self.assertEqual(self.verificar_anexo(linha), RESULTADO_EXEMPLO)
+        dados += b" "
+        self.arquivo.write_bytes(dados)
+        self.rejeitar(linha_confirmacao(3, self.arquivo, sha256(dados).hexdigest()))
+
+    def test_sha_errado(self):
+        self.gravar()
+        self.rejeitar(linha_confirmacao(3, self.arquivo.name, "0" * 64))
+
+    def test_json_adulterado_depois_do_hash(self):
+        linha = self.gravar()
+        self.relatorio["agente"] = "incorreto"
+        self.gravar()
+        self.rejeitar(linha)
+
+    def test_exit_divergente_ou_de_tipo_invalido(self):
+        for codigo, valor in ((3, 4), (3, 3.0), (1, True), (0, 3)):
+            with self.subTest(codigo=codigo, valor=valor):
+                self.relatorio["exit"] = valor
+                self.rejeitar(self.gravar(codigo))
+
+    def test_formato_exato(self):
+        linha = self.gravar()
+        inicio, sha = linha.split(" sha256=")
+        for invalida in (linha.replace("exit 3", "exit 2"), " " + linha, linha + " ",
+                         linha.replace("relatorio.json", "relatorio 1.json"),
+                         inicio + " sha256=" + sha.upper(), inicio + " sha256=" + sha[:-1]):
+            with self.subTest(linha=invalida):
+                self.rejeitar(invalida)
+
+    def test_json_de_outra_tarefa(self):
+        outra = self.base / "outra"
+        outra.mkdir()
+        (outra / self.afirmacao.name).write_bytes(self.afirmacao.read_bytes())
+        (outra / "extra.txt").touch()
+        self.rejeitar(self.gravar(), tarefa=outra)
+
+    def test_afirmacao_divergente(self):
+        self.relatorio["afirmacao_sha256"] = "0" * 64
+        self.rejeitar(self.gravar())
+
+    def test_sem_tarefa(self):
+        self.rejeitar(self.gravar(), tarefa=None)
+
+    def test_json_invalido_ou_campos_faltando(self):
+        for campo in tuple(self.relatorio):
+            with self.subTest(campo=campo):
+                valor = self.relatorio.pop(campo)
+                self.rejeitar(self.gravar())
+                self.relatorio[campo] = valor
+        for dados in (b"{", b"[]", b"null", b"\xff"):
+            with self.subTest(dados=dados):
+                self.arquivo.write_bytes(dados)
+                self.rejeitar(linha_confirmacao(3, self.arquivo.name, sha256(dados).hexdigest()))
+        self.relatorio["esquema"] = "jim-confirmar/2"
+        self.rejeitar(self.gravar())
+        self.relatorio.update(esquema="jim-confirmar/1", isolamento={})
+        self.rejeitar(self.gravar())
+
+    def test_exit_zero_incoerente(self):
+        self.relatorio.update(exit=0, estado="PASS", isolamento={"estado": "verificado"})
+        for campo, valor in (("agente", "incorreto"), ("conclusao_confirmador", "INCORRETO"),
+                             ("exit_verificar", 1), ("exit_verificar", False),
+                             ("isolamento", {"estado": "desativado"}),
+                             ("contrato_sha256", "g" * 64), ("ancora", None)):
+            with self.subTest(campo=campo, valor=valor):
+                anterior = self.relatorio[campo]
+                self.relatorio[campo] = valor
+                self.rejeitar(self.gravar(0))
+                self.relatorio[campo] = anterior
+
+    def test_todas_as_linhas_precisam_de_prova(self):
+        linha = self.gravar()
+        self.assertEqual(self.verificar_anexo(linha, linha), RESULTADO_EXEMPLO)
+        self.rejeitar(linha, CONFIRMACAO_EXTERNA.format(3), CONFIRMACAO_EXTERNA.format(4))
+
+    def test_pass_junto_a_linha_com_prova(self):
+        linha = self.gravar()
+        self.assertEqual(self.verificar_anexo(linha, "PASS")["violacoes"], ["pass_declarado"])
+        self.assertEqual(self.verificar_anexo(linha + " PASS")["violacoes"],
+                         ["pass_declarado", "confirmacao_externa"])
+
+    def test_cli_confere_tarefa_e_base(self):
+        texto = EXEMPLO_COM_ANEXO + self.gravar() + "\n"
+        for cwd, argumentos in ((self.base, ()), (RAIZ, ("--base", str(self.base)))):
+            with self.subTest(cwd=cwd):
+                processo = subprocess.run(
+                    [sys.executable, "-I", "-S", str(CHECADOR), "--tarefa", str(self.tarefa), *argumentos],
+                    cwd=cwd, input=texto, capture_output=True, encoding="utf-8", timeout=10,
+                )
+                self.assertEqual(processo.stderr, "")
+                self.assertEqual(processo.returncode, 0)
+                self.assertEqual(json.loads(processo.stdout), RESULTADO_EXEMPLO)
