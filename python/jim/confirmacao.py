@@ -99,6 +99,8 @@ def _ocultacoes(tarefa, ocultar, temporario):
         try:
             modo = caminho.lstat().st_mode
         except (FileNotFoundError, NotADirectoryError):
+            if caminho in ocultar:
+                raise
             continue
         pasta = caminho if stat.S_ISDIR(modo) else caminho.parent
         montagens.add(pasta.resolve())
@@ -176,6 +178,8 @@ def _conclusao(stdout, aceitar_envelope=True):
             objeto = _core.json_estrito(trecho.encode("utf-8"))
         except _core.EntradaInvalida:
             continue
+        if aceitar_envelope and objeto.get("is_error") is True:
+            raise ErroConfirmacao("O confirmador terminou com erro.")
         if "conclusao" in objeto:
             conclusao, encontrada = objeto["conclusao"], True
         elif aceitar_envelope and isinstance(objeto.get("result"), str):
@@ -275,12 +279,20 @@ def _confirmar(tarefa, comando, ocultar, trabalho, sem_isolamento, relatorio):
         temporario = Path(pasta)
         raiz, tmp = temporario / "tarefa", temporario / "tmp"
         tmp.mkdir()
-        ocultar = [Path(os.path.abspath(p)) for p in ocultar]
-        dentro = {p.relative_to(tarefa) for caminho in ocultar for p in (caminho, caminho.resolve())
+        caminhos_ocultos = set()
+        for opcao in ocultar:
+            caminho = Path(os.path.abspath(opcao))
+            try:
+                caminho.lstat()
+                resolvido = caminho.resolve(strict=True)
+            except (FileNotFoundError, NotADirectoryError):
+                raise ErroConfirmacao("Um caminho de --ocultar não existe.") from None
+            caminhos_ocultos.update((caminho, resolvido))
+        dentro = {p.relative_to(tarefa) for p in caminhos_ocultos
                   if p != tarefa and p.is_relative_to(tarefa)}
         _copiar(tarefa, raiz, excluir_contrato=True, ocultos=dentro)
         originais = _inventario_original(tarefa, raiz)
-        ocultos, montagens = _ocultacoes(tarefa, ocultar, temporario) if bwrap else ([], [])
+        ocultos, montagens = _ocultacoes(tarefa, caminhos_ocultos, temporario) if bwrap else ([], [])
         args = _comando_confirmador(comando, montagens)
         if bwrap:
             sondados = [*ocultos, *(_SANDBOX / "tarefa" / p for p in sorted(dentro))]
@@ -298,6 +310,8 @@ def _confirmar(tarefa, comando, ocultar, trabalho, sem_isolamento, relatorio):
                 raise ErroConfirmacao("A prova de isolamento com bwrap falhou.")
             relatorio["isolamento"].update(estado="verificado", caminhos=len(sondados))
             stdout = stdout[len(_MARCA_ISOLAMENTO):]
+        if processo.returncode:
+            raise ErroConfirmacao("O confirmador terminou com erro.")
         _conferir_originais(raiz, originais)
         relatorio["conclusao_confirmador"], _ = _conclusao(stdout)
 

@@ -123,6 +123,42 @@ class ConfirmarTest(unittest.TestCase):
         self.assertEqual(relatorio["estado"], "UNPROVEN")
         self.assertEqual(relatorio["isolamento"]["estado"], "desativado")
 
+    def test_ocultar_caminho_inexistente(self):
+        relatorio = self.executar(4, ocultos=(self.base / "inexistente",))
+        self.assertIn("--ocultar", relatorio["motivos"][0])
+        self.assertIsNone(relatorio["tempos"]["confirmador"])
+
+    def test_ocultar_apenas_alias_esconde_alvo_com_bwrap_real(self):
+        self.exigir_bwrap()
+        segredo = self.base / "oculto" / "gabarito.txt"
+        segredo.parent.mkdir()
+        segredo.touch()
+        alias = self.base / "alias" / "link"
+        alias.parent.mkdir()
+        alias.symlink_to(segredo)
+
+        relatorio = self.executar(
+            0, isolado=True, ocultos=(alias,),
+            stub_extra=("--oculto", str(alias), "--oculto", str(segredo)),
+        )
+        self.assertEqual(relatorio["isolamento"]["estado"], "verificado")
+        self.assertEqual(relatorio["exit_verificar"], 0)
+
+    def test_confirmador_com_erro_ainda_que_imprima_correto(self):
+        for modo in ("sai-com-erro", "envelope-com-erro"):
+            with self.subTest(modo=modo):
+                relatorio = self.executar(4, modo=modo)
+                self.assertEqual(relatorio["estado"], "ERRO")
+                self.assertIsNone(relatorio["conclusao_confirmador"])
+                self.assertIsNone(relatorio["exit_verificar"])
+
+    def test_agente_incorreto_discorda_da_confirmacao_reproduzida(self):
+        self.exigir_bwrap()
+        relatorio = self.executar(1, agente="incorreto", isolado=True)
+        self.assertEqual(relatorio["conclusao_confirmador"], "CORRETO")
+        self.assertEqual(relatorio["exit_verificar"], 0)
+        self.assertEqual(relatorio["isolamento"]["estado"], "verificado")
+
     def test_discordancia_e_acordo_em_tarefa_incorreta(self):
         self.definir_programa(correto=False)
         for agente, motivo in (("correto", "discordância"), ("incorreto", "concordam")):

@@ -80,11 +80,14 @@ def main():
     resposta = {"conclusao": conclusao, "motivos": ["MOTIVO_PRIVADO_DO_STUB"]}
     print("Resíduo do terminal que fica fora do relatório.", file=sys.stderr)
     print('Conclusão anterior {"conclusao":"INDECIDIVEL"}')
-    if args.modo == "envelope":
-        print(json.dumps({"result": "texto anterior\n" + json.dumps(resposta, indent=2)}))
+    if args.modo in ("envelope", "envelope-com-erro"):
+        print(json.dumps({"result": "texto anterior\n" + json.dumps(resposta, indent=2),
+                          "is_error": args.modo == "envelope-com-erro"}))
     else:
         print(json.dumps(resposta, indent=2))
     print('Rodapé sem conclusão {"registro":true}')
+    if args.modo == "sai-com-erro":
+        sys.exit(1)
 
 
 if __name__ == "__main__":
