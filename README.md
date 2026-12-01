@@ -67,6 +67,25 @@ O isolamento do sistema de arquivos não é garantido além das pastas descartá
 Caminhos absolutos fora delas continuam compartilhados. PASS só é confiável com instrumentos
 revisados por quem verifica.
 
+## Confirmação independente
+
+```sh
+jim confirmar --tarefa ./entrada/tarefa --agente correto \
+  --ocultar ./gabarito --ocultar ./trabalho-do-agente --json confirmacao.json
+```
+
+Use a pasta original da tarefa. O Jim oculta o diretório pai dela e os caminhos
+de `--ocultar` com `bwrap`, e entrega uma cópia descartável ao confirmador. Ao
+ocultar um arquivo, o sandbox esconde o conteúdo da pasta que o contém. O padrão
+é Claude Sonnet. `--confirmador "CMD"` aceita outro comando e `--trabalho DIR`
+define onde criar as cópias.
+
+A saída 0 exige que agente e confirmador concordem que a tarefa está correta e
+que o contrato do confirmador seja reproduzido duas vezes. A saída 1 indica
+reprovação ou discordância, a saída 3 indica confirmação inconclusiva e a saída 4
+indica erro. `--sem-isolamento` é para testes e impede a saída 0. O agente segue
+reportando no máximo UNPROVEN com `jim provar`.
+
 ## Demo: falso PASS pego ao vivo
 
 Em um clone do repositório, com o Jim instalado por pip no ambiente ativo
