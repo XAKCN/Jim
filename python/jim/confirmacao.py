@@ -7,6 +7,7 @@ import shutil
 import stat
 import subprocess
 import sys
+from hashlib import sha256
 from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory, gettempdir
@@ -21,6 +22,7 @@ _SEGREDOS = {
     "GH_TOKEN_CLASSIC", "GITHUB_TOKEN",
 }
 _EXCLUIDOS = {".jim", "__pycache__"}
+_EXCLUIDOS_TAREFA = _EXCLUIDOS | {"jim.json"}
 _CONCLUSOES = ("CORRETO", "INCORRETO", "INDECIDIVEL")
 _ESTADOS = {0: "PASS", 1: "FAIL", 3: "UNPROVEN", 4: "ERRO"}
 _SANDBOX = Path("/dev/jim")
@@ -62,7 +64,7 @@ def _hash(caminho):
 
 
 def _copiar(origem, destino, *, excluir_contrato=False, ocultos=()):
-    excluidos = _EXCLUIDOS | ({"jim.json"} if excluir_contrato else set())
+    excluidos = _EXCLUIDOS_TAREFA if excluir_contrato else _EXCLUIDOS
 
     def ignorar(pasta, nomes):
         ignorados = excluidos.intersection(nomes)
@@ -84,6 +86,32 @@ def _inventario_original(tarefa, copia):
     originais = _core.inventariar(str(tarefa), caminhos)
     _conferir_originais(copia, originais)
     return originais
+
+
+def _vincular_tarefa(tarefa, originais, relatorio):
+    # O manifesto inclui também arquivos regulares da tarefa omitidos por --ocultar.
+    inventario = originais.copy()
+    try:
+        pastas = [tarefa]
+        while pastas:
+            for caminho in pastas.pop().iterdir():
+                if caminho.name in _EXCLUIDOS_TAREFA:
+                    continue
+                modo = caminho.lstat().st_mode
+                if stat.S_ISDIR(modo):
+                    pastas.append(caminho)
+                elif stat.S_ISREG(modo):
+                    relativo = caminho.relative_to(tarefa).as_posix()
+                    if relativo not in inventario:
+                        inventario[relativo] = _hash(caminho)
+        manifesto = sha256()
+        for caminho, digest in sorted(inventario.items()):
+            manifesto.update(f"{digest}  {caminho}\n".encode("utf-8"))
+        relatorio["tarefa_sha256"] = manifesto.hexdigest()
+    except (OSError, UnicodeError):
+        # Um manifesto indisponível impede o vínculo, sem afetar a confirmação.
+        pass
+    relatorio["afirmacao_sha256"] = inventario.get("TAREFA.txt")
 
 
 def _conferir_originais(copia, originais):
@@ -292,6 +320,7 @@ def _confirmar(tarefa, comando, ocultar, trabalho, sem_isolamento, relatorio):
                   if p != tarefa and p.is_relative_to(tarefa)}
         _copiar(tarefa, raiz, excluir_contrato=True, ocultos=dentro)
         originais = _inventario_original(tarefa, raiz)
+        _vincular_tarefa(tarefa, originais, relatorio)
         ocultos, montagens = _ocultacoes(tarefa, caminhos_ocultos, temporario) if bwrap else ([], [])
         args = _comando_confirmador(comando, montagens)
         if bwrap:
@@ -333,8 +362,9 @@ def _confirmar(tarefa, comando, ocultar, trabalho, sem_isolamento, relatorio):
 def confirmar(tarefa, agente, comando, ocultar, trabalho, sem_isolamento):
     inicio = monotonic()
     relatorio = dict(
-        agente=agente, conclusao_confirmador=None, exit_verificar=None, contrato_sha256=None,
-        ancora=None, tempos={"confirmador": None, "verificar": None},
+        esquema="jim-confirmar/1", agente=agente, conclusao_confirmador=None, exit_verificar=None,
+        contrato_sha256=None, ancora=None, tarefa_sha256=None, afirmacao_sha256=None,
+        tempos={"confirmador": None, "verificar": None},
         isolamento={"estado": "desativado" if sem_isolamento else "pendente", "caminhos": 0},
     )
     try:
@@ -343,6 +373,6 @@ def confirmar(tarefa, agente, comando, ocultar, trabalho, sem_isolamento):
         codigo, motivo = 4, str(erro)
     except (OSError, ValueError):
         codigo, motivo = 4, "Falha ao preparar ou executar a confirmação."
-    relatorio.update(estado=_ESTADOS[codigo], motivos=[motivo])
+    relatorio.update(exit=codigo, estado=_ESTADOS[codigo], motivos=[motivo])
     relatorio["tempos"]["total"] = monotonic() - inicio
     return relatorio, codigo

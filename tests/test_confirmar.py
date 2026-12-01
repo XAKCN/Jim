@@ -1,6 +1,7 @@
 """Confirmação independente com tarefas e confirmadores sintéticos."""
 
 from contextlib import redirect_stderr
+from hashlib import sha256
 from io import StringIO
 import os
 from pathlib import Path
@@ -13,6 +14,9 @@ import unittest
 from unittest.mock import patch
 
 from jim import _core, cli, confirmacao
+
+from tests.test_formato import EXEMPLO_COM_ANEXO, RESULTADO_EXEMPLO, linha_confirmacao
+from tools.checar_formato import verificar
 
 
 _REPO = Path(__file__).resolve().parents[1]
@@ -67,6 +71,9 @@ class ConfirmarTest(unittest.TestCase):
         relatorio = _core.json_estrito(self.json.read_bytes())
         self.assertTrue({"agente", "conclusao_confirmador", "estado", "exit_verificar",
                          "contrato_sha256", "ancora", "motivos", "tempos"} <= relatorio.keys())
+        self.assertEqual(relatorio["esquema"], "jim-confirmar/1")
+        self.assertIs(type(relatorio["exit"]), int)
+        self.assertEqual(relatorio["exit"], processo.returncode)
         self.assertNotIn(b"MOTIVO_PRIVADO_DO_STUB", self.json.read_bytes())
         if self.trabalho.is_dir():
             self.assertEqual(list(self.trabalho.iterdir()), [])
@@ -80,6 +87,10 @@ class ConfirmarTest(unittest.TestCase):
         )
         self.assertNotIn(b"SEGREDO_DO_TESTE", processo.stderr + processo.stdout)
         return self.conferir(processo, codigo)
+
+    def conferir_vinculo(self, codigo):
+        linha = linha_confirmacao(codigo, self.json, sha256(self.json.read_bytes()).hexdigest())
+        self.assertEqual(verificar(EXEMPLO_COM_ANEXO + linha, tarefa=self.tarefa), RESULTADO_EXEMPLO)
 
     def test_confirma_e_oculta_com_bwrap_real(self):
         self.exigir_bwrap()
@@ -116,6 +127,7 @@ class ConfirmarTest(unittest.TestCase):
         self.assertIn("reproduzido duas vezes", relatorio["motivos"][0])
         self.assertEqual((self.tarefa / "jim.json").read_text(encoding="utf-8"), "pré-existente")
         self.assertFalse((self.tarefa / "sonda.py").exists())
+        self.conferir_vinculo(0)
 
     def test_sem_isolamento_impede_exit_zero(self):
         relatorio = self.executar(3)
@@ -123,10 +135,36 @@ class ConfirmarTest(unittest.TestCase):
         self.assertEqual(relatorio["estado"], "UNPROVEN")
         self.assertEqual(relatorio["isolamento"]["estado"], "desativado")
 
+    def test_manifesto_da_tarefa_original(self):
+        caminhos = ("REGRAS.md", "TAREFA.txt", "dados/valor.txt", "dados/á.txt", "programa.py")
+        oculto = self.tarefa / "dados/á.txt"
+        oculto.write_bytes(b"\x00\xff\r\n")
+        for nome in ("jim.json", "dados/jim.json", ".jim/fecho.json", "dados/__pycache__/modulo.pyc"):
+            caminho = self.tarefa / nome
+            caminho.parent.mkdir(exist_ok=True)
+            caminho.touch()
+        hashes = {nome: sha256((self.tarefa / nome).read_bytes()).hexdigest() for nome in caminhos}
+        manifesto = "".join(f"{hashes[nome]}  {nome}\n" for nome in caminhos).encode("utf-8")
+
+        for codigo, modo in ((3, "sem-artefato"), (4, "sai-com-erro")):
+            with self.subTest(codigo=codigo):
+                relatorio = self.executar(codigo, modo=modo, ocultos=(oculto,))
+                self.assertEqual(relatorio["tarefa_sha256"], sha256(manifesto).hexdigest())
+                self.assertEqual(relatorio["afirmacao_sha256"], hashes["TAREFA.txt"])
+                self.conferir_vinculo(codigo)
+
+    def test_manifesto_sem_afirmacao(self):
+        (self.tarefa / "TAREFA.txt").unlink()
+        relatorio = self.executar(3, modo="sem-artefato")
+        self.assertIsNone(relatorio["afirmacao_sha256"])
+        self.conferir_vinculo(3)
+
     def test_ocultar_caminho_inexistente(self):
         relatorio = self.executar(4, ocultos=(self.base / "inexistente",))
         self.assertIn("--ocultar", relatorio["motivos"][0])
         self.assertIsNone(relatorio["tempos"]["confirmador"])
+        self.assertIsNone(relatorio["tarefa_sha256"])
+        self.assertIsNone(relatorio["afirmacao_sha256"])
 
     def test_ocultar_apenas_alias_esconde_alvo_com_bwrap_real(self):
         self.exigir_bwrap()
