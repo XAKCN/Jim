@@ -120,6 +120,8 @@ class DocumentacaoLLMTest(unittest.TestCase):
         secao = secao.split("\n## ", 1)[0]
         self.assertEqual(re.findall(r"(?m)^- ([0-9]+) — ", secao), ["0", "1", "3", "4"])
         self.assertIn("`Confirmação externa: jim confirmar (exit N)`", secao)
+        self.assertNotRegex(secao, r"(?i)\bPASS\b")
+        self.assertIn("O teto do agente continua UNPROVEN.", secao)
         self.assertIn("O teto é sempre UNPROVEN. O agente nunca declara PASS", inicio)
         self.assertIn("Não escreva a palavra PASS em nenhum ponto da resposta (nem no anexo).", inicio)
 

@@ -62,11 +62,11 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 ```
 
 Por padrão, `jim provar` lê `RAIZ/jim.json`.
-Quem verifica usa a cópia confiável de `exemplos/minimo/jim.json`, seu SHA-256 obtido fora do candidato e o SHA-256 do fecho como âncora. O comando só emite PASS com esses dados e 2 reproduções idênticas em cópias e ambientes separados. Caminhos absolutos fora das pastas descartáveis continuam compartilhados. Revise os instrumentos antes de confiar no veredito, que cobre os critérios do contrato.
+Use a cópia confiável de `exemplos/minimo/jim.json`, seu SHA-256 de fora do candidato e o do fecho como âncora. `jim verificar --reproduzir` só emite PASS com esses dados e 2 reproduções idênticas em cópias e ambientes separados. Caminhos absolutos fora das pastas descartáveis continuam compartilhados. Revise os instrumentos. O veredito cobre os critérios do contrato.
 
 ## Confirmação externa (para quem verifica)
 
-Use `jim confirmar` para conferir a conclusão do agente.
+Use `jim confirmar` para conferir a conclusão do agente. O teto do agente continua UNPROVEN.
 
 - 0 — O agente disse correto, o confirmador isolado concluiu CORRETO e o contrato congelado foi reproduzido com hash e âncora.
 - 1 — Discordância ou ambos concluem incorreto.
