@@ -249,6 +249,7 @@ class ConfirmarTest(unittest.TestCase):
         comando = confirmacao._comando_confirmador(None, [])
         self.assertEqual(comando[:2], ["claude", "-p"])
         self.assertIn("provar --raiz .", comando[2])
+        self.assertIn('Formato: {"conclusao":"<CORRETO|INCORRETO|INDECIDIVEL>"', comando[2])
         self.assertNotIn("@PROTOCOLO@", comando[2])
         self.assertNotIn("@JIM@", comando[2])
         self.assertEqual(comando[3:7], ["--model", "sonnet", "--effort", "high"])

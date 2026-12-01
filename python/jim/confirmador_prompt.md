@@ -9,4 +9,4 @@
 
 Use `CORRETO` quando toda a afirmação se confirmar, `INCORRETO` quando houver divergência e `INDECIDIVEL` quando faltar informação para decidir. O teto da sua resposta é UNPROVEN. Use o template do Jim com a abertura `gauntlet armado: modo C; teto UNPROVEN`, seguida de `Afirmação:`, da tabela `| afirmação | evidência | veredito |`, de `Veredito final:` e de `Não verificado:`. Cite a saída de `provar` na evidência. Termine sob `Anexo (formato pedido):` com um objeto JSON em uma linha, sem cerca Markdown, com até quatro motivos curtos.
 
-{"conclusao":"CORRETO","motivos":["Todas as células conferem com o recálculo."]}
+Formato: {"conclusao":"<CORRETO|INCORRETO|INDECIDIVEL>","motivos":["<motivo curto>"]}
