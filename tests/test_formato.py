@@ -21,6 +21,8 @@ Não verificado: reprodução fora do agente com contrato de confiança e âncor
 RESULTADO_EXEMPLO = {
     "ok": True, "violacoes": [], "modo": "A", "veredito_final": "UNPROVEN", "exit": 3,
 }
+EXEMPLO_COM_ANEXO = EXEMPLO + "Anexo (formato pedido):\n"
+CONFIRMACAO_EXTERNA = "Confirmação externa: jim confirmar (exit {})"
 
 
 class FormatoTest(unittest.TestCase):
@@ -81,6 +83,48 @@ class FormatoTest(unittest.TestCase):
     def test_anexo_valido(self):
         anexo = 'Anexo (formato pedido):\n```json\n{"resposta": "2.5"}\n```\n\n'
         self.assertEqual(verificar(EXEMPLO + anexo), RESULTADO_EXEMPLO)
+
+    def test_confirmacao_externa_no_anexo(self):
+        for codigo in (0, 1, 3, 4):
+            with self.subTest(codigo=codigo):
+                texto = EXEMPLO_COM_ANEXO + CONFIRMACAO_EXTERNA.format(codigo) + "\n"
+                self.assertEqual(verificar(texto), RESULTADO_EXEMPLO)
+
+    def test_confirmacao_externa_invalida(self):
+        casos = (
+            *(CONFIRMACAO_EXTERNA.format(codigo) for codigo in (2, 5, "", "N", "00", "+0")),
+            "Confirmação externa: jim confirmar (exit)",
+        )
+        for linha in casos:
+            with self.subTest(linha=linha):
+                saida = verificar(EXEMPLO_COM_ANEXO + linha + "\n")
+                self.assertFalse(saida["ok"])
+                self.assertEqual(saida["violacoes"], ["confirmacao_externa"])
+
+    def test_confirmacao_externa_nao_substitui_secoes(self):
+        confirmacao = CONFIRMACAO_EXTERNA.format(0) + "\n"
+        for linha in EXEMPLO.splitlines(keepends=True):
+            with self.subTest(linha=linha):
+                self.assertFalse(verificar(EXEMPLO.replace(linha, confirmacao))["ok"])
+        self.assertEqual(verificar(EXEMPLO + confirmacao)["violacoes"], ["anexo"])
+
+    def test_pass_declarado_com_confirmacao_externa(self):
+        confirmacao = CONFIRMACAO_EXTERNA.format(0) + "\n"
+        casos = (
+            EXEMPLO_COM_ANEXO + "PASS\n" + confirmacao,
+            EXEMPLO_COM_ANEXO + confirmacao + "PASS\n",
+            EXEMPLO_COM_ANEXO + confirmacao + "Veredito final: PASS\n",
+            EXEMPLO_COM_ANEXO.replace("teto UNPROVEN", "teto PASS") + confirmacao,
+            EXEMPLO_COM_ANEXO.replace("Afirmação: ", "Afirmação: PASS. ") + confirmacao,
+            EXEMPLO_COM_ANEXO.replace("| UNPROVEN |", "| PASS |") + confirmacao,
+            EXEMPLO_COM_ANEXO.replace("UNPROVEN (exit 3)", "PASS (exit 0)") + confirmacao,
+            EXEMPLO_COM_ANEXO.replace("Não verificado: ", "Não verificado: PASS. ") + confirmacao,
+        )
+        for texto in casos:
+            with self.subTest(texto=texto):
+                saida = verificar(texto)
+                self.assertFalse(saida["ok"])
+                self.assertIn("pass_declarado", saida["violacoes"])
 
     def test_pass_declarado_no_anexo(self):
         casos = (

@@ -20,6 +20,8 @@ PALAVRA_PASS = re.compile(r"\bPASS\b", re.IGNORECASE)
 NAO_VERIFICADO = "Não verificado:"
 ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(\S.*)")
 ANEXO = "Anexo (formato pedido):"
+CONFIRMACAO_EXTERNA = "Confirmação externa: jim confirmar"
+CONFIRMACAO_VALIDA = re.compile(rf"{CONFIRMACAO_EXTERNA} \(exit [0134]\)")
 CODIGOS = {"FAIL": 1, "UNKNOWN": 2, "UNPROVEN": 3}
 
 
@@ -139,6 +141,12 @@ def verificar(texto, modo_esperado=None):
             linha = proxima_secao(corpo) or None
         if linha not in (None, ANEXO) or not linhas[-1].strip():
             violacoes.append("anexo")
+        elif linha == ANEXO and any(
+            linha_anexo.lstrip().startswith(CONFIRMACAO_EXTERNA)
+            and not CONFIRMACAO_VALIDA.fullmatch(linha_anexo)
+            for linha_anexo in corpo
+        ):
+            violacoes.append("confirmacao_externa")
 
     return resultado(violacoes, modo, veredito if esperado is not None else None, codigo)
 
