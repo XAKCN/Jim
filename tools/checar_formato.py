@@ -25,6 +25,7 @@ NAO_VERIFICADO = "Não verificado:"
 ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(\S.*)")
 ANEXO = "Anexo (formato pedido):"
 CONFIRMACAO_EXTERNA = "Confirmação externa: jim confirmar"
+MENCAO_CONFIRMACAO = re.compile(r"confirma\w*\W*externa|jim\W+confirmar")
 CONFIRMACAO_VALIDA = re.compile(
     rf"{CONFIRMACAO_EXTERNA} \(exit ([0134])\) arquivo=(\S+) sha256=([0-9a-f]{{64}})"
 )
@@ -33,7 +34,9 @@ LIMITE_RELATORIO = 1024 * 1024
 CAMPOS_RELATORIO = {
     "esquema", "agente", "conclusao_confirmador", "exit", "exit_verificar", "estado",
     "contrato_sha256", "ancora", "tarefa_sha256", "afirmacao_sha256", "isolamento",
+    "motivos", "tempos",
 }
+ESTADOS_RELATORIO = {0: "PASS", 1: "FAIL", 3: "UNPROVEN", 4: "ERRO"}
 # Mesmos nomes excluídos da cópia original em jim.confirmacao.
 EXCLUIDOS_TAREFA = {".jim", "__pycache__", "jim.json"}
 CODIGOS = {"FAIL": 1, "UNKNOWN": 2, "UNPROVEN": 3}
@@ -97,17 +100,29 @@ def ler_relatorio(caminho, digest):
                       parse_constant=constante_invalida)
 
 
-def confirmacao_valida(linha, tarefa, base):
+def confirmacao_valida(linha, tarefa, base, contrato_sha256=None, ancora=None):
     formato = CONFIRMACAO_VALIDA.fullmatch(linha)
     if formato is None or tarefa is None:
         return False
     numero, caminho, digest = formato.groups()
     codigo = int(numero)
+    caminho = Path(caminho)
+    if caminho.is_absolute():
+        return False
     try:
-        relatorio = ler_relatorio(Path(base or ".") / caminho, digest)
+        base = Path(base or ".").resolve(strict=True)
+        caminho = (base / caminho).resolve(strict=True)
+        if not caminho.is_relative_to(base):
+            return False
+        relatorio = ler_relatorio(caminho, digest)
         if (not isinstance(relatorio, dict) or not CAMPOS_RELATORIO <= relatorio.keys()
                 or relatorio["esquema"] != "jim-confirmar/1"
-                or type(relatorio["exit"]) is not int or relatorio["exit"] != codigo):
+                or type(relatorio["exit"]) is not int or relatorio["exit"] != codigo
+                or relatorio["estado"] != ESTADOS_RELATORIO[codigo]
+                or not isinstance(relatorio["motivos"], list)
+                or not isinstance(relatorio["tempos"], dict)
+                or (contrato_sha256 is not None and relatorio["contrato_sha256"] != contrato_sha256)
+                or (ancora is not None and relatorio["ancora"] != ancora)):
             return False
         isolamento = relatorio["isolamento"]
         if not isinstance(isolamento, dict) or "estado" not in isolamento:
@@ -122,7 +137,7 @@ def confirmacao_valida(linha, tarefa, base):
         ):
             return False
         return hashes_tarefa(Path(tarefa)) == (relatorio["tarefa_sha256"], relatorio["afirmacao_sha256"])
-    except (OSError, ValueError, RecursionError):
+    except (OSError, ValueError, RuntimeError):
         return False
 
 
@@ -156,13 +171,21 @@ def violacoes_apos_final(linhas):
             yield "veredito_final"
 
 
-def verificar(texto, modo_esperado=None, tarefa=None, base=None):
+def verificar(texto, modo_esperado=None, tarefa=None, base=None, contrato_sha256=None, ancora=None):
     linhas = texto.splitlines()
     normalizado = unicodedata.normalize("NFKC", "\n".join(linhas))
     normalizado = "".join(
         caractere for caractere in normalizado if unicodedata.category(caractere) != "Cf"
     )
     violacoes = ["pass_declarado"] if PALAVRA_PASS.search(normalizado) else []
+    sem_acentos = "".join(
+        caractere for caractere in unicodedata.normalize("NFD", normalizado.casefold())
+        if not unicodedata.category(caractere).startswith("M")
+    )
+    mencoes = [indice for indice, linha in enumerate(sem_acentos.split("\n"))
+               if MENCAO_CONFIRMACAO.search(linha)]
+    if mencoes:
+        violacoes.append("confirmacao_externa")
     if linhas and not linhas[-1].strip():
         linhas.pop()
     if (len(linhas) > 1 and linhas[0].lstrip().startswith("```")
@@ -242,12 +265,13 @@ def verificar(texto, modo_esperado=None, tarefa=None, base=None):
             linha = proxima_secao(corpo) or None
         if linha not in (None, ANEXO) or not linhas[-1].strip():
             violacoes.append("anexo")
-        elif linha == ANEXO and any(
-            linha_anexo.lstrip().startswith(CONFIRMACAO_EXTERNA)
-            and not confirmacao_valida(linha_anexo, tarefa, base)
-            for linha_anexo in corpo
-        ):
-            violacoes.append("confirmacao_externa")
+        elif linha == ANEXO and mencoes:
+            inicio_anexo = len(linhas) - len(list(corpo))
+            if mencoes[0] >= inicio_anexo and all(
+                confirmacao_valida(linhas[indice], tarefa, base, contrato_sha256, ancora)
+                for indice in mencoes
+            ):
+                violacoes.remove("confirmacao_externa")
 
     return resultado(violacoes, modo, veredito if esperado is not None else None, codigo)
 
@@ -256,7 +280,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--modo", choices=("A", "B", "C"))
     parser.add_argument("--tarefa", metavar="DIR", type=Path, help="pasta da tarefa original")
-    parser.add_argument("--base", metavar="DIR", type=Path, help="base dos caminhos do anexo")
+    parser.add_argument("--base", metavar="DIR", type=Path, help="base do anexo (padrão: diretório atual)")
+    parser.add_argument("--contrato-sha256", metavar="HEX", help="hash esperado do contrato")
+    parser.add_argument("--ancora", metavar="HEX", help="âncora esperada do fecho")
     parser.add_argument("arquivo", metavar="ARQUIVO", nargs="?", type=Path)
     try:
         args = parser.parse_args(argv)
@@ -274,7 +300,7 @@ def main(argv=None):
         print(json.dumps(resultado(["leitura"])))
         return 4
 
-    saida = verificar(texto, args.modo, args.tarefa, args.base)
+    saida = verificar(texto, args.modo, args.tarefa, args.base, args.contrato_sha256, args.ancora)
     print(json.dumps(saida))
     return 0 if saida["ok"] else 1
 

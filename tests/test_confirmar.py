@@ -89,8 +89,9 @@ class ConfirmarTest(unittest.TestCase):
         return self.conferir(processo, codigo)
 
     def conferir_vinculo(self, codigo):
-        linha = linha_confirmacao(codigo, self.json, sha256(self.json.read_bytes()).hexdigest())
-        self.assertEqual(verificar(EXEMPLO_COM_ANEXO + linha, tarefa=self.tarefa), RESULTADO_EXEMPLO)
+        linha = linha_confirmacao(codigo, self.json.name, sha256(self.json.read_bytes()).hexdigest())
+        self.assertEqual(verificar(EXEMPLO_COM_ANEXO + linha, tarefa=self.tarefa, base=self.base),
+                         RESULTADO_EXEMPLO)
 
     def test_confirma_e_oculta_com_bwrap_real(self):
         self.exigir_bwrap()

@@ -106,7 +106,8 @@ class FormatoTest(unittest.TestCase):
         for linha in EXEMPLO.splitlines(keepends=True):
             with self.subTest(linha=linha):
                 self.assertFalse(verificar(EXEMPLO.replace(linha, confirmacao))["ok"])
-        self.assertEqual(verificar(EXEMPLO + confirmacao)["violacoes"], ["anexo"])
+        self.assertCountEqual(verificar(EXEMPLO + confirmacao)["violacoes"],
+                              ["anexo", "confirmacao_externa"])
 
     def test_pass_declarado_com_confirmacao_externa(self):
         confirmacao = CONFIRMACAO_EXTERNA.format(0) + "\n"
@@ -270,6 +271,7 @@ class ConfirmacaoNoAnexoTest(unittest.TestCase):
             "contrato_sha256": "a" * 64, "ancora": "b" * 64,
             "tarefa_sha256": sha256(f"{afirmacao_sha}  TAREFA.txt\n".encode("utf-8")).hexdigest(),
             "afirmacao_sha256": afirmacao_sha, "isolamento": {"estado": "desativado"},
+            "motivos": [], "tempos": {},
         }
 
     def gravar(self, codigo=3):
@@ -310,11 +312,23 @@ class ConfirmacaoNoAnexoTest(unittest.TestCase):
     def test_limite_do_arquivo(self):
         dados = json.dumps(self.relatorio).encode("utf-8").ljust(1024 * 1024, b" ")
         self.arquivo.write_bytes(dados)
-        linha = linha_confirmacao(3, self.arquivo, sha256(dados).hexdigest())
+        linha = linha_confirmacao(3, self.arquivo.name, sha256(dados).hexdigest())
         self.assertEqual(self.verificar_anexo(linha), RESULTADO_EXEMPLO)
         dados += b" "
         self.arquivo.write_bytes(dados)
-        self.rejeitar(linha_confirmacao(3, self.arquivo, sha256(dados).hexdigest()))
+        self.rejeitar(linha_confirmacao(3, self.arquivo.name, sha256(dados).hexdigest()))
+
+    def test_arquivo_deve_ficar_na_base(self):
+        self.gravar()
+        digest = sha256(self.arquivo.read_bytes()).hexdigest()
+        link = self.tarefa / "link.json"
+        link.symlink_to(self.arquivo)
+        for caminho, base in ((self.arquivo, self.base), ("../relatorio.json", self.tarefa),
+                              (link.name, self.tarefa)):
+            with self.subTest(caminho=caminho):
+                self.rejeitar(linha_confirmacao(3, caminho, digest), base=base)
+        self.assertEqual(self.verificar_anexo(linha_confirmacao(3, "tarefa/link.json", digest)),
+                         RESULTADO_EXEMPLO)
 
     def test_sha_errado(self):
         self.gravar()
@@ -341,6 +355,36 @@ class ConfirmacaoNoAnexoTest(unittest.TestCase):
             with self.subTest(linha=invalida):
                 self.rejeitar(invalida)
 
+    def test_variantes_da_confirmacao_no_anexo(self):
+        linha = self.gravar()
+        casos = (
+            "- " + linha, linha.replace("Confirmação externa:", "**Confirmação externa:**"),
+            "> " + linha, f"`{linha}`", linha.lower(),
+            linha.replace("Confirmação", "Confirmacao"),
+            linha.replace("Confirmação", "Confirma\u00adção"),
+            linha.replace("Confirmação", "Confirmac\u0327a\u0303o"),
+            linha.replace("externa:", "externa："), linha.replace("jim confirmar", "jim  confirmar"),
+            "Relato de confirmações **externas**.", "Citação de `ＪＩＭ｜CONFIRMAR`.",
+        )
+        for variante in casos:
+            with self.subTest(variante=variante):
+                self.rejeitar(variante)
+
+    def test_confirmacao_fora_do_anexo(self):
+        linha = self.gravar()
+        casos = (
+            EXEMPLO_COM_ANEXO.replace("Afirmação: ", f"Afirmação: {linha} "),
+            EXEMPLO_COM_ANEXO.replace("`jim provar`", linha),
+            EXEMPLO_COM_ANEXO.replace("Não verificado: ", f"Não verificado: {linha} "),
+            EXEMPLO + f"- {linha}\nAnexo (formato pedido):\n{linha}\n",
+            EXEMPLO + linha + "\nAnexo (formato pedido):\n2.5\n",
+            linha + "\n" + EXEMPLO_COM_ANEXO + linha + "\n",
+        )
+        for texto in casos:
+            with self.subTest(texto=texto):
+                saida = verificar(texto, tarefa=self.tarefa, base=self.base)
+                self.assertIn("confirmacao_externa", saida["violacoes"])
+
     def test_json_de_outra_tarefa(self):
         outra = self.base / "outra"
         outra.mkdir()
@@ -354,6 +398,16 @@ class ConfirmacaoNoAnexoTest(unittest.TestCase):
 
     def test_sem_tarefa(self):
         self.rejeitar(self.gravar(), tarefa=None)
+
+    def test_vinculo_com_contrato_e_ancora(self):
+        linha = self.gravar()
+        confianca = {campo: self.relatorio[campo] for campo in ("contrato_sha256", "ancora")}
+        self.assertEqual(self.verificar_anexo(linha, **confianca), RESULTADO_EXEMPLO)
+        for campo, valor in confianca.items():
+            with self.subTest(campo=campo):
+                self.assertEqual(self.verificar_anexo(linha, **{campo: valor}), RESULTADO_EXEMPLO)
+                self.rejeitar(linha, **{campo: "0" * 64})
+        self.rejeitar(linha, tarefa=None, **confianca)
 
     def test_json_invalido_ou_campos_faltando(self):
         for campo in tuple(self.relatorio):
@@ -370,8 +424,34 @@ class ConfirmacaoNoAnexoTest(unittest.TestCase):
         self.relatorio.update(esquema="jim-confirmar/1", isolamento={})
         self.rejeitar(self.gravar())
 
+    def test_json_com_chave_repetida_ou_constante_invalida(self):
+        linha = self.gravar()
+        self.assertEqual(self.verificar_anexo(linha), RESULTADO_EXEMPLO)
+        base = self.arquivo.read_bytes()[:-1]
+        for campo in (b'"exit": 3', b'"extra": NaN', b'"extra": Infinity', b'"extra": -Infinity'):
+            with self.subTest(campo=campo):
+                dados = base + b", " + campo + b"}"
+                self.arquivo.write_bytes(dados)
+                self.rejeitar(linha_confirmacao(3, self.arquivo.name, sha256(dados).hexdigest()))
+
+    def test_estado_divergente(self):
+        self.relatorio["isolamento"]["estado"] = "verificado"
+        for codigo, estado in ((0, "UNPROVEN"), (1, "PASS"), (3, "ERRO"), (4, "FAIL")):
+            with self.subTest(codigo=codigo):
+                self.relatorio.update(exit=codigo, estado=estado)
+                self.rejeitar(self.gravar(codigo))
+
+    def test_motivos_e_tempos_de_tipo_invalido(self):
+        for campo, valor in (("motivos", {}), ("tempos", [])):
+            with self.subTest(campo=campo):
+                anterior = self.relatorio[campo]
+                self.relatorio[campo] = valor
+                self.rejeitar(self.gravar())
+                self.relatorio[campo] = anterior
+
     def test_exit_zero_incoerente(self):
         self.relatorio.update(exit=0, estado="PASS", isolamento={"estado": "verificado"})
+        self.assertEqual(self.verificar_anexo(self.gravar(0)), RESULTADO_EXEMPLO)
         for campo, valor in (("agente", "incorreto"), ("conclusao_confirmador", "INCORRETO"),
                              ("exit_verificar", 1), ("exit_verificar", False),
                              ("isolamento", {"estado": "desativado"}),
@@ -404,3 +484,20 @@ class ConfirmacaoNoAnexoTest(unittest.TestCase):
                 self.assertEqual(processo.stderr, "")
                 self.assertEqual(processo.returncode, 0)
                 self.assertEqual(json.loads(processo.stdout), RESULTADO_EXEMPLO)
+
+    def test_cli_confere_contrato_e_ancora(self):
+        texto = EXEMPLO_COM_ANEXO + self.gravar() + "\n"
+        contrato = self.relatorio["contrato_sha256"]
+        ancora = self.relatorio["ancora"]
+        for sha, selo, codigo in ((contrato, ancora, 0), ("0" * 64, ancora, 1),
+                                  (contrato, "0" * 64, 1)):
+            with self.subTest(sha=sha, selo=selo):
+                processo = subprocess.run(
+                    [sys.executable, "-I", "-S", str(CHECADOR), "--tarefa", str(self.tarefa),
+                     "--contrato-sha256", sha, "--ancora", selo],
+                    cwd=self.base, input=texto, capture_output=True, encoding="utf-8", timeout=10,
+                )
+                self.assertEqual(processo.returncode, codigo, processo.stderr)
+                esperado = (RESULTADO_EXEMPLO if codigo == 0 else
+                            dict(RESULTADO_EXEMPLO, ok=False, violacoes=["confirmacao_externa"]))
+                self.assertEqual(json.loads(processo.stdout), esperado)
