@@ -7,6 +7,7 @@ import shutil
 import stat
 import subprocess
 import sys
+from errno import ELOOP
 from hashlib import sha256
 from importlib.resources import files
 from pathlib import Path
@@ -311,10 +312,13 @@ def _confirmar(tarefa, comando, ocultar, trabalho, sem_isolamento, relatorio):
         for opcao in ocultar:
             caminho = Path(os.path.abspath(opcao))
             try:
-                caminho.lstat()
                 resolvido = caminho.resolve(strict=True)
             except (FileNotFoundError, NotADirectoryError):
                 raise ErroConfirmacao("Um caminho de --ocultar não existe.") from None
+            except (OSError, RuntimeError) as erro:
+                if isinstance(erro, OSError) and erro.errno != ELOOP:
+                    raise
+                raise ErroConfirmacao("Um caminho de --ocultar contém um laço de symlinks.") from None
             caminhos_ocultos.update((caminho, resolvido))
         dentro = {p.relative_to(tarefa) for p in caminhos_ocultos
                   if p != tarefa and p.is_relative_to(tarefa)}
@@ -371,7 +375,7 @@ def confirmar(tarefa, agente, comando, ocultar, trabalho, sem_isolamento):
         codigo, motivo = _confirmar(tarefa, comando, ocultar, trabalho, sem_isolamento, relatorio)
     except ErroConfirmacao as erro:
         codigo, motivo = 4, str(erro)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RuntimeError):
         codigo, motivo = 4, "Falha ao preparar ou executar a confirmação."
     relatorio.update(exit=codigo, estado=_ESTADOS[codigo], motivos=[motivo])
     relatorio["tempos"]["total"] = monotonic() - inicio

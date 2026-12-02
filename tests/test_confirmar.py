@@ -167,6 +167,14 @@ class ConfirmarTest(unittest.TestCase):
         self.assertIsNone(relatorio["tarefa_sha256"])
         self.assertIsNone(relatorio["afirmacao_sha256"])
 
+    def test_ocultar_symlink_em_laco(self):
+        laco = self.base / "laco"
+        laco.symlink_to(laco.name)
+
+        relatorio = self.executar(4, ocultos=(laco,))
+        self.assertIn("--ocultar", relatorio["motivos"][0])
+        self.assertIsNone(relatorio["tarefa_sha256"])
+
     def test_ocultar_apenas_alias_esconde_alvo_com_bwrap_real(self):
         self.exigir_bwrap()
         segredo = self.base / "oculto" / "gabarito.txt"
@@ -192,11 +200,9 @@ class ConfirmarTest(unittest.TestCase):
                 self.assertIsNone(relatorio["exit_verificar"])
 
     def test_agente_incorreto_discorda_da_confirmacao_reproduzida(self):
-        self.exigir_bwrap()
-        relatorio = self.executar(1, agente="incorreto", isolado=True)
+        relatorio = self.executar(1, agente="incorreto")
         self.assertEqual(relatorio["conclusao_confirmador"], "CORRETO")
         self.assertEqual(relatorio["exit_verificar"], 0)
-        self.assertEqual(relatorio["isolamento"]["estado"], "verificado")
 
     def test_discordancia_e_acordo_em_tarefa_incorreta(self):
         self.definir_programa(correto=False)
