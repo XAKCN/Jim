@@ -32,7 +32,7 @@ Ao receber `gauntlet` com o link do Jim ou desta página, detecte o ambiente e u
 
 Com terminal, faça uma única sonda: `curl -sS -m 5 -I -o /dev/null -w '%{http_code}\n' https://github.com`.
 
-- **Modo A (terminal com rede).** Qualquer código HTTP indica modo A.
+- **Modo A (terminal com rede).** Se a sonda concluir, qualquer código HTTP indica modo A. Siga os passos do modo A.
 - **Modo B (só web).** Sem terminal, leia os links raw e aplique o protocolo à mão com o template. Não execute nada nem tente clone, curl, pip ou uvx.
 - **Modo C (terminal sem rede).** `000` ou falha da sonda indica modo C. Siga o Modo B e declare C na primeira linha. Não insista em clone, uvx, pip ou curl. Se houver um zip anexado, leia os arquivos nele. A instalação pelo zip exige rede.
 
@@ -62,7 +62,7 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 ```
 
 Por padrão, `jim provar` lê `RAIZ/jim.json`.
-Use contrato confiável e hashes externos do contrato e do fecho. PASS exige 2 reproduções idênticas em cópias e ambientes separados. Caminhos absolutos fora das cópias são compartilhados. Revise os instrumentos. O veredito cobre os critérios do contrato.
+Use um `jim.json` confiável e hashes externos do contrato e do fecho. PASS exige 2 reproduções idênticas em cópias e ambientes separados. Caminhos absolutos fora das cópias são compartilhados. Revise os instrumentos. O veredito cobre os critérios do contrato.
 
 ## Confirmação externa (para quem verifica)
 
@@ -70,10 +70,10 @@ Gere o relatório de `jim confirmar` com `--json`. O teto do agente continua UNP
 
 - 0 — Concordância em CORRETO com isolamento e reprodução com hash e âncora.
 - 1 — Discordância ou ambos concluem incorreto.
-- 3 — Indecidível, sem artefato ou isolamento, conclusão do confirmador ausente/inválida ou sem respaldo da verificação (como CORRETO com gate ≠ 0).
+- 3 — Indecidível, sem artefato ou isolamento, conclusão inválida ou verificação incompatível.
 - 4 — Erro de integridade, isolamento ou do confirmador.
 
-No Anexo, quem verifica usa o formato exato `Confirmação externa: jim confirmar (exit N) arquivo=<caminho> sha256=<64 hex minúsculos>`. Variantes são rejeitadas.
+No Anexo, só o formato exato `Confirmação externa: jim confirmar (exit N) arquivo=<caminho> sha256=<64 hex minúsculos>` é aceito. Variantes são rejeitadas.
 Exige `--tarefa` e hash do arquivo conferido. Vincule com `--contrato-sha256` e `--ancora`. O agente não escreve essa linha.
 
 ## Controle negativo
