@@ -8,13 +8,13 @@ import stat
 import subprocess
 import sys
 from errno import ELOOP
-from hashlib import sha256
 from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory, gettempdir
 from time import monotonic
 
 from . import _core, fluxo
+from ._vinculo_tarefa import EXCLUIDOS, EXCLUIDOS_TAREFA, arquivos_tarefa, hashes_inventario
 from .arquivos import caminho_regular, gravar_atomico, inventariar_restantes
 
 _SEGREDOS = {
@@ -22,8 +22,6 @@ _SEGREDOS = {
     "CLAUDE_LOGIN_CODE", "AGY_LOGIN_CODE", "ANTHROPIC_API_KEY", "GH_TOKEN",
     "GH_TOKEN_CLASSIC", "GITHUB_TOKEN",
 }
-_EXCLUIDOS = {".jim", "__pycache__"}
-_EXCLUIDOS_TAREFA = _EXCLUIDOS | {"jim.json"}
 _CONCLUSOES = ("CORRETO", "INCORRETO", "INDECIDIVEL")
 _ESTADOS = {0: "PASS", 1: "FAIL", 3: "UNPROVEN", 4: "ERRO"}
 _SANDBOX = Path("/dev/jim")
@@ -65,7 +63,7 @@ def _hash(caminho):
 
 
 def _copiar(origem, destino, *, excluir_contrato=False, ocultos=()):
-    excluidos = _EXCLUIDOS_TAREFA if excluir_contrato else _EXCLUIDOS
+    excluidos = EXCLUIDOS_TAREFA if excluir_contrato else EXCLUIDOS
 
     def ignorar(pasta, nomes):
         ignorados = excluidos.intersection(nomes)
@@ -93,26 +91,13 @@ def _vincular_tarefa(tarefa, originais, relatorio):
     # O manifesto inclui também arquivos regulares da tarefa omitidos por --ocultar.
     inventario = originais.copy()
     try:
-        pastas = [tarefa]
-        while pastas:
-            for caminho in pastas.pop().iterdir():
-                if caminho.name in _EXCLUIDOS_TAREFA:
-                    continue
-                modo = caminho.lstat().st_mode
-                if stat.S_ISDIR(modo):
-                    pastas.append(caminho)
-                elif stat.S_ISREG(modo):
-                    relativo = caminho.relative_to(tarefa).as_posix()
-                    if relativo not in inventario:
-                        inventario[relativo] = _hash(caminho)
-        manifesto = sha256()
-        for caminho, digest in sorted(inventario.items()):
-            manifesto.update(f"{digest}  {caminho}\n".encode("utf-8"))
-        relatorio["tarefa_sha256"] = manifesto.hexdigest()
+        for relativo, caminho in arquivos_tarefa(tarefa):
+            if relativo not in inventario:
+                inventario[relativo] = _hash(caminho)
+        relatorio["tarefa_sha256"], relatorio["afirmacao_sha256"] = hashes_inventario(inventario)
     except (OSError, UnicodeError):
         # Um manifesto indisponível impede o vínculo, sem afetar a confirmação.
-        pass
-    relatorio["afirmacao_sha256"] = inventario.get("TAREFA.txt")
+        relatorio["afirmacao_sha256"] = inventario.get("TAREFA.txt")
 
 
 def _conferir_originais(copia, originais):

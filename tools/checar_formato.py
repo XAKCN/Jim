@@ -11,6 +11,12 @@ import stat
 import sys
 import unicodedata
 
+# A execução por caminho, inclusive com -I, precisa localizar a raiz do checkout.
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from python.jim._vinculo_tarefa import arquivos_tarefa, hashes_inventario
+
 
 def letras_tolerantes(palavra):
     return "".join(rf"[{letra}\x80-\U0010ffff]" for letra in palavra)
@@ -28,14 +34,13 @@ PALAVRA_PASS = re.compile(rf"(?<!\w){letras_tolerantes('pass')}(?!\w)")
 NAO_VERIFICADO = "Não verificado:"
 ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(\S.*)")
 ANEXO = "Anexo (formato pedido):"
-CONFIRMACAO_EXTERNA = "Confirmação externa: jim confirmar"
 MENCAO_CONFIRMACAO = re.compile(
     rf"(?:confirma\w*|{letras_tolerantes('confirmacao')})\W*{letras_tolerantes('externa')}"
     rf"|{letras_tolerantes('jim')}\W+{letras_tolerantes('confirmar')}"
 )
 PREENCHIMENTOS = str.maketrans("", "", "\u115f\u1160\u3164\uffa0\u2800")
 CONFIRMACAO_VALIDA = re.compile(
-    rf"{CONFIRMACAO_EXTERNA} \(exit ([0134])\) arquivo=(\S+) sha256=([0-9a-f]{{64}})"
+    r"Confirmação externa: jim confirmar \(exit ([0134])\) arquivo=(\S+) sha256=([0-9a-f]{64})"
 )
 HEX64 = re.compile(r"[0-9a-fA-F]{64}")
 LIMITE_RELATORIO = 1024 * 1024
@@ -45,8 +50,6 @@ CAMPOS_RELATORIO = {
     "motivos", "tempos",
 }
 ESTADOS_RELATORIO = {0: "PASS", 1: "FAIL", 3: "UNPROVEN", 4: "ERRO"}
-# Mesmos nomes excluídos da cópia original em jim.confirmacao.
-EXCLUIDOS_TAREFA = {".jim", "__pycache__", "jim.json"}
 CODIGOS = {"FAIL": 1, "UNKNOWN": 2, "UNPROVEN": 3}
 
 
@@ -66,24 +69,13 @@ def abrir_regular(caminho):
 
 def hashes_tarefa(tarefa):
     inventario = {}
-    pastas = [tarefa]
-    while pastas:
-        for caminho in pastas.pop().iterdir():
-            if caminho.name in EXCLUIDOS_TAREFA:
-                continue
-            modo = caminho.lstat().st_mode
-            if stat.S_ISDIR(modo):
-                pastas.append(caminho)
-            elif stat.S_ISREG(modo):
-                digest = sha256()
-                with abrir_regular(caminho) as arquivo:
-                    for bloco in iter(lambda: arquivo.read(64 * 1024), b""):
-                        digest.update(bloco)
-                inventario[caminho.relative_to(tarefa).as_posix()] = digest.hexdigest()
-    manifesto = sha256()
-    for caminho, digest in sorted(inventario.items()):
-        manifesto.update(f"{digest}  {caminho}\n".encode("utf-8"))
-    return manifesto.hexdigest(), inventario.get("TAREFA.txt")
+    for relativo, caminho in arquivos_tarefa(tarefa):
+        digest = sha256()
+        with abrir_regular(caminho) as arquivo:
+            for bloco in iter(lambda: arquivo.read(64 * 1024), b""):
+                digest.update(bloco)
+        inventario[relativo] = digest.hexdigest()
+    return hashes_inventario(inventario)
 
 
 def objeto_sem_duplicatas(pares):
