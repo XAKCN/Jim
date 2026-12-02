@@ -299,6 +299,45 @@ class ConfirmarTest(unittest.TestCase):
         self.assertNotIn("@JIM@", comando[2])
         self.assertEqual(comando[3:7], ["--model", "sonnet", "--effort", "high"])
 
+    def test_reproducao_explica_jim_nao_instalado(self):
+        observar = confirmacao._observar
+        stderr_importacao = (
+            b"Traceback (most recent call last):\n"
+            b'  File "<string>", line 2, in <module>\n'
+            b"ModuleNotFoundError: No module named 'jim'\n"
+        )
+
+        def simular(stderr):
+            chamadas = {"n": 0}
+
+            def _simular(*args, **kwargs):
+                processo = observar(*args, **kwargs)
+                chamadas["n"] += 1
+                if chamadas["n"] == 1:
+                    return processo
+                return subprocess.CompletedProcess(args[0] if args else [], 1, b"", stderr)
+
+            return _simular
+
+        casos = (
+            (stderr_importacao, ("instalado", "PYTHONPATH", "pip install -e ."), ()),
+            (b"outro erro da verificacao", ("fluxo de verificação do contrato",),
+             ("PYTHONPATH", "instalado")),
+        )
+        for stderr, presentes, ausentes in casos:
+            with self.subTest(stderr=stderr[:20]):
+                with patch.object(confirmacao, "_observar", side_effect=simular(stderr)), \
+                        redirect_stderr(StringIO()):
+                    self.assertEqual(cli.main(self.argumentos()), 4)
+                relatorio = _core.json_estrito(self.json.read_bytes())
+                self.assertEqual(relatorio["estado"], "ERRO")
+                self.assertIsNone(relatorio["exit_verificar"])
+                motivo = relatorio["motivos"][0]
+                for trecho in presentes:
+                    self.assertIn(trecho, motivo)
+                for trecho in ausentes:
+                    self.assertNotIn(trecho, motivo)
+
     def test_provar_minimo_continua_unproven(self):
         raiz = self.base / "minimo"
         shutil.copytree(_REPO / "exemplos" / "minimo", raiz, ignore=shutil.ignore_patterns(".jim"))

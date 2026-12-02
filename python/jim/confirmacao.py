@@ -224,6 +224,15 @@ def _verificar_fluxo(raiz, contrato, fecho, contrato_sha256, ancora):
     return {"PASS": 0, "FAIL": 1, "UNKNOWN": 2, "UNPROVEN": 3}[veredito], None
 
 
+def _mensagem_falha_fluxo(stderr):
+    texto = (stderr or b"").decode("utf-8", "replace").replace('"', "'")
+    if "No module named 'jim'" in texto or "No module named 'jim." in texto:
+        return ("Falha ao executar o fluxo de verificação do contrato. "
+                "O Jim precisa estar instalado neste Python (por exemplo, pip install -e .); "
+                "a reprodução isolada ignora PYTHONPATH.")
+    return "Falha ao executar o fluxo de verificação do contrato."
+
+
 def _reproduzir(raiz, contrato, fecho, bwrap, montagens, relatorio):
     esperado = relatorio["contrato_sha256"]
     if bwrap:
@@ -245,7 +254,7 @@ def _reproduzir(raiz, contrato, fecho, bwrap, montagens, relatorio):
     finally:
         relatorio["tempos"]["verificar"] = monotonic() - inicio
     if processo.returncode:
-        raise ErroConfirmacao("Falha ao executar o fluxo de verificação do contrato.")
+        raise ErroConfirmacao(_mensagem_falha_fluxo(processo.stderr))
     codigo, motivo = _core.json_estrito(processo.stdout)
     relatorio["exit_verificar"] = codigo
     if motivo == "contrato":
