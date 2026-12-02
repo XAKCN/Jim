@@ -8,8 +8,8 @@ import select
 import sys
 from pathlib import Path
 
-from . import __version__, _core, fluxo, registro
-from .arquivos import ErroArquivos
+from . import __version__, _core, confirmacao, fluxo, registro
+from .arquivos import ErroArquivos, gravar_atomico
 
 _ERRO = 4
 _SEM_REPRODUCAO = {"FAIL": 1, "UNKNOWN": 2, "UNPROVEN": 3}
@@ -74,6 +74,21 @@ def parser_cli():
                            help="SHA-256 esperado do contrato, obtido fora do candidato.")
     verificar.add_argument("--reproduzir", action="store_true",
                            help="Reexecuta os instrumentos duas vezes. Exige --contrato-sha256 e --ancora.")
+    ajuda_confirmar = "Confere uma conclusão com um confirmador independente."
+    confirmar = comandos.add_parser("confirmar", help=ajuda_confirmar, description=ajuda_confirmar)
+    confirmar.add_argument("--tarefa", required=True, type=Path, metavar="DIR",
+                           help="Diretório original da tarefa.")
+    confirmar.add_argument("--agente", required=True, choices=("correto", "incorreto", "indecidivel"),
+                           help="Conclusão do agente.")
+    confirmar.add_argument("--confirmador", metavar="CMD",
+                           help="Comando do confirmador (padrão: Claude Sonnet).")
+    confirmar.add_argument("--ocultar", action="append", type=Path, default=[], metavar="CAMINHO",
+                           help="Caminho a ocultar no sandbox. Pode ser repetido.")
+    confirmar.add_argument("--trabalho", type=Path, metavar="DIR",
+                           help="Diretório onde criar as cópias descartáveis.")
+    confirmar.add_argument("--json", type=Path, metavar="SAIDA", help="Grava o relatório em JSON.")
+    confirmar.add_argument("--sem-isolamento", action="store_true",
+                           help="Executa sem bwrap para testes. Impede saída 0.")
     ajuda_cadeia = "Opera sobre a cadeia de registros."
     cadeia = comandos.add_parser("cadeia", help=ajuda_cadeia, description=ajuda_cadeia)
     subcomandos = cadeia.add_subparsers(required=True)
@@ -198,6 +213,14 @@ def detalhar_contrato_rejeitado(erro, documento, caminhos):
 
 
 def executar(args):
+    if args.comando == "confirmar":
+        relatorio, codigo = confirmacao.confirmar(
+            args.tarefa, args.agente, args.confirmador, args.ocultar, args.trabalho,
+            args.sem_isolamento,
+        )
+        if args.json is not None:
+            gravar_atomico(args.json, _core.json_canonico(relatorio) + b"\n")
+        return None, codigo, f"{relatorio['estado']} — {' '.join(relatorio['motivos'])}"
     if args.comando == "cadeia":
         resultado = registro.verificar(args.arquivo, args.ancora)
         if not resultado["integra"] or resultado["ancorada"] is False:
