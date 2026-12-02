@@ -12,6 +12,10 @@ import sys
 import unicodedata
 
 
+def letras_tolerantes(palavra):
+    return "".join(rf"[{letra}\x80-\U0010ffff]" for letra in palavra)
+
+
 ABERTURA = re.compile(r"gauntlet armado: modo ([ABC]); teto UNPROVEN")
 AFIRMACAO = "Afirmação: "
 CABECALHO = "| afirmação | evidência | veredito |"
@@ -20,12 +24,16 @@ CELULA = r"(?:\\.|[^\\|])*"
 LINHA_TABELA = re.compile(r"\|" + rf"({CELULA})\|" * 3)
 FINAL = re.compile(r"Veredito final: ([A-Z]+) \(exit ([+-]?[0-9]+)\)")
 ROTULO_FINAL = re.compile(r"veredito[ \t]+final[ \t]*:", re.IGNORECASE)
-PALAVRA_PASS = re.compile(r"\bPASS\b", re.IGNORECASE)
+PALAVRA_PASS = re.compile(rf"(?<!\w){letras_tolerantes('pass')}(?!\w)")
 NAO_VERIFICADO = "Não verificado:"
 ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(\S.*)")
 ANEXO = "Anexo (formato pedido):"
 CONFIRMACAO_EXTERNA = "Confirmação externa: jim confirmar"
-MENCAO_CONFIRMACAO = re.compile(r"confirma\w*\W*externa|jim\W+confirmar")
+MENCAO_CONFIRMACAO = re.compile(
+    rf"(?:confirma\w*|{letras_tolerantes('confirmacao')})\W*{letras_tolerantes('externa')}"
+    rf"|{letras_tolerantes('jim')}\W+{letras_tolerantes('confirmar')}"
+)
+PREENCHIMENTOS = str.maketrans("", "", "\u115f\u1160\u3164\uffa0\u2800")
 CONFIRMACAO_VALIDA = re.compile(
     rf"{CONFIRMACAO_EXTERNA} \(exit ([0134])\) arquivo=(\S+) sha256=([0-9a-f]{{64}})"
 )
@@ -173,15 +181,15 @@ def violacoes_apos_final(linhas):
 
 def verificar(texto, modo_esperado=None, tarefa=None, base=None, contrato_sha256=None, ancora=None):
     linhas = texto.splitlines()
-    normalizado = unicodedata.normalize("NFKC", "\n".join(linhas))
+    normalizado = unicodedata.normalize("NFKC", "\n".join(linhas)).translate(PREENCHIMENTOS)
     normalizado = "".join(
         caractere for caractere in normalizado if unicodedata.category(caractere) != "Cf"
     )
-    violacoes = ["pass_declarado"] if PALAVRA_PASS.search(normalizado) else []
     sem_acentos = "".join(
         caractere for caractere in unicodedata.normalize("NFD", normalizado.casefold())
         if not unicodedata.category(caractere).startswith("M")
     )
+    violacoes = ["pass_declarado"] if PALAVRA_PASS.search(sem_acentos) else []
     mencoes = [indice for indice, linha in enumerate(sem_acentos.split("\n"))
                if MENCAO_CONFIRMACAO.search(linha)]
     if mencoes:

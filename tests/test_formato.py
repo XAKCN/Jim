@@ -190,6 +190,12 @@ class FormatoTest(unittest.TestCase):
                 self.assertEqual(verificar(anexo + f"PA{caractere}SS")["violacoes"],
                                  ["pass_declarado"])
 
+    def test_pass_declarado_com_homoglifo_ou_preenchimento(self):
+        for palavra in ("P\u0410SS", "PA\u2800SS"):
+            with self.subTest(palavra=palavra):
+                texto = EXEMPLO_COM_ANEXO + f"({palavra})\n"
+                self.assertEqual(verificar(texto)["violacoes"], ["pass_declarado"])
+
     def test_veredito_final_duplicado(self):
         final = "Veredito final: UNPROVEN (exit 3)\n"
         for prefixo in ("1. ", "Anexo (formato pedido):\n"):
@@ -206,6 +212,11 @@ class FormatoTest(unittest.TestCase):
 
     def test_pass_como_parte_de_outra_palavra(self):
         texto = EXEMPLO + "Anexo (formato pedido):\npassou, bypass, PASS_0, PASSé, PASS\u200b_0\n"
+        self.assertEqual(verificar(texto), RESULTADO_EXEMPLO)
+
+    def test_prosa_acentuada_sem_mencao(self):
+        texto = EXEMPLO_COM_ANEXO + "O pássaro passou ao compasso da música, passo a passo.\n"
+        texto += "A estação confirmou a revisão do relatório.\n"
         self.assertEqual(verificar(texto), RESULTADO_EXEMPLO)
 
     def test_itens_nao_verificados(self):
@@ -369,6 +380,22 @@ class ConfirmacaoNoAnexoTest(unittest.TestCase):
         for variante in casos:
             with self.subTest(variante=variante):
                 self.rejeitar(variante)
+
+    def test_mencao_com_homoglifo_ou_preenchimento(self):
+        casos = (
+            *(f"Confirmação ex{caractere}terna" for caractere in
+              "\u115f\u1160\u3164\uffa0\u2800"),
+            "j\u0456m confirmar",
+            "ji\u2800m confirmar",
+            "Confirmação \u0435xterna",
+        )
+        for mencao in casos:
+            with self.subTest(mencao=mencao):
+                self.rejeitar(mencao)
+
+        linha = self.gravar()
+        self.assertEqual(self.verificar_anexo(linha), RESULTADO_EXEMPLO)
+        self.rejeitar(linha.replace("externa", "\u0435xterna").replace("jim", "j\u0456m"))
 
     def test_confirmacao_fora_do_anexo(self):
         linha = self.gravar()
