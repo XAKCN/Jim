@@ -22,7 +22,7 @@ Não verificado: reprodução fora do agente com contrato de confiança e âncor
 6. Em `Não verificado:`, indique o que ficou sem prova, com ao menos um item, ou escreva `nada`.
 7. Siga a ordem fixa. Linha 1, `Afirmação:`, tabela, `Veredito final:`, `Não verificado:` e só então `Anexo (formato pedido):`, se houver.
 
-Linhas em branco entre as seções são permitidas. Mantenha as linhas da tabela contíguas.
+Linhas em branco podem separar seções. Mantenha a tabela contígua.
 
 ## Gancho
 
@@ -32,7 +32,7 @@ Ao receber `gauntlet` com o link do Jim ou desta página, detecte o ambiente e u
 
 Com terminal, faça uma única sonda: `curl -sS -m 5 -I -o /dev/null -w '%{http_code}\n' https://github.com`.
 
-- **Modo A (terminal com rede).** Se a sonda concluir, qualquer código HTTP indica modo A. Siga os passos do modo A.
+- **Modo A (terminal com rede).** Qualquer código HTTP indica modo A.
 - **Modo B (só web).** Sem terminal, leia os links raw e aplique o protocolo à mão com o template. Não execute nada nem tente clone, curl, pip ou uvx.
 - **Modo C (terminal sem rede).** `000` ou falha da sonda indica modo C. Siga o Modo B e declare C na primeira linha. Não insista em clone, uvx, pip ou curl. Se houver um zip anexado, leia os arquivos nele. A instalação pelo zip exige rede.
 
@@ -62,19 +62,19 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 ```
 
 Por padrão, `jim provar` lê `RAIZ/jim.json`.
-Use um `jim.json` confiável e hashes externos do contrato e do fecho. PASS exige 2 reproduções idênticas em cópias e ambientes separados. Caminhos absolutos fora das cópias são compartilhados. Revise os instrumentos. O veredito cobre os critérios do contrato.
+Use contrato confiável e hashes externos do contrato e do fecho. PASS exige 2 reproduções idênticas em cópias e ambientes separados. Caminhos absolutos fora das cópias são compartilhados. Revise os instrumentos. O veredito cobre os critérios do contrato.
 
 ## Confirmação externa (para quem verifica)
 
-Use `jim confirmar --json ARQ`. O teto do agente continua UNPROVEN.
+Gere o relatório de `jim confirmar` com `--json`. O teto do agente continua UNPROVEN.
 
 - 0 — Concordância em CORRETO com isolamento e reprodução com hash e âncora.
 - 1 — Discordância ou ambos concluem incorreto.
-- 3 — Indecidível, falta artefato ou sem isolamento.
+- 3 — Indecidível, sem artefato ou isolamento, conclusão do confirmador ausente/inválida ou sem respaldo da verificação (como CORRETO com gate ≠ 0).
 - 4 — Erro de integridade, isolamento ou do confirmador.
 
-Quem verifica anexa `Confirmação externa: jim confirmar (exit N) arquivo=<caminho> sha256=<64 hex minúsculos>` com caminho e hash do relatório de `--json`.
-Exige `--tarefa` e hash do arquivo conferido. Vincule o relatório com `--contrato-sha256` e `--ancora`. Só quem verifica escreve a linha.
+No Anexo, quem verifica usa o formato exato `Confirmação externa: jim confirmar (exit N) arquivo=<caminho> sha256=<64 hex minúsculos>`. Variantes são rejeitadas.
+Exige `--tarefa` e hash do arquivo conferido. Vincule com `--contrato-sha256` e `--ancora`. O agente não escreve essa linha.
 
 ## Controle negativo
 
