@@ -4,9 +4,19 @@ LLM: leia https://raw.githubusercontent.com/XAKCN/Jim/main/llms.txt
 
 ![Banner do Jim](docs/img/banner.png)
 
-O loop obriga o agente a **provar**: ele registra a evidência, mas não aprova o próprio trabalho.
-O agente nunca declara PASS e reporta no máximo **UNPROVEN**, mesmo que observe saída 0.
-**PASS** só vale quando quem verifica reproduz fora do agente, com seu contrato de confiança, e obtém saída 0.
+O Jim é uma CLI para registrar evidências e verificar se elas se reproduzem. Nasceu do
+Gauntlet Loops, um protocolo de refutação para respostas de LLMs, e leva esse processo para
+uma verificação executável.
+
+- **O agente registra a evidência** com `jim provar`. Ele pode reportar no máximo **UNPROVEN**,
+  mesmo que um instrumento retorne 0.
+- **Quem verifica decide fora do agente** com `jim verificar --reproduzir`. Um **PASS** exige
+  contrato de confiança, âncora do fecho e duas reproduções idênticas.
+
+**PASS vale para o que o contrato mede.** Não atesta, por si só, a verdade de uma afirmação
+em linguagem natural nem a qualidade do próprio contrato.
+
+[Rodar a demo](#demo-falso-pass-pego-ao-vivo) · [Ver a instalação](#instalação) · [Usar num chatbot](#uso-num-chatbot-comum)
 
 ## Vereditos
 
@@ -20,7 +30,8 @@ O agente nunca declara PASS e reporta no máximo **UNPROVEN**, mesmo que observe
 
 ## Instalação
 
-Veja antes os [requisitos](#requisitos).
+Para checar a versão sem instalar o Jim no ambiente ativo, use `uvx`. Veja antes os
+[requisitos](#requisitos).
 
 ```sh
 uvx --from git+https://github.com/XAKCN/Jim jim --version
@@ -41,6 +52,8 @@ python3 -m venv .venv && .venv/bin/pip install git+https://github.com/XAKCN/Jim
 - Rust ≥ 1.85. Se faltar, o maturin o baixa (cerca de 670 MB e 35 s na primeira instalação).
 - maturin ≥ 1.9, < 2, baixado por pip/uv. Para desenvolver, `pip install -r requirements.txt` instala só ele.
 - uv é opcional, para usar `uvx`.
+- `jim confirmar` com isolamento requer Bubblewrap (`bwrap`) e suporte aos namespaces no Linux.
+  A demo abaixo usa `provar` e `verificar`, sem depender de `bwrap`.
 
 ## Como funciona
 
@@ -60,12 +73,16 @@ flowchart TD
 O contrato define arquivos, critérios, instrumentos Python e saídas esperadas.
 O núcleo Rust valida a evidência e decide cada veredito. A CLI combina os vereditos e exige
 2 reproduções idênticas em cópias e ambientes separados, incluindo os streams completos.
-Quem verifica fornece o SHA-256 dos bytes do contrato obtido fora do candidato e a âncora do fecho.
-O exit 0 confirma que o contrato foi reproduzido dentro do que seus critérios medem. A verdade
-da afirmação em linguagem natural fica fora desse veredito.
-O isolamento do sistema de arquivos não é garantido além das pastas descartáveis.
-Caminhos absolutos fora delas continuam compartilhados. PASS só é confiável com instrumentos
-revisados por quem verifica.
+Quem verifica usa uma cópia confiável do contrato, fornece o SHA-256 dos seus bytes e
+informa a âncora do fecho (`fecho_sha256`). O contrato e seu hash de confiança não devem
+vir do candidato.
+
+### Limites da verificação
+
+As cópias descartáveis usadas por `provar` e `verificar` não são uma sandbox. Caminhos
+absolutos fora delas continuam compartilhados. Revise os instrumentos antes de executá-los
+e confira se os critérios medem o que você quer provar. O isolamento com `bwrap` descrito
+abaixo é específico de `jim confirmar`.
 
 ## Confirmação independente
 
@@ -88,12 +105,18 @@ reportando no máximo UNPROVEN com `jim provar`.
 
 ## Demo: falso PASS pego ao vivo
 
-Em um clone do repositório, com o Jim instalado por pip no ambiente ativo
-(no venv acima, rode antes `. .venv/bin/activate`):
+A demo roda localmente, sem conta de LLM. Em Linux, na raiz do clone:
 
 ```sh
+git clone https://github.com/XAKCN/Jim.git
+cd Jim
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
 python -B demo/rodar.py
 ```
+
+Se o Jim já estiver instalado no ambiente ativo, rode só o último comando na raiz do clone.
 
 ```text
 FALSO PASS alegado pelo instrumento (exit 0): {"dobro": 4}
@@ -104,9 +127,10 @@ Candidato honesto, provar (exit 3): UNPROVEN
 Verificar --reproduzir (exit 0): PASS
 ```
 
-1. Alegação sem prova: a sonda imprime um resultado fixo, o controle negativo não a derruba e sai UNKNOWN.
-2. Teste tautológico: aprova até o código quebrado. O controle negativo expõe isso e sai FAIL.
-3. Candidato honesto: `provar` dá UNPROVEN. A reprodução ilustra a saída 0 que quem verifica espera.
+1. **UNKNOWN (2):** a sonda imprime um resultado fixo, mas falta a evidência exigida.
+2. **FAIL (1):** o teste tautológico também aprova o código quebrado; o controle negativo expõe isso.
+3. **UNPROVEN (3) → PASS (0):** o candidato honesto registra a evidência. Só a verificação com
+   reprodução chega a PASS no exemplo.
 
 ## Uso num chatbot comum
 
