@@ -51,6 +51,20 @@ def ler_sha256(texto):
     return texto
 
 
+def ler_prazo(texto):
+    try:
+        valor = int(texto)
+    except ValueError:
+        raise argparse.ArgumentTypeError("prazo deve ser um inteiro positivo") from None
+    if valor <= 0:
+        raise argparse.ArgumentTypeError("prazo deve ser um inteiro positivo")
+    if valor > confirmacao._PRAZO_MAXIMO:
+        raise argparse.ArgumentTypeError(
+            f"prazo não pode exceder {confirmacao._PRAZO_MAXIMO} s"
+        )
+    return valor
+
+
 def parser_cli():
     parser = Parser(prog="jim", description="Registra evidências e verifica provas reproduzíveis.")
     parser.add_argument("--version", action="version", version=f"jim {__version__}",
@@ -87,6 +101,8 @@ def parser_cli():
     confirmar.add_argument("--trabalho", type=Path, metavar="DIR",
                            help="Diretório onde criar as cópias descartáveis.")
     confirmar.add_argument("--json", type=Path, metavar="SAIDA", help="Grava o relatório em JSON.")
+    confirmar.add_argument("--prazo", type=ler_prazo, metavar="S",
+                           help="Prazo do confirmador em segundos (padrão: 900, máximo: 86400, ou JIM_CONFIRMAR_PRAZO).")
     confirmar.add_argument("--sem-isolamento", action="store_true",
                            help="Executa sem bwrap para testes. Impede saída 0.")
     ajuda_cadeia = "Opera sobre a cadeia de registros."
@@ -216,7 +232,7 @@ def executar(args):
     if args.comando == "confirmar":
         relatorio, codigo = confirmacao.confirmar(
             args.tarefa, args.agente, args.confirmador, args.ocultar, args.trabalho,
-            args.sem_isolamento,
+            args.sem_isolamento, args.prazo,
         )
         if args.json is not None:
             gravar_atomico(args.json, _core.json_canonico(relatorio) + b"\n")
