@@ -1,6 +1,9 @@
+# Jim
+
+LLM: leia https://raw.githubusercontent.com/XAKCN/Jim/main/llms.txt
+
 <div align="center">
   <img src="docs/img/banner.png" alt="Jim, verificação reproduzível de evidências" width="900">
-  <h1>Jim</h1>
   <p><strong>O agente apresenta a evidência. Quem verifica decide.</strong></p>
   <p>CLI em Rust + Python, nascida do Gauntlet Loops.</p>
   <p>
