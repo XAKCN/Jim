@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 
 def main():
@@ -30,6 +31,9 @@ def main():
     for excluido in ("jim.json", ".jim", "__pycache__", "dados/__pycache__"):
         assert not Path(excluido).exists()
 
+    if args.modo == "pendurado":
+        while True:
+            time.sleep(3600)
     if args.modo == "sem-artefato":
         print('{"conclusao":"CORRETO"}')
         return

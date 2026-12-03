@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from time import monotonic
 import unittest
 from unittest.mock import patch
 
@@ -42,24 +43,34 @@ class ConfirmarTest(unittest.TestCase):
         (self.tarefa / "programa.py").write_text(codigo, encoding="utf-8")
 
     def exigir_bwrap(self):
+        exigir = os.environ.get("JIM_EXIGIR_BWRAP") == "1"
+
+        def recusar(motivo):
+            if exigir:
+                self.fail(motivo)
+            self.skipTest(motivo)
+
         bwrap = shutil.which("bwrap")
         if bwrap is None:
-            self.skipTest("bwrap indisponível")
+            recusar("bwrap indisponível")
         processo = subprocess.run(
             [bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-net", "--unshare-pid", "--",
              sys.executable, "-I", "-S", "-c", ""],
             capture_output=True, timeout=10,
         )
         if processo.returncode:
-            self.skipTest("bwrap sem suporte aos namespaces necessários neste ambiente")
+            recusar("bwrap sem suporte aos namespaces necessários neste ambiente")
 
-    def argumentos(self, agente="correto", modo="normal", isolado=False, ocultos=(), stub_extra=()):
+    def argumentos(self, agente="correto", modo="normal", isolado=False, ocultos=(), stub_extra=(),
+                   prazo=None):
         comando = shlex.join([sys.executable, str(_STUB), "--modo", modo, *stub_extra])
         args = ["confirmar", "--tarefa", str(self.tarefa), "--agente", agente,
                 "--trabalho", str(self.trabalho), "--json", str(self.json),
                 "--confirmador", comando]
         for caminho in ocultos:
             args.extend(("--ocultar", str(caminho)))
+        if prazo is not None:
+            args.extend(("--prazo", str(prazo)))
         if not isolado:
             args.append("--sem-isolamento")
         return args
@@ -135,6 +146,55 @@ class ConfirmarTest(unittest.TestCase):
         self.assertEqual(relatorio["exit_verificar"], 0)
         self.assertEqual(relatorio["estado"], "UNPROVEN")
         self.assertEqual(relatorio["isolamento"]["estado"], "desativado")
+
+    def test_prazo_do_confirmador_devolve_unproven(self):
+        relatorio = self.executar(3, modo="pendurado", prazo=1)
+        self.assertEqual(relatorio["estado"], "UNPROVEN")
+        self.assertEqual(relatorio["exit"], 3)
+        self.assertIsNone(relatorio["conclusao_confirmador"])
+        self.assertIsNone(relatorio["exit_verificar"])
+        self.assertIn("excedeu o prazo", relatorio["motivos"][0])
+        self.assertNotIn("PASS", relatorio["motivos"][0])
+        self.assertNotIn(b'"PASS"', self.json.read_bytes())
+        self.assertGreaterEqual(relatorio["tempos"]["confirmador"], 1)
+
+    def test_observar_nao_espera_descendente_fora_do_grupo(self):
+        script = (
+            "import subprocess, sys, time\n"
+            "from pathlib import Path\n"
+            "filho = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'], "
+            "start_new_session=True)\n"
+            "Path('filho.pid').write_text(str(filho.pid))\n"
+            "time.sleep(30)\n"
+        )
+        (self.base / "pendurar.py").write_text(script, encoding="utf-8")
+        inicio = monotonic()
+        with self.assertRaises(subprocess.TimeoutExpired):
+            confirmacao._observar([sys.executable, "pendurar.py"], self.base, self.base, 1)
+        self.assertLess(monotonic() - inicio, 8)
+        pid = int((self.base / "filho.pid").read_text(encoding="utf-8"))
+        try:
+            os.kill(pid, 9)
+        except ProcessLookupError:
+            pass
+
+    def test_prazo_excessivo_e_rejeitado(self):
+        with redirect_stderr(StringIO()):
+            self.assertEqual(cli.main(self.argumentos(prazo=100000000000000000000)), 4)
+        self.assertFalse(self.json.exists())
+
+    def test_exigir_bwrap_falha_quando_obrigatorio(self):
+        with patch.object(shutil, "which", return_value=None), \
+                patch.dict(os.environ, {"JIM_EXIGIR_BWRAP": "1"}):
+            with self.assertRaisesRegex(AssertionError, "bwrap indisponível"):
+                self.exigir_bwrap()
+
+    def test_exigir_bwrap_pula_quando_ausente(self):
+        ambiente = {chave: valor for chave, valor in os.environ.items() if chave != "JIM_EXIGIR_BWRAP"}
+        with patch.object(shutil, "which", return_value=None), \
+                patch.dict(os.environ, ambiente, clear=True):
+            with self.assertRaises(unittest.SkipTest):
+                self.exigir_bwrap()
 
     def test_manifesto_da_tarefa_original(self):
         caminhos = ("REGRAS.md", "TAREFA.txt", "dados/valor.txt", "dados/á.txt", "programa.py")

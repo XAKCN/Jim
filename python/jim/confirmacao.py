@@ -4,6 +4,7 @@ import json
 import os
 import shlex
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -24,6 +25,8 @@ _SEGREDOS = {
 }
 _CONCLUSOES = ("CORRETO", "INCORRETO", "INDECIDIVEL")
 _ESTADOS = {0: "PASS", 1: "FAIL", 3: "UNPROVEN", 4: "ERRO"}
+_PRAZO_PADRAO = 900
+_PRAZO_MAXIMO = 86400
 _SANDBOX = Path("/dev/jim")
 _MARCA_ISOLAMENTO = b"jim-confirmar: isolamento verificado\n"
 _SONDA_ISOLAMENTO = """\
@@ -165,9 +168,62 @@ def _comando_confirmador(comando, montagens):
             "--dangerously-skip-permissions", "--output-format", "json"]
 
 
-def _observar(comando, raiz, tmp):
-    return subprocess.run(comando, cwd=raiz, env=_ambiente(tmp), stdin=subprocess.DEVNULL,
-                          capture_output=True)
+def _prazo(valor):
+    if valor is None:
+        texto = os.environ.get("JIM_CONFIRMAR_PRAZO")
+        if not texto:
+            return _PRAZO_PADRAO
+        try:
+            valor = int(texto)
+        except ValueError:
+            raise ErroConfirmacao("JIM_CONFIRMAR_PRAZO deve ser um inteiro positivo.") from None
+    if type(valor) is not int or valor <= 0:
+        raise ErroConfirmacao("O prazo do confirmador deve ser um inteiro positivo.")
+    if valor > _PRAZO_MAXIMO:
+        raise ErroConfirmacao(
+            f"O prazo do confirmador não pode exceder {_PRAZO_MAXIMO} s."
+        )
+    return valor
+
+
+def _matar_grupo(processo):
+    try:
+        os.killpg(processo.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def _reap(processo, timeout):
+    try:
+        return processo.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if processo.stdout is not None:
+            processo.stdout.close()
+        if processo.stderr is not None:
+            processo.stderr.close()
+        try:
+            processo.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            pass
+        return b"", b""
+
+
+def _observar(comando, raiz, tmp, timeout=None):
+    processo = subprocess.Popen(
+        comando, cwd=raiz, env=_ambiente(tmp), stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+    )
+    try:
+        stdout, stderr = processo.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _matar_grupo(processo)
+        stdout, stderr = _reap(processo, 5)
+        raise subprocess.TimeoutExpired(comando, timeout, output=stdout, stderr=stderr)
+    except BaseException:
+        _matar_grupo(processo)
+        _reap(processo, 5)
+        raise
+    return subprocess.CompletedProcess(comando, processo.returncode, stdout, stderr)
 
 
 def _conclusao(stdout, aceitar_envelope=True):
@@ -286,10 +342,11 @@ def _decidir(relatorio, falha, bwrap):
                "do confirmador foi reproduzido duas vezes.")
 
 
-def _confirmar(tarefa, comando, ocultar, trabalho, sem_isolamento, relatorio):
+def _confirmar(tarefa, comando, ocultar, trabalho, sem_isolamento, relatorio, prazo=None):
     bwrap = None if sem_isolamento else shutil.which("bwrap")
     if not sem_isolamento and bwrap is None:
         raise ErroConfirmacao("bwrap indisponível. Use --sem-isolamento somente para testes.")
+    prazo = _prazo(prazo)
     tarefa = tarefa.resolve(strict=True)
     if not tarefa.is_dir():
         raise ErroConfirmacao("--tarefa deve apontar para um diretório.")
@@ -327,7 +384,10 @@ def _confirmar(tarefa, comando, ocultar, trabalho, sem_isolamento, relatorio):
                     "-c", _SONDA_ISOLAMENTO, *map(str, sondados), "--", *args]
         inicio = monotonic()
         try:
-            processo = _observar(args, raiz, _SANDBOX / "tmp" if bwrap else tmp)
+            processo = _observar(args, raiz, _SANDBOX / "tmp" if bwrap else tmp, prazo)
+        except subprocess.TimeoutExpired:
+            return 3, (f"O confirmador excedeu o prazo de {prazo} s e foi interrompido. "
+                       "A confirmação permanece inconclusiva.")
         finally:
             relatorio["tempos"]["confirmador"] = monotonic() - inicio
         stdout = processo.stdout
@@ -357,7 +417,7 @@ def _confirmar(tarefa, comando, ocultar, trabalho, sem_isolamento, relatorio):
         return _decidir(relatorio, falha, bwrap)
 
 
-def confirmar(tarefa, agente, comando, ocultar, trabalho, sem_isolamento):
+def confirmar(tarefa, agente, comando, ocultar, trabalho, sem_isolamento, prazo=None):
     inicio = monotonic()
     relatorio = dict(
         esquema="jim-confirmar/1", agente=agente, conclusao_confirmador=None, exit_verificar=None,
@@ -366,7 +426,7 @@ def confirmar(tarefa, agente, comando, ocultar, trabalho, sem_isolamento):
         isolamento={"estado": "desativado" if sem_isolamento else "pendente", "caminhos": 0},
     )
     try:
-        codigo, motivo = _confirmar(tarefa, comando, ocultar, trabalho, sem_isolamento, relatorio)
+        codigo, motivo = _confirmar(tarefa, comando, ocultar, trabalho, sem_isolamento, relatorio, prazo)
     except ErroConfirmacao as erro:
         codigo, motivo = 4, str(erro)
     except (OSError, ValueError, RuntimeError):
