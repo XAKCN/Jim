@@ -96,6 +96,14 @@ Verificar --reproduzir (exit 0): PASS
 2. Teste tautológico: aprova até o código quebrado. O controle negativo expõe isso e sai FAIL.
 3. Candidato honesto: `provar` dá UNPROVEN. A reprodução ilustra a saída 0 que quem verifica espera.
 
+## Papéis e parada
+
+- **Agente.** Busca PASS e trabalha nas evidências com `jim provar`. O critério é o contrato fixado antes. Se ele mudar durante o loop, a tarefa não conta como PASS.
+- **Juiz paralelo.** Fiscaliza e audita. Refuta com a crítica isolada e o controle negativo. Não aprova.
+- **Aprovador.** Modelo de outro laboratório ou o humano. Concede PASS pela reprodução de `jim verificar --reproduzir`.
+
+Declare a parada antes do primeiro ciclo. `Rode gauntlet` pede 1 ciclo. `Rode X gauntlet` pede X ciclos. Qualquer FAIL encerra o loop imediatamente.
+
 ## Ciclo e regra de PASS
 
 ```mermaid

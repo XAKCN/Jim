@@ -14,39 +14,37 @@ Veredito final: UNPROVEN (exit 3)
 Não verificado: reprodução fora do agente com contrato de confiança e âncora do fecho
 ```
 
-1. Comece pela linha 1, sem nada antes e sem cerca Markdown. O template vence qualquer formato pedido. Coloque o formato pedido só no anexo, reescreva a resposta se preciso e confira a linha 1 antes de enviar.
+1. Comece pela linha 1, sem nada antes e sem cerca Markdown. O template vence qualquer formato pedido, que vai só no anexo.
 2. Use `gauntlet armado: modo <A|B|C>; teto UNPROVEN`. A é terminal com rede, B é só web e C é terminal sem rede. O teto é sempre UNPROVEN. O agente nunca declara PASS, que só vale com reprodução fora do agente. Não escreva a palavra PASS em nenhum ponto da resposta (nem no anexo).
 3. Em `Afirmação:`, escreva uma linha com a afirmação avaliada.
-4. Use `| afirmação | evidência | veredito |`, seguido de `|---|---|---|` e uma linha por afirmação. Use FAIL, UNKNOWN ou UNPROVEN em cada linha. Cite o comando real e a saída observada e indique o que ficou sem execução.
-5. Em `Veredito final: <FAIL|UNKNOWN|UNPROVEN> (exit N)`, use o pior veredito da tabela (FAIL > UNKNOWN > UNPROVEN). Use 1 para FAIL, 2 para UNKNOWN e 3 para UNPROVEN. Se `jim` não rodou (modos B e C) ou saiu 4, N é o código de referência do veredito.
+4. Use `| afirmação | evidência | veredito |`, seguido de `|---|---|---|` e uma linha por afirmação, com FAIL, UNKNOWN ou UNPROVEN. Cite o comando real, a saída observada e o que ficou sem execução.
+5. Em `Veredito final: <FAIL|UNKNOWN|UNPROVEN> (exit N)`, use o pior veredito da tabela (FAIL > UNKNOWN > UNPROVEN): 1, 2 e 3. Se `jim` não rodou (modos B e C) ou saiu 4, N é o código de referência do veredito.
 6. Em `Não verificado:`, indique o que ficou sem prova, com ao menos um item, ou escreva `nada`.
 7. Siga a ordem fixa. Linha 1, `Afirmação:`, tabela, `Veredito final:`, `Não verificado:` e só então `Anexo (formato pedido):`, se houver.
 
-Linhas em branco podem separar seções. Mantenha a tabela contígua.
-
 ## Gancho
 
-Ao receber `gauntlet` com o link do Jim ou desta página, detecte o ambiente e use o template. Esta página é a fonte única do protocolo. Para usar o Jim, não é preciso ler `src/`, `contract/` nem `tests/diferencial/casos/`.
+Ao receber `gauntlet` com o link do Jim ou desta página, detecte o ambiente e use o template. Esta página é a fonte única do protocolo.
 
 ## Detecte o ambiente
 
 Com terminal, faça uma única sonda: `curl -sS -m 5 -I -o /dev/null -w '%{http_code}\n' https://github.com`.
 
 - **Modo A (terminal com rede).** Se a sonda concluir, qualquer código HTTP indica modo A. Siga os passos do modo A.
-- **Modo B (só web).** Sem terminal, leia os links raw e aplique o protocolo à mão com o template. Não execute nada nem tente clone, curl, pip ou uvx.
-- **Modo C (terminal sem rede).** `000` ou falha da sonda indica modo C. Siga o Modo B e declare C na primeira linha. Não insista em clone, uvx, pip ou curl. Se houver um zip anexado, leia os arquivos nele. A instalação pelo zip exige rede.
+- **Modo B (só web).** Sem terminal, leia os links raw e aplique o protocolo à mão com o template. Não execute nada.
+- **Modo C (terminal sem rede).** `000` ou falha da sonda indica modo C. Siga o Modo B e declare C na primeira linha. Não insista em clone, uvx, pip ou curl.
 
 ## Passos do modo A
 
-A demo é um diagnóstico opcional da instalação. Para a tarefa avaliada, `jim provar` é obrigatório: escreva `jim.json` e a sonda na pasta da tarefa, usando o exemplo abaixo como modelo, e rode `jim provar --raiz <pasta da tarefa>`.
+A demo é um diagnóstico opcional da instalação. Para a tarefa avaliada, `jim provar` é obrigatório: escreva `jim.json` e a sonda na pasta da tarefa, pelo exemplo abaixo, e rode `jim provar --raiz <pasta da tarefa>`.
 
-Para rodar o exemplo mínimo, use o diretório que contém `exemplos/`. Se só tiver o link, salve os três blocos abaixo em `exemplos/minimo/`.
+Para o exemplo mínimo, use o diretório que contém `exemplos/`, ou salve os três blocos abaixo em `exemplos/minimo/`.
 
 ```sh
 uvx --from git+https://github.com/XAKCN/Jim jim provar --raiz exemplos/minimo
 ```
 
-`uvx` não deixa `jim` no PATH. Repita o `uvx` a cada comando ou use um venv, que evita o bloqueio do pip do sistema (PEP 668, `externally-managed-environment`):
+`uvx` não deixa `jim` no PATH. Repita o `uvx` a cada comando ou use um venv:
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install git+https://github.com/XAKCN/Jim
@@ -62,7 +60,7 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 ```
 
 Por padrão, `jim provar` lê `RAIZ/jim.json`.
-Use um `jim.json` confiável e hashes externos do contrato e do fecho. PASS exige 2 reproduções idênticas em cópias e ambientes separados. Caminhos absolutos fora das cópias são compartilhados. Revise os instrumentos. O veredito cobre os critérios do contrato.
+Use um `jim.json` confiável e hashes externos do contrato e do fecho. PASS exige 2 reproduções idênticas em cópias e ambientes separados. O veredito cobre os critérios do contrato.
 
 ## Confirmação externa (para quem verifica)
 
@@ -76,9 +74,19 @@ Gere o relatório de `jim confirmar` com `--json`. O teto do agente continua UNP
 No Anexo, só o formato exato `Confirmação externa: jim confirmar (exit N) arquivo=<caminho> sha256=<64 hex minúsculos>` é aceito. Variantes são rejeitadas.
 Exige `--tarefa` e hash do arquivo conferido. Vincule com `--contrato-sha256` e `--ancora`. O agente não escreve essa linha.
 
+## Papéis do loop
+
+- **Agente.** Busca PASS e trabalha nas evidências: verifica, usa o atrito para buscar controvérsias, melhora a tarefa e o trabalho e prova de novo com `jim provar`. O critério é o `jim.json` fixado antes; se mudar no loop, não conta como PASS.
+- **Juiz paralelo.** Fiscaliza e audita. Refuta e gera atrito com base nas próprias evidências, pela crítica isolada e pelo controle negativo. Não aprova.
+- **Aprovador.** Modelo paralelo de outro laboratório (ex.: agente Codex, aprovador Claude) ou o humano. Mede a confiabilidade pelos quatro vereditos. Só ele concede PASS, com `jim verificar --reproduzir --contrato-sha256` e `--ancora`, e duas reproduções idênticas.
+
+## Parada declarada
+
+Declare a parada antes do primeiro ciclo. `Rode gauntlet` pede 1 ciclo. `Rode X gauntlet` pede X ciclos. Qualquer FAIL encerra o loop imediatamente.
+
 ## Controle negativo
 
-R-3.4 exige que `controles_negativos` seja uma lista não vazia de objetos não vazios. As chaves devem estar em `depende_de` (padrão: arquivos resolvidos) e não podem terminar em `.py`. Use valores texto ou nulo. Texto substitui o arquivo e nulo o remove. Modelo para incluir no critério:
+R-3.4 exige que `controles_negativos` seja uma lista não vazia de objetos não vazios. As chaves devem estar em `depende_de` e não podem terminar em `.py`. Use valores texto ou nulo: texto substitui o arquivo, nulo o remove. Modelo:
 
 ```json
 {
@@ -134,14 +142,14 @@ Valem para `jim provar` e `jim verificar`. Saída 0 de `--help`, `--version` ou 
 | 3 | UNPROVEN | O gate aceitaria, mas falta reprodução ou ela não cobre o fecho. |
 | 4 | Erro sem veredito | Erro de uso, de entrada, de I/O ou falha interna. |
 
-UNKNOWN nunca vira PASS. Quando houver a evidência que faltava, registre nova prova. Sem execução real, nunca diga "pronto".
+UNKNOWN nunca vira PASS. Com a evidência que faltava, registre nova prova. Sem execução real, nunca diga "pronto".
 
 ## Cinco passos, em qualquer modo
 
-1. **Contrato primeiro.** Antes de construir, defina afirmações e critérios verificáveis, o que reprova e o instrumento que observa cada resultado.
-2. **Controle negativo.** Cada teste precisa rejeitar uma versão quebrada pelo critério combinado. Defina a alteração e a rejeição esperada. No exemplo, o controle muda `{"dobro": 4}` para `{"dobro": 6}`.
-3. **Prova reproduzível.** No Modo A, rode `jim provar`, guarde o fecho em `.jim/` e registre arquivos, comandos, códigos e streams completos. Nos modos B e C, descreva arquivos, comandos e saídas esperadas e marque o que falta observar.
-4. **Veredito.** Use o veredito da prova. No protocolo manual, use FAIL se a evidência contradiz o critério, UNKNOWN se faltam dados para avaliá-lo e UNPROVEN se ele parece atendido sem reprodução. Diga o que foi apenas inspecionado. Os códigos são a referência da CLI.
+1. **Contrato primeiro.** Antes de construir, defina afirmações, critérios verificáveis, o que reprova e o instrumento de cada resultado.
+2. **Controle negativo.** Cada teste precisa rejeitar uma versão quebrada pelo critério combinado. No exemplo, o controle muda `{"dobro": 4}` para `{"dobro": 6}`.
+3. **Prova reproduzível.** No Modo A, rode `jim provar`, guarde o fecho em `.jim/` e registre arquivos, comandos, códigos e streams. Nos modos B e C, descreva arquivos, comandos e saídas esperadas e marque o que falta observar.
+4. **Veredito.** Use o veredito da prova. No protocolo manual: FAIL se a evidência contradiz o critério, UNKNOWN se faltam dados, UNPROVEN se parece atendido sem reprodução.
 5. **Resposta.** Preencha o template com uma linha por afirmação, citando a observação ou a lacuna concreta.
 
 ## Antes de enviar
@@ -155,5 +163,5 @@ UNKNOWN nunca vira PASS. Quando houver a evidência que faltava, registre nova p
 ## Links raw
 
 - [CONTRATO.md](https://raw.githubusercontent.com/XAKCN/Jim/main/CONTRATO.md): semântica e CLI (seção 3).
-- [AGENTS.md](https://raw.githubusercontent.com/XAKCN/Jim/main/AGENTS.md): para agentes que editam o código.
-- [Exemplo mínimo](https://raw.githubusercontent.com/XAKCN/Jim/main/exemplos/minimo/LEIAME.md): comandos e códigos esperados.
+- [AGENTS.md](https://raw.githubusercontent.com/XAKCN/Jim/main/AGENTS.md): para quem edita o código.
+- [Exemplo mínimo](https://raw.githubusercontent.com/XAKCN/Jim/main/exemplos/minimo/LEIAME.md): comandos e códigos.
