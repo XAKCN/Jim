@@ -24,7 +24,7 @@ Não verificado: reprodução fora do agente com contrato de confiança e âncor
 
 ## Gancho
 
-Ao receber `gauntlet` com o link do Jim ou desta página, detecte o ambiente e use o template. Esta página é a fonte única do protocolo.
+Com `gauntlet`, use este protocolo se o Jim já estiver no contexto. Senão, peça o link do Jim.
 
 ## Detecte o ambiente
 
@@ -60,7 +60,7 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 ```
 
 Por padrão, `jim provar` lê `RAIZ/jim.json`.
-Use um `jim.json` confiável e hashes externos do contrato e do fecho. PASS exige 2 reproduções idênticas em cópias e ambientes separados. O veredito cobre os critérios do contrato.
+Use contrato e hashes de confiança externos ao agente. PASS exige 2 reproduções idênticas em cópias separadas, que não são sandbox. Revise os instrumentos.
 
 ## Confirmação externa (para quem verifica)
 
@@ -76,13 +76,13 @@ Exige `--tarefa` e hash do arquivo conferido. Vincule com `--contrato-sha256` e 
 
 ## Papéis do loop
 
-- **Agente.** Busca PASS e trabalha nas evidências: verifica, usa o atrito para buscar controvérsias, melhora a tarefa e o trabalho e prova de novo com `jim provar`. O critério é o `jim.json` fixado antes; se mudar no loop, não conta como PASS.
-- **Juiz paralelo.** Fiscaliza e audita. Refuta e gera atrito com base nas próprias evidências, pela crítica isolada e pelo controle negativo. Não aprova.
-- **Aprovador.** Modelo paralelo de outro laboratório (ex.: agente Codex, aprovador Claude) ou o humano. Mede a confiabilidade pelos quatro vereditos. Só ele concede PASS, com `jim verificar --reproduzir --contrato-sha256` e `--ancora`, e duas reproduções idênticas.
+- **Agente.** Melhora a evidência com `jim provar`, sem aprovar.
+- **Juiz paralelo.** Audita e refuta; não aprova. Se ausente, registre a lacuna.
+- **Aprovador.** Humano ou modelo de outro laboratório, fora do agente. Antes do ciclo 1, fixa o SHA-256 do contrato de confiança. PASS exige esse hash, a âncora do fecho e duas reproduções idênticas com `jim verificar --reproduzir`. Contrato trocado não vale.
 
 ## Parada declarada
 
-Declare a parada antes do primeiro ciclo. `Rode gauntlet` pede 1 ciclo. `Rode X gauntlet` pede X ciclos. Qualquer FAIL encerra o loop imediatamente.
+Fixe o teto de ciclos antes de começar: `Rode gauntlet` = 1; `Rode X gauntlet` = X inteiro positivo. Sem teto finito, peça um. Encerre no primeiro FAIL do critério, não na rejeição esperada do controle negativo. UNKNOWN e UNPROVEN não ampliam o teto.
 
 ## Controle negativo
 
