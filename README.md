@@ -102,7 +102,7 @@ Verificar --reproduzir (exit 0): PASS
 - **Juiz paralelo.** Fiscaliza, audita e refuta com as próprias evidências, crítica isolada e controle negativo. Gera atrito; não aprova. Se ausente, registre a lacuna.
 - **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS com `jim verificar --reproduzir`, esse hash e a âncora do fecho. Trocar o contrato não vale.
 
-Vincule auditoria e aprovação a `(ciclo, hash do contrato, hash do fecho)`. Só feche após a auditoria prevista para a mesma tríade; refutação válida (FAIL do critério) prevalece. Se o fecho mudar, invalide ambos os resultados. Auditoria prevista sem conclusão não libera PASS.
+Vincule auditoria e aprovação a `(ciclo, hash do contrato, hash do fecho)`. PASS espera a auditoria prevista para a mesma tríade; refutação válida (FAIL do critério) prevalece. Se o fecho mudar, invalide ambos os resultados. Auditoria prevista sem conclusão não libera PASS.
 
 Se o protocolo do Jim já estiver no contexto, `Rode gauntlet` é suficiente; caso contrário, informe o link.
 Declare antes de começar o **teto de ciclos**: 1 para `Rode gauntlet`, X para `Rode X gauntlet` com X inteiro positivo.
