@@ -31,7 +31,7 @@ Com `gauntlet`, use este protocolo se o Jim já estiver no contexto. Senão, pe�
 No terminal, sonde uma vez: `curl -sS -m 5 -I -o /dev/null -w '%{http_code}\n' https://github.com`.
 
 - **Modo A (terminal com rede).** Qualquer código HTTP indica modo A.
-- **Modo B (só web).** Leia os links raw e aplique o template manualmente.
+- **Modo B (só web).** Leia os links raw e aplique o template à mão. Não execute nada.
 - **Modo C (terminal sem rede).** `000` ou falha: siga B, declare C na linha 1 e não repita clone, uvx, pip ou curl.
 
 ## Passos do modo A
@@ -60,7 +60,7 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 ```
 
 Por padrão, `jim provar` lê `RAIZ/jim.json`.
-PASS exige 2 reproduções idênticas em cópias e ambientes separados. O veredito cobre só o contrato. Cópias não são sandbox. Revise os instrumentos.
+Use hashes do contrato e do fecho externos ao agente. PASS exige 2 reproduções idênticas em cópias e ambientes separados. O veredito cobre só o contrato. Cópias não são sandbox. Revise os instrumentos.
 
 ## Confirmação externa (para quem verifica)
 
@@ -76,11 +76,11 @@ Exige `--tarefa` e hash do arquivo conferido. Vincule com `--contrato-sha256` e 
 
 ## Papéis do loop
 
-- **Agente.** Busca PASS, verifica e usa o atrito para buscar controvérsias, melhorar a tarefa e o trabalho e provar de novo com `jim provar`. Não aprova.
+- **Agente.** Busca PASS, verifica e usa o atrito para buscar controvérsias, melhorar a tarefa e o trabalho e provar de novo com `jim provar`. Não aprova; mudar o critério no loop não conta como PASS.
 - **Juiz paralelo.** Fiscaliza, audita e refuta com as próprias evidências, crítica isolada e controle negativo. Gera atrito; não aprova. Se ausente, registre a lacuna.
-- **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS com `jim verificar --reproduzir`, esse hash e a âncora do fecho. Trocar o contrato não vale.
+- **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS: `jim verificar --reproduzir` com esse hash e a âncora.
 
-Vincule auditoria e aprovação a `(ciclo, hash do contrato, hash do fecho)`. PASS espera a auditoria prevista para a mesma tríade; refutação válida (FAIL do critério) prevalece. Se o fecho mudar, invalide ambos os resultados. Auditoria prevista sem conclusão não libera PASS.
+Vincule auditoria e aprovação a `(ciclo, hash do contrato, hash do fecho)`. PASS requer a auditoria prevista concluída na mesma tríade. FAIL válido do critério prevalece. Novo fecho invalida ambos.
 
 ## Parada declarada
 

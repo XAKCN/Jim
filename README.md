@@ -98,11 +98,11 @@ Verificar --reproduzir (exit 0): PASS
 
 ## Papéis e parada
 
-- **Agente.** Busca PASS, verifica e usa o atrito para buscar controvérsias, melhorar a tarefa e o trabalho e provar de novo com `jim provar`. Não aprova.
+- **Agente.** Busca PASS, verifica e usa o atrito para buscar controvérsias, melhorar a tarefa e o trabalho e provar de novo com `jim provar`. Não aprova; mudar o critério no loop não conta como PASS.
 - **Juiz paralelo.** Fiscaliza, audita e refuta com as próprias evidências, crítica isolada e controle negativo. Gera atrito; não aprova. Se ausente, registre a lacuna.
-- **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS com `jim verificar --reproduzir`, esse hash e a âncora do fecho. Trocar o contrato não vale.
+- **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS: `jim verificar --reproduzir` com esse hash e a âncora.
 
-Vincule auditoria e aprovação a `(ciclo, hash do contrato, hash do fecho)`. PASS espera a auditoria prevista para a mesma tríade; refutação válida (FAIL do critério) prevalece. Se o fecho mudar, invalide ambos os resultados. Auditoria prevista sem conclusão não libera PASS.
+Vincule auditoria e aprovação a `(ciclo, hash do contrato, hash do fecho)`. PASS requer a auditoria prevista concluída na mesma tríade. FAIL válido do critério prevalece. Novo fecho invalida ambos.
 
 Se o protocolo do Jim já estiver no contexto, `Rode gauntlet` é suficiente; caso contrário, informe o link.
 Declare antes de começar o **teto de ciclos**: 1 para `Rode gauntlet`, X para `Rode X gauntlet` com X inteiro positivo.
