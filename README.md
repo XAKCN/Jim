@@ -98,9 +98,11 @@ Verificar --reproduzir (exit 0): PASS
 
 ## Papéis e parada
 
-- **Agente.** Melhora a evidência com `jim provar` sem aprovar o próprio trabalho.
-- **Juiz paralelo.** Audita as evidências e os controles negativos, mas não aprova. Se não houver juiz, registre que a auditoria não ocorreu.
-- **Aprovador.** Humano ou modelo de outro laboratório operando fora do agente. Antes do primeiro ciclo, fixa o SHA-256 da sua cópia de confiança do contrato. Para conceder PASS, o aprovador usa esse hash e a âncora do fecho em `jim verificar --reproduzir`. Se o contrato mudar, é outra avaliação, não um PASS do loop original.
+- **Agente.** Busca PASS, verifica e usa o atrito para buscar controvérsias, melhorar a tarefa e o trabalho e provar de novo com `jim provar`. Não aprova.
+- **Juiz paralelo.** Fiscaliza, audita e refuta com as próprias evidências, crítica isolada e controle negativo. Gera atrito; não aprova. Se ausente, registre a lacuna.
+- **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS com `jim verificar --reproduzir`, esse hash e a âncora do fecho. Trocar o contrato não vale.
+
+Vincule auditoria e aprovação a `(ciclo, hash do contrato, hash do fecho)`. Só feche após a auditoria prevista para a mesma tríade; refutação válida (FAIL do critério) prevalece. Se o fecho mudar, invalide ambos os resultados. Auditoria prevista sem conclusão não libera PASS.
 
 Se o protocolo do Jim já estiver no contexto, `Rode gauntlet` é suficiente; caso contrário, informe o link.
 Declare antes de começar o **teto de ciclos**: 1 para `Rode gauntlet`, X para `Rode X gauntlet` com X inteiro positivo.
@@ -108,7 +110,7 @@ Se o pedido não tiver limite finito, peça um antes de executar.
 O primeiro FAIL no veredito de um critério encerra o loop. A rejeição esperada de uma versão quebrada pelo controle negativo não é esse FAIL.
 UNKNOWN e UNPROVEN permitem continuar apenas dentro do teto declarado.
 
-Papéis e limite fazem parte do protocolo. A CLI verifica evidência e hashes; ela não orquestra os papéis nem valida quem operou cada um.
+Papéis e limite fazem parte do protocolo. A CLI verifica evidência e hashes; ela não aplica a regra de sincronização, não conta os ciclos nem valida quem operou cada papel.
 
 ## Ciclo e regra de PASS
 
