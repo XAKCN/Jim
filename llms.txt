@@ -36,7 +36,7 @@ No terminal, sonde uma vez: `curl -sS -m 5 -I -o /dev/null -w '%{http_code}\n' h
 
 ## Passos do modo A
 
-Demo opcional. Na tarefa, escreva `jim.json` e a sonda como no exemplo e rode `jim provar --raiz <pasta da tarefa>`.
+Demo: diagnóstico opcional. `jim provar` é obrigatório. Crie `jim.json` e a sonda e rode `jim provar --raiz <pasta da tarefa>`.
 
 Na raiz que contém `exemplos/`, salve os três blocos em `exemplos/minimo/` se necessário:
 
