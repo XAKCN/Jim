@@ -98,11 +98,17 @@ Verificar --reproduzir (exit 0): PASS
 
 ## Papéis e parada
 
-- **Agente.** Busca PASS e trabalha nas evidências com `jim provar`. O critério é o contrato fixado antes. Se ele mudar durante o loop, a tarefa não conta como PASS.
-- **Juiz paralelo.** Fiscaliza e audita. Refuta com a crítica isolada e o controle negativo. Não aprova.
-- **Aprovador.** Modelo de outro laboratório ou o humano. Concede PASS pela reprodução de `jim verificar --reproduzir`.
+- **Agente.** Melhora a evidência com `jim provar` sem aprovar o próprio trabalho.
+- **Juiz paralelo.** Audita as evidências e os controles negativos, mas não aprova. Se não houver juiz, registre que a auditoria não ocorreu.
+- **Aprovador.** Humano ou modelo de outro laboratório operando fora do agente. Antes do primeiro ciclo, fixa o SHA-256 da sua cópia de confiança do contrato. Para conceder PASS, o aprovador usa esse hash e a âncora do fecho em `jim verificar --reproduzir`. Se o contrato mudar, é outra avaliação, não um PASS do loop original.
 
-Declare a parada antes do primeiro ciclo. `Rode gauntlet` pede 1 ciclo. `Rode X gauntlet` pede X ciclos. Qualquer FAIL encerra o loop imediatamente.
+Se o protocolo do Jim já estiver no contexto, `Rode gauntlet` é suficiente; caso contrário, informe o link.
+Declare antes de começar o **teto de ciclos**: 1 para `Rode gauntlet`, X para `Rode X gauntlet` com X inteiro positivo.
+Se o pedido não tiver limite finito, peça um antes de executar.
+O primeiro FAIL no veredito de um critério encerra o loop. A rejeição esperada de uma versão quebrada pelo controle negativo não é esse FAIL.
+UNKNOWN e UNPROVEN permitem continuar apenas dentro do teto declarado.
+
+Papéis e limite fazem parte do protocolo. A CLI verifica evidência e hashes; ela não orquestra os papéis nem valida quem operou cada um.
 
 ## Ciclo e regra de PASS
 
