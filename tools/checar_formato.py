@@ -22,7 +22,7 @@ def letras_tolerantes(palavra):
     return "".join(rf"[{letra}\x80-\U0010ffff]" for letra in palavra)
 
 
-ABERTURA = re.compile(r"gauntlet armado: modo ([ABC]); teto UNPROVEN")
+ABERTURA = re.compile(r"gauntlet armado: modo ([ABC]); sem teto")
 AFIRMACAO = "Afirmação: "
 CABECALHO = "| afirmação | evidência | veredito |"
 SEPARADOR = "|---|---|---|"

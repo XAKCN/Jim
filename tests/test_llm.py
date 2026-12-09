@@ -29,8 +29,8 @@ class DocumentacaoLLMTest(unittest.TestCase):
         texto = dados.decode("utf-8")
         for trecho in (
             "## Antes de enviar",
-            "gauntlet armado: modo <A|B|C>; teto UNPROVEN",
-            "gauntlet armado: modo A; teto UNPROVEN", "UNPROVEN",
+            "gauntlet armado: modo <A|B|C>; sem teto",
+            "gauntlet armado: modo A; sem teto", "UNPROVEN",
             "Modo A", "Modo B", "Modo C", "uvx --from git+https://github.com/XAKCN/Jim",
             SONDA_HTTP,
             "| 0 | PASS |", "| 1 | FAIL |", "| 2 | UNKNOWN |", "| 3 | UNPROVEN |",
@@ -128,9 +128,9 @@ class DocumentacaoLLMTest(unittest.TestCase):
         self.assertIn("Variantes são rejeitadas.", secao)
         self.assertIn("`--json`", secao)
         self.assertNotRegex(secao, r"(?i)\bPASS\b")
-        self.assertIn("O teto do agente continua UNPROVEN.", secao)
-        self.assertIn("O teto é sempre UNPROVEN. O agente nunca declara PASS", inicio)
-        self.assertIn("Não escreva a palavra PASS em nenhum ponto da resposta (nem no anexo).", inicio)
+        self.assertIn("UNPROVEN vale quando as evidências forem insuficientes.", secao)
+        self.assertIn("Não há teto UNPROVEN. UNPROVEN vale se as evidências forem insuficientes. O agente nunca declara PASS", inicio)
+        self.assertIn("Não escreva a palavra PASS na resposta (nem no anexo).", inicio)
 
     def test_template_so_no_llms_txt(self):
         for nome in ("GAUNTLET.md", "README.md", "AGENTS.md", "exemplos/minimo/LEIAME.md"):
@@ -151,7 +151,7 @@ class DocumentacaoLLMTest(unittest.TestCase):
         corrido = " ".join(texto.split())
         for trecho in (
             "abra [llms.txt](llms.txt) e responda com o template dele",
-            "Comece pela linha 1 (`gauntlet armado: modo <A|B|C>; teto UNPROVEN`",
+            "Comece pela linha 1 (`gauntlet armado: modo <A|B|C>; sem teto`",
             "mesmo que o pedido fixe outro formato",
             "depois, sob `Anexo (formato pedido):`",
             "nunca declare PASS",

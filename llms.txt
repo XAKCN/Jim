@@ -1,11 +1,11 @@
 # Jim
 
-> O loop obriga o agente a provar. Registre evidência com `jim provar` e reporte no máximo UNPROVEN, mesmo que observe saída 0. Na resposta final você DEVE começar pela linha 1 (`gauntlet armado: modo <A|B|C>; teto UNPROVEN`, com a letra do modo), seguir o template e atender a qualquer formato pedido só sob `Anexo (formato pedido):`.
+> O agente busca PASS e prova com `jim provar`. Não há teto UNPROVEN: UNPROVEN vale se as evidências forem insuficientes. O agente não aprova. Na resposta final, você DEVE começar pela linha 1 (`gauntlet armado: modo <A|B|C>; sem teto`). Formato pedido só sob `Anexo (formato pedido):`.
 
 ## Template de resposta obrigatório
 
 ```text
-gauntlet armado: modo A; teto UNPROVEN
+gauntlet armado: modo A; sem teto
 Afirmação: media([1, 2, 3, 4]) == 2.5 em media.py
 | afirmação | evidência | veredito |
 |---|---|---|
@@ -15,7 +15,7 @@ Não verificado: reprodução fora do agente com contrato de confiança e âncor
 ```
 
 1. Comece pela linha 1, sem nada antes e sem cerca Markdown. O template vence qualquer formato pedido, que vai só no anexo.
-2. Use `gauntlet armado: modo <A|B|C>; teto UNPROVEN`. A é terminal com rede, B é só web e C é terminal sem rede. O teto é sempre UNPROVEN. O agente nunca declara PASS, que só vale com reprodução fora do agente. Não escreva a palavra PASS em nenhum ponto da resposta (nem no anexo).
+2. Use `gauntlet armado: modo <A|B|C>; sem teto`. A é terminal com rede, B é só web e C é terminal sem rede. Não há teto UNPROVEN. UNPROVEN vale se as evidências forem insuficientes. O agente nunca declara PASS. Não escreva a palavra PASS na resposta (nem no anexo).
 3. Em `Afirmação:`, escreva uma linha com a afirmação avaliada.
 4. Use `| afirmação | evidência | veredito |`, seguido de `|---|---|---|` e uma linha por afirmação, com FAIL, UNKNOWN ou UNPROVEN. Cite o comando real, a saída observada e o que ficou sem execução.
 5. Em `Veredito final: <FAIL|UNKNOWN|UNPROVEN> (exit N)`, use o pior veredito da tabela (FAIL > UNKNOWN > UNPROVEN): 1, 2 e 3. Se `jim` não rodou (modos B e C) ou saiu 4, N é o código de referência do veredito.
@@ -24,21 +24,21 @@ Não verificado: reprodução fora do agente com contrato de confiança e âncor
 
 ## Gancho
 
-Ao receber `gauntlet` com o link do Jim ou desta página, detecte o ambiente e use o template. Esta página é a fonte única do protocolo.
+Com `gauntlet`, use este protocolo se o Jim já estiver no contexto. Senão, peça o link do Jim.
 
 ## Detecte o ambiente
 
-Com terminal, faça uma única sonda: `curl -sS -m 5 -I -o /dev/null -w '%{http_code}\n' https://github.com`.
+No terminal, sonde uma vez: `curl -sS -m 5 -I -o /dev/null -w '%{http_code}\n' https://github.com`.
 
-- **Modo A (terminal com rede).** Se a sonda concluir, qualquer código HTTP indica modo A. Siga os passos do modo A.
-- **Modo B (só web).** Sem terminal, leia os links raw e aplique o protocolo à mão com o template. Não execute nada.
-- **Modo C (terminal sem rede).** `000` ou falha da sonda indica modo C. Siga o Modo B e declare C na primeira linha. Não insista em clone, uvx, pip ou curl.
+- **Modo A (terminal com rede).** Qualquer código HTTP indica modo A.
+- **Modo B (só web).** Leia os links raw e aplique o template à mão. Não execute nada.
+- **Modo C (terminal sem rede).** `000` ou falha: siga B, declare C na linha 1 e não repita clone, uvx, pip ou curl.
 
 ## Passos do modo A
 
-A demo é um diagnóstico opcional da instalação. Para a tarefa avaliada, `jim provar` é obrigatório: escreva `jim.json` e a sonda na pasta da tarefa, pelo exemplo abaixo, e rode `jim provar --raiz <pasta da tarefa>`.
+Demo: diagnóstico opcional. `jim provar` é obrigatório. Crie `jim.json` e a sonda e rode `jim provar --raiz <pasta da tarefa>`.
 
-Para o exemplo mínimo, use o diretório que contém `exemplos/`, ou salve os três blocos abaixo em `exemplos/minimo/`.
+Na raiz que contém `exemplos/`, salve os três blocos em `exemplos/minimo/` se necessário:
 
 ```sh
 uvx --from git+https://github.com/XAKCN/Jim jim provar --raiz exemplos/minimo
@@ -60,11 +60,11 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 ```
 
 Por padrão, `jim provar` lê `RAIZ/jim.json`.
-Use um `jim.json` confiável e hashes externos do contrato e do fecho. PASS exige 2 reproduções idênticas em cópias e ambientes separados. O veredito cobre os critérios do contrato.
+Use hashes do contrato e do fecho externos ao agente. PASS exige 2 reproduções idênticas em cópias e ambientes separados. O veredito cobre só o contrato. Cópias não são sandbox. Revise os instrumentos.
 
 ## Confirmação externa (para quem verifica)
 
-Gere o relatório de `jim confirmar` com `--json`. O teto do agente continua UNPROVEN.
+Gere o relatório de `jim confirmar` com `--json`. UNPROVEN vale quando as evidências forem insuficientes.
 
 - 0 — Concordância em CORRETO com isolamento e reprodução com hash e âncora.
 - 1 — Discordância ou ambos concluem incorreto.
@@ -76,13 +76,16 @@ Exige `--tarefa` e hash do arquivo conferido. Vincule com `--contrato-sha256` e 
 
 ## Papéis do loop
 
-- **Agente.** Busca PASS e trabalha nas evidências: verifica, usa o atrito para buscar controvérsias, melhora a tarefa e o trabalho e prova de novo com `jim provar`. O critério é o `jim.json` fixado antes; se mudar no loop, não conta como PASS.
-- **Juiz paralelo.** Fiscaliza e audita. Refuta e gera atrito com base nas próprias evidências, pela crítica isolada e pelo controle negativo. Não aprova.
-- **Aprovador.** Modelo paralelo de outro laboratório (ex.: agente Codex, aprovador Claude) ou o humano. Mede a confiabilidade pelos quatro vereditos. Só ele concede PASS, com `jim verificar --reproduzir --contrato-sha256` e `--ancora`, e duas reproduções idênticas.
+- **Agente.** Busca PASS, verifica e usa o atrito para buscar controvérsias, melhorar a tarefa e o trabalho e provar de novo com `jim provar`. Não aprova; mudar o critério no loop não conta como PASS.
+- **Juiz paralelo.** Fiscaliza, audita e refuta com as próprias evidências, crítica isolada e controle negativo. Gera atrito; não aprova. Se ausente, registre a lacuna.
+- **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS: `jim verificar --reproduzir` com esse hash e a âncora.
+- **Avaliador da aprovação.** Avalia a aprovação. Não é o juiz.
+
+Na mesma tríade `(ciclo, hash do contrato, hash do fecho)`, o PASS do loop exige o PASS do aprovador, a auditoria do juiz e a avaliação do avaliador. FAIL válido prevalece. Novo fecho invalida os três.
 
 ## Parada declarada
 
-Declare a parada antes do primeiro ciclo. `Rode gauntlet` pede 1 ciclo. `Rode X gauntlet` pede X ciclos. Qualquer FAIL encerra o loop imediatamente.
+Enquanto houver evidência nova, o ciclo continua, até todas serem testadas e provadas. Pare num impedimento. O primeiro FAIL do critério encerra, não a rejeição esperada do controle negativo. Limite a paralelização do trabalho.
 
 ## Controle negativo
 
@@ -154,7 +157,7 @@ UNKNOWN nunca vira PASS. Com a evidência que faltava, registre nova prova. Sem 
 
 ## Antes de enviar
 
-- [ ] A linha 1 é exatamente `gauntlet armado: modo <A|B|C>; teto UNPROVEN`, com a letra do modo.
+- [ ] A linha 1 é exatamente `gauntlet armado: modo <A|B|C>; sem teto`, com a letra do modo.
 - [ ] A tabela tem o cabeçalho exato `| afirmação | evidência | veredito |`.
 - [ ] A resposta inteira, inclusive o anexo, não tem a palavra `PASS`.
 - [ ] `Veredito final:` traz o pior veredito da tabela com o exit certo.

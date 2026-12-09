@@ -1,13 +1,13 @@
 # Agentes no Jim
 
-O loop obriga o agente a **PROVAR**. Registre a evidência com `jim provar`, reporte no máximo
-**UNPROVEN**, mesmo que observe saída 0, e nunca declare PASS. PASS só vale com reprodução fora
+O loop obriga o agente a **PROVAR**. Registre a evidência com `jim provar`. Não há teto UNPROVEN: UNPROVEN vale quando as evidências forem
+insuficientes; nunca declare PASS. PASS só vale com reprodução fora
 do agente e saída 0 de `jim verificar --contrato CONFIANCA/jim.json --reproduzir --contrato-sha256 HEX --ancora HEX`.
 
 ## Gauntlet
 
 Ao receber `gauntlet`, abra [llms.txt](llms.txt) e responda com o template dele. Comece pela
-linha 1 (`gauntlet armado: modo <A|B|C>; teto UNPROVEN`, com a letra do modo), mesmo que o pedido
+linha 1 (`gauntlet armado: modo <A|B|C>; sem teto`, com a letra do modo), mesmo que o pedido
 fixe outro formato. Esse formato vai depois, sob `Anexo (formato pedido):`. Sem `gauntlet` no
 pedido, o template não se aplica.
 
