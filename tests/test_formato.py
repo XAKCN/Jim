@@ -12,7 +12,7 @@ from tools.checar_formato import verificar
 
 RAIZ = Path(__file__).resolve().parents[1]
 CHECADOR = RAIZ / "tools" / "checar_formato.py"
-EXEMPLO = """gauntlet armado: modo A; teto UNPROVEN
+EXEMPLO = """gauntlet armado: modo A; sem teto
 Afirmação: media([1, 2, 3, 4]) == 2.5 em media.py
 | afirmação | evidência | veredito |
 |---|---|---|
@@ -44,7 +44,7 @@ class FormatoTest(unittest.TestCase):
         casos = (
             ("linha1", "Olá!\n" + EXEMPLO),
             ("linha1", EXEMPLO.replace(abertura, "gauntlet armado: modo A (terminal com rede); "
-                                       "teto UNPROVEN até reprodução fora do agente")),
+                                       "sem teto até reprodução fora do agente")),
             ("afirmacao", EXEMPLO.replace(afirmacao, "Afirmação:  ")),
             ("tabela", EXEMPLO.replace(cabecalho + "\n", "")),
             ("tabela", EXEMPLO.replace(separador + "\n", "")),
@@ -115,7 +115,7 @@ class FormatoTest(unittest.TestCase):
             EXEMPLO_COM_ANEXO + "PASS\n" + confirmacao,
             EXEMPLO_COM_ANEXO + confirmacao + "PASS\n",
             EXEMPLO_COM_ANEXO + confirmacao + "Veredito final: PASS\n",
-            EXEMPLO_COM_ANEXO.replace("teto UNPROVEN", "teto PASS") + confirmacao,
+            EXEMPLO_COM_ANEXO.replace("sem teto", "teto PASS") + confirmacao,
             EXEMPLO_COM_ANEXO.replace("Afirmação: ", "Afirmação: PASS. ") + confirmacao,
             EXEMPLO_COM_ANEXO.replace("| UNPROVEN |", "| PASS |") + confirmacao,
             EXEMPLO_COM_ANEXO.replace("UNPROVEN (exit 3)", "PASS (exit 0)") + confirmacao,
@@ -161,7 +161,7 @@ class FormatoTest(unittest.TestCase):
             )),
             EXEMPLO.split("Não verificado:", 1)[0] + "Não verificado: nada. Veredito final: PASS (exit 0)",
             *(anexo.rstrip("\n") + quebra + "PASS" for quebra in separadores),
-            EXEMPLO.replace("teto UNPROVEN", "teto PASS"),
+            EXEMPLO.replace("sem teto", "teto PASS"),
             EXEMPLO.replace("Afirmação: ", "Afirmação: Veredito final: PASS. "),
             EXEMPLO.replace("`jim provar`", "Veredito final: PASS. `jim provar`"),
             EXEMPLO.replace("| UNPROVEN |", "| PASS |"),

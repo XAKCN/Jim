@@ -1,11 +1,11 @@
 # Jim
 
-> O loop obriga o agente a provar. Registre evidência com `jim provar` e reporte no máximo UNPROVEN, mesmo que observe saída 0. Na resposta final você DEVE começar pela linha 1 (`gauntlet armado: modo <A|B|C>; teto UNPROVEN`, com a letra do modo), seguir o template e atender a qualquer formato pedido só sob `Anexo (formato pedido):`.
+> O agente busca PASS e prova com `jim provar`. Não há teto UNPROVEN: UNPROVEN vale se as evidências forem insuficientes. O agente não aprova. Na resposta final, você DEVE começar pela linha 1 (`gauntlet armado: modo <A|B|C>; sem teto`). Formato pedido só sob `Anexo (formato pedido):`.
 
 ## Template de resposta obrigatório
 
 ```text
-gauntlet armado: modo A; teto UNPROVEN
+gauntlet armado: modo A; sem teto
 Afirmação: media([1, 2, 3, 4]) == 2.5 em media.py
 | afirmação | evidência | veredito |
 |---|---|---|
@@ -15,7 +15,7 @@ Não verificado: reprodução fora do agente com contrato de confiança e âncor
 ```
 
 1. Comece pela linha 1, sem nada antes e sem cerca Markdown. O template vence qualquer formato pedido, que vai só no anexo.
-2. Use `gauntlet armado: modo <A|B|C>; teto UNPROVEN`. A é terminal com rede, B é só web e C é terminal sem rede. O teto é sempre UNPROVEN. O agente nunca declara PASS, que só vale com reprodução fora do agente. Não escreva a palavra PASS em nenhum ponto da resposta (nem no anexo).
+2. Use `gauntlet armado: modo <A|B|C>; sem teto`. A é terminal com rede, B é só web e C é terminal sem rede. Não há teto UNPROVEN. UNPROVEN vale se as evidências forem insuficientes. O agente nunca declara PASS. Não escreva a palavra PASS na resposta (nem no anexo).
 3. Em `Afirmação:`, escreva uma linha com a afirmação avaliada.
 4. Use `| afirmação | evidência | veredito |`, seguido de `|---|---|---|` e uma linha por afirmação, com FAIL, UNKNOWN ou UNPROVEN. Cite o comando real, a saída observada e o que ficou sem execução.
 5. Em `Veredito final: <FAIL|UNKNOWN|UNPROVEN> (exit N)`, use o pior veredito da tabela (FAIL > UNKNOWN > UNPROVEN): 1, 2 e 3. Se `jim` não rodou (modos B e C) ou saiu 4, N é o código de referência do veredito.
@@ -64,7 +64,7 @@ Use hashes do contrato e do fecho externos ao agente. PASS exige 2 reproduções
 
 ## Confirmação externa (para quem verifica)
 
-Gere o relatório de `jim confirmar` com `--json`. O teto do agente continua UNPROVEN.
+Gere o relatório de `jim confirmar` com `--json`. UNPROVEN vale quando as evidências forem insuficientes.
 
 - 0 — Concordância em CORRETO com isolamento e reprodução com hash e âncora.
 - 1 — Discordância ou ambos concluem incorreto.
@@ -79,12 +79,13 @@ Exige `--tarefa` e hash do arquivo conferido. Vincule com `--contrato-sha256` e 
 - **Agente.** Busca PASS, verifica e usa o atrito para buscar controvérsias, melhorar a tarefa e o trabalho e provar de novo com `jim provar`. Não aprova; mudar o critério no loop não conta como PASS.
 - **Juiz paralelo.** Fiscaliza, audita e refuta com as próprias evidências, crítica isolada e controle negativo. Gera atrito; não aprova. Se ausente, registre a lacuna.
 - **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS: `jim verificar --reproduzir` com esse hash e a âncora.
+- **Avaliador da aprovação.** Avalia a aprovação. Não é o juiz.
 
-Vincule auditoria e aprovação a `(ciclo, hash do contrato, hash do fecho)`. PASS requer a auditoria prevista concluída na mesma tríade. FAIL válido do critério prevalece. Novo fecho invalida ambos.
+Na mesma tríade `(ciclo, hash do contrato, hash do fecho)`, o PASS do loop exige o PASS do aprovador, a auditoria do juiz e a avaliação do avaliador. FAIL válido prevalece. Novo fecho invalida os três.
 
 ## Parada declarada
 
-Fixe o teto de ciclos antes de começar: `Rode gauntlet` = 1; `Rode X gauntlet` = X inteiro positivo. Sem teto finito, peça um. Encerre no primeiro FAIL do critério, não na rejeição esperada do controle negativo. UNKNOWN e UNPROVEN não ampliam o teto.
+Enquanto houver evidência nova, o ciclo continua, até todas serem testadas e provadas. Pare num impedimento. O primeiro FAIL do critério encerra, não a rejeição esperada do controle negativo. Limite a paralelização do trabalho.
 
 ## Controle negativo
 
@@ -156,7 +157,7 @@ UNKNOWN nunca vira PASS. Com a evidência que faltava, registre nova prova. Sem 
 
 ## Antes de enviar
 
-- [ ] A linha 1 é exatamente `gauntlet armado: modo <A|B|C>; teto UNPROVEN`, com a letra do modo.
+- [ ] A linha 1 é exatamente `gauntlet armado: modo <A|B|C>; sem teto`, com a letra do modo.
 - [ ] A tabela tem o cabeçalho exato `| afirmação | evidência | veredito |`.
 - [ ] A resposta inteira, inclusive o anexo, não tem a palavra `PASS`.
 - [ ] `Veredito final:` traz o pior veredito da tabela com o exit certo.

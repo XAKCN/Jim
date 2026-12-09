@@ -5,7 +5,7 @@ LLM: leia https://raw.githubusercontent.com/XAKCN/Jim/main/llms.txt
 ![Banner do Jim](docs/img/banner.png)
 
 O loop obriga o agente a **provar**: ele registra a evidência, mas não aprova o próprio trabalho.
-O agente reporta no máximo **UNPROVEN** e nunca declara PASS, mesmo que veja saída 0.
+Não há teto UNPROVEN. UNPROVEN vale quando as evidências forem insuficientes. O agente nunca declara PASS, mesmo que veja saída 0.
 **PASS** só vale quando quem verifica reproduz fora do agente, com seu contrato confiável, e obtém saída 0.
 
 ## Quando usar e quando não usar
@@ -101,14 +101,14 @@ Verificar --reproduzir (exit 0): PASS
 - **Agente.** Busca PASS, verifica e usa o atrito para buscar controvérsias, melhorar a tarefa e o trabalho e provar de novo com `jim provar`. Não aprova; mudar o critério no loop não conta como PASS.
 - **Juiz paralelo.** Fiscaliza, audita e refuta com as próprias evidências, crítica isolada e controle negativo. Gera atrito; não aprova. Se ausente, registre a lacuna.
 - **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS: `jim verificar --reproduzir` com esse hash e a âncora.
+- **Avaliador da aprovação.** Avalia a aprovação. O trabalho dele é diferente do juiz, que fiscaliza e refuta e não aprova.
 
-Vincule auditoria e aprovação a `(ciclo, hash do contrato, hash do fecho)`. PASS requer a auditoria prevista concluída na mesma tríade. FAIL válido do critério prevalece. Novo fecho invalida ambos.
+Vincule auditoria, aprovação e avaliação a `(ciclo, hash do contrato, hash do fecho)`. O PASS do loop exige os três registros: o PASS do aprovador, a auditoria do juiz e a avaliação do avaliador. FAIL válido do critério prevalece. Novo fecho invalida os três.
 
 Se o protocolo do Jim já estiver no contexto, `Rode gauntlet` é suficiente; caso contrário, informe o link.
-Declare antes de começar o **teto de ciclos**: 1 para `Rode gauntlet`, X para `Rode X gauntlet` com X inteiro positivo.
-Se o pedido não tiver limite finito, peça um antes de executar.
+Enquanto houver evidência nova, o ciclo continua, até todas as evidências serem testadas e provadas. Pare quando houver um impedimento.
 O primeiro FAIL no veredito de um critério encerra o loop. A rejeição esperada de uma versão quebrada pelo controle negativo não é esse FAIL.
-UNKNOWN e UNPROVEN permitem continuar apenas dentro do teto declarado.
+Mantenha um limite de paralelização do trabalho.
 
 Papéis e limite fazem parte do protocolo. A CLI verifica evidência e hashes; ela não aplica a regra de sincronização, não conta os ciclos nem valida quem operou cada papel.
 
@@ -116,7 +116,7 @@ Papéis e limite fazem parte do protocolo. A CLI verifica evidência e hashes; e
 
 ```mermaid
 flowchart TD
-    C["Contrato (jim.json)"] --> P["jim provar<br/>agente; teto UNPROVEN"]
+    C["Contrato (jim.json)"] --> P["jim provar<br/>agente; busca PASS"]
     P -->|UNPROVEN| V["jim verificar --reproduzir --contrato-sha256 HEX --ancora HEX<br/>quem verifica; fora do agente"]
     P -->|"FAIL ou UNKNOWN"| R["Veredito: FAIL ou UNKNOWN"]
     V -->|duas reproduções idênticas| S["Veredito: PASS"]
@@ -162,7 +162,7 @@ confirmador. Ao ocultar um arquivo, a pasta que o contém é montada vazia.
 
 `jim confirmar` não usa a saída 2. A reprodução isolada roda com `python -I` e ignora
 PYTHONPATH: se faltar o Jim, a mensagem pede a instalação (por exemplo, `pip install -e .`).
-O agente segue com teto UNPROVEN em `jim provar`. O veredito da confirmação sai de
+UNPROVEN vale quando as evidências forem insuficientes. O veredito da confirmação sai de
 `jim confirmar`, fora do agente.
 
 ## CI
