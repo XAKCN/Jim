@@ -119,6 +119,13 @@ class CLITest(unittest.TestCase):
                     self.assertEqual(resultado.stderr,
                                      f"J-CLI: --raiz não é um diretório: {str(arquivo)!r}\n")
 
+    def test_cadeia_ausente(self):
+        with TemporaryDirectory() as temporario:
+            cadeia = Path(temporario).resolve() / "ausente.jsonl"
+            resultado = chamar("cadeia", "verificar", str(cadeia))
+            self.assertEqual((resultado.returncode, resultado.stdout), (4, ""))
+            self.assertEqual(resultado.stderr, f"J-CLI: cadeia não encontrada: {str(cadeia)!r}\n")
+
     def test_excecoes_do_nucleo(self):
         for excecao in (_core.EntradaInvalida("R-5.16: teste"), _core.NaoImplementado("J-0: teste")):
             with self.subTest(excecao=type(excecao).__name__):
@@ -195,6 +202,22 @@ class CLIPontaAPontaTest(unittest.TestCase):
         fecho.write_bytes(corrompido)
         saida = self.rodar("verificar", *self.opcoes_reproducao(), codigo=2)
         self.assertEqual(saida["veredito"], "UNKNOWN")
+
+    def test_provar_cria_cadeia_implicitamente(self):
+        preparar(self.raiz)
+        cadeia = self.raiz / ".jim" / "cadeia.jsonl"
+        self.assertFalse(cadeia.exists())
+        prova = self.rodar("provar", codigo=3)
+        self.assertTrue(cadeia.is_file())
+        ancora = prova["ancora_cadeia"]
+        self.rodar("cadeia", "verificar", ".jim/cadeia.jsonl",
+                   "--ancora", f"{ancora['n']}:{ancora['cabeca']}", codigo=0)
+
+    def test_cadeia_vazia_existente(self):
+        cadeia = self.raiz / "vazia.jsonl"
+        cadeia.touch()
+        saida = self.rodar("cadeia", "verificar", str(cadeia), codigo=3)
+        self.assertTrue(saida["integra"])
 
     def test_a8_relogio_quebra_reproducao(self):
         contrato = copy.deepcopy(CONTRATO)

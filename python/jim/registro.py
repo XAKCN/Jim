@@ -4,14 +4,16 @@ import os
 from contextlib import contextmanager
 
 from . import _core
-from .arquivos import gravar_atomico
+from .arquivos import ErroArquivos, gravar_atomico
 
 
-def ler(caminho):
+def ler(caminho, *, aceitar_ausente=True):
     try:
         return caminho.read_bytes()
     except FileNotFoundError:
-        return b""
+        if aceitar_ausente:
+            return b""
+        raise ErroArquivos(f"J-CLI: cadeia não encontrada: {str(caminho)!r}") from None
 
 
 @contextmanager
@@ -47,4 +49,4 @@ def preparar_evento(caminho, evento):
 
 
 def verificar(caminho, ancora):
-    return _core.verificar_cadeia(ler(caminho), ancora)
+    return _core.verificar_cadeia(ler(caminho, aceitar_ausente=False), ancora)
