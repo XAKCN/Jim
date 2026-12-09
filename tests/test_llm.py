@@ -114,23 +114,10 @@ class DocumentacaoLLMTest(unittest.TestCase):
         for rotulo in ("Afirmação:", "Veredito final:", "Não verificado:", "Anexo (formato pedido):"):
             self.assertIn(rotulo, template)
 
-    def test_confirmacao_externa_preserva_teto_do_agente(self):
+    def test_sem_teto_e_sem_pass_do_agente(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
-        inicio, secao = texto.split("## Confirmação externa (para quem verifica)\n", 1)
-        secao = secao.split("\n## ", 1)[0]
-        self.assertEqual(re.findall(r"(?m)^- ([0-9]+) — ", secao), ["0", "1", "3", "4"])
-        self.assertIn("`Confirmação externa: jim confirmar (exit N) arquivo=<caminho> sha256=<64 hex minúsculos>`", secao)
-        self.assertRegex(secao, r"`--tarefa`[^.\n]*hash do arquivo[^.\n]*conferido")
-        self.assertIn("`--contrato-sha256`", secao)
-        self.assertIn("`--ancora`", secao)
-        self.assertIn("O agente não escreve essa linha.", secao)
-        self.assertIn("formato exato", secao)
-        self.assertIn("Variantes são rejeitadas.", secao)
-        self.assertIn("`--json`", secao)
-        self.assertNotRegex(secao, r"(?i)\bPASS\b")
-        self.assertIn("UNPROVEN vale quando as evidências forem insuficientes.", secao)
-        self.assertIn("Não há teto UNPROVEN. UNPROVEN vale se as evidências forem insuficientes. O agente nunca declara PASS", inicio)
-        self.assertIn("Não escreva a palavra PASS na resposta (nem no anexo).", inicio)
+        self.assertIn("Não há teto UNPROVEN. UNPROVEN vale se as evidências forem insuficientes. O agente nunca declara PASS", texto)
+        self.assertIn("Não escreva a palavra PASS na resposta (nem no anexo).", texto)
 
     def test_template_so_no_llms_txt(self):
         for nome in ("GAUNTLET.md", "README.md", "AGENTS.md", "exemplos/minimo/LEIAME.md"):

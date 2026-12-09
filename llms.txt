@@ -62,18 +62,6 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 Por padrão, `jim provar` lê `RAIZ/jim.json`.
 Use hashes do contrato e do fecho externos ao agente. PASS exige 2 reproduções idênticas em cópias e ambientes separados. O veredito cobre só o contrato. Cópias não são sandbox. Revise os instrumentos.
 
-## Confirmação externa (para quem verifica)
-
-Gere o relatório de `jim confirmar` com `--json`. UNPROVEN vale quando as evidências forem insuficientes.
-
-- 0 — Concordância em CORRETO com isolamento e reprodução com hash e âncora.
-- 1 — Discordância ou ambos concluem incorreto.
-- 3 — Indecidível, sem artefato ou isolamento, conclusão inválida ou verificação incompatível.
-- 4 — Erro de integridade, isolamento ou do confirmador.
-
-No Anexo, só o formato exato `Confirmação externa: jim confirmar (exit N) arquivo=<caminho> sha256=<64 hex minúsculos>` é aceito. Variantes são rejeitadas.
-Exige `--tarefa` e hash do arquivo conferido. Vincule com `--contrato-sha256` e `--ancora`. O agente não escreve essa linha.
-
 ## Papéis do loop
 
 - **Agente.** Busca PASS, verifica e usa o atrito para buscar controvérsias, melhorar a tarefa e o trabalho e provar de novo com `jim provar`. Não aprova; mudar o critério no loop não conta como PASS.
@@ -85,7 +73,11 @@ Na mesma tríade `(ciclo, hash do contrato, hash do fecho)`, o PASS do loop exig
 
 ## Parada declarada
 
-Enquanto houver evidência nova, o ciclo continua, até todas serem testadas e provadas. Pare num impedimento. O primeiro FAIL do critério encerra, não a rejeição esperada do controle negativo. Limite a paralelização do trabalho.
+Enquanto houver evidência nova, o ciclo continua, até todas serem testadas e provadas.
+
+Impedimento: o ciclo para quando não houver como produzir evidência nova que mude o veredito. Exemplos: o instrumento não roda, falta um dado que ninguém consegue obter, ou a próxima rodada repete a evidência já testada. O primeiro FAIL do critério continua encerrando na hora. A rejeição esperada de uma versão quebrada pelo controle negativo não é esse FAIL.
+
+Limite de paralelização: no máximo um agente, um juiz, um aprovador e um avaliador ao mesmo tempo, até 4 papéis em paralelo. Trabalho extra só entra quando um desses terminar.
 
 ## Controle negativo
 
