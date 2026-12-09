@@ -69,7 +69,7 @@ Use hashes do contrato e do fecho externos ao agente. PASS exige 2 reproduções
 - **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS: `jim verificar --reproduzir` com esse hash e a âncora.
 - **Avaliador da aprovação.** Avalia a aprovação. Não é o juiz.
 
-Na mesma tríade `(ciclo, hash do contrato, hash do fecho)`, o PASS do loop exige o PASS do aprovador, a auditoria do juiz e a avaliação do avaliador. FAIL válido prevalece. Novo fecho invalida os três.
+Na mesma tríade `(ciclo, hash do contrato, hash do fecho)`, o PASS do loop exige o PASS do aprovador, a auditoria do juiz e a avaliação do avaliador. FAIL válido prevalece. Avaliação desfavorável ou inconclusiva não libera o PASS; o loop volta às evidências. Novo fecho invalida os três.
 
 ## Parada declarada
 
