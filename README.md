@@ -6,7 +6,8 @@ LLM: leia https://raw.githubusercontent.com/XAKCN/Jim/main/llms.txt
 
 O loop obriga o agente a **provar**: ele registra a evidência, mas não aprova o próprio trabalho.
 Não há teto UNPROVEN. UNPROVEN vale quando as evidências forem insuficientes. O agente nunca declara PASS, mesmo que veja saída 0.
-**PASS** só vale quando quem verifica reproduz fora do agente, com seu contrato confiável, e obtém saída 0.
+**PASS da CLI** exige reprodução fora do agente, com um contrato confiável e saída 0.
+O **PASS do loop** exige também os registros do juiz, do aprovador e do avaliador.
 
 ## Quando usar e quando não usar
 
@@ -70,8 +71,10 @@ jim verificar --raiz exemplos/minimo --contrato exemplos/minimo/jim.json --repro
 # exit 0, PASS, só quando quem verifica roda fora do agente
 ```
 
-O fecho e a cadeia ficam em `.jim/`, sob a raiz do candidato. Detalhes em
-[exemplos/minimo/LEIAME.md](exemplos/minimo/LEIAME.md).
+O fecho e a cadeia ficam em `.jim/`, sob a raiz do candidato. Numa tarefa com várias rodadas,
+passe um caminho diferente em `--fecho` a cada `jim provar` e reutilize esse caminho em
+`jim verificar`. O caminho padrão é sobrescrito pela rodada seguinte; a cadeia guarda o hash,
+não o arquivo. Detalhes em [exemplos/minimo/LEIAME.md](exemplos/minimo/LEIAME.md).
 
 ## Demo: falso PASS pego ao vivo
 
@@ -100,7 +103,7 @@ Verificar --reproduzir (exit 0): PASS
 - **Agente.** Busca PASS, verifica e usa o atrito para buscar controvérsias, melhorar a tarefa e o trabalho e provar de novo com `jim provar`. Não aprova; mudar o critério no loop não conta como PASS.
 - **Juiz paralelo.** Fiscaliza, audita e refuta com as próprias evidências, crítica isolada e controle negativo. Gera atrito; não aprova. Se ausente, registre a lacuna.
 - **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS: `jim verificar --reproduzir` com esse hash e a âncora.
-- **Avaliador da aprovação.** Avalia a aprovação. O trabalho dele é diferente do juiz, que fiscaliza e refuta e não aprova.
+- **Avaliador da aprovação.** Avalia a aprovação específica, não só o fecho. Se a aprovação for revisada, avalie de novo, mesmo que ciclo, contrato e fecho não mudem.
 
 Vincule auditoria, aprovação e avaliação a `(ciclo, hash do contrato, hash do fecho)`. O PASS do loop exige os três registros: o PASS do aprovador, a auditoria do juiz e a avaliação do avaliador. FAIL válido do critério prevalece. Avaliação desfavorável ou inconclusiva não libera o PASS; o loop volta às evidências. Novo fecho invalida os três.
 
@@ -108,6 +111,7 @@ Se o protocolo do Jim já estiver no contexto, `Rode gauntlet` é suficiente; ca
 Enquanto houver evidência nova, o ciclo continua, até todas serem testadas e provadas.
 
 Impedimento: o ciclo para quando não houver como produzir evidência nova que mude o veredito. Exemplos: o instrumento não roda, falta um dado que ninguém consegue obter, ou a próxima rodada repete a evidência já testada. O primeiro FAIL do critério continua encerrando na hora. A rejeição esperada de uma versão quebrada pelo controle negativo não é esse FAIL.
+Para decidir se vale continuar, aponte um teste viável, ainda não feito, que possa resolver uma lacuna do contrato. Se ele confirmar o resultado anterior, ainda assim é evidência nova.
 
 Limite de paralelização: no máximo um agente, um juiz, um aprovador e um avaliador ao mesmo tempo, até 4 papéis em paralelo. Trabalho extra só entra quando um desses terminar.
 
@@ -119,14 +123,18 @@ Papéis e limite fazem parte do protocolo. A CLI verifica evidência e hashes; e
 flowchart TD
     C["Contrato (jim.json)"] --> P["jim provar<br/>agente; busca PASS"]
     P -->|UNPROVEN| V["jim verificar --reproduzir --contrato-sha256 HEX --ancora HEX<br/>quem verifica; fora do agente"]
-    P -->|"FAIL ou UNKNOWN"| R["Veredito: FAIL ou UNKNOWN"]
-    V -->|duas reproduções idênticas| S["Veredito: PASS"]
+    P -->|"FAIL ou UNKNOWN"| R["CLI: FAIL ou UNKNOWN"]
+    V -->|duas reproduções idênticas| S["PASS da CLI"]
     V -->|evidência diverge ou contradiz| F["Veredito: FAIL"]
     V -->|falta informação ou entrada malformada| U["Veredito: UNKNOWN"]
     V -->|faltam condições para reproduzir ou as execuções diferem| N["Veredito: UNPROVEN"]
 ```
 
 ![Ilustração do loop de prova do Jim](docs/img/loop.png)
+
+O diagrama mostra a CLI. Fora dela, o PASS do loop só sai quando o aprovador registra o PASS,
+o juiz conclui a auditoria e o avaliador dá parecer favorável à versão exata daquela aprovação.
+Sem esses registros, a saída 0 da CLI não encerra o loop.
 
 O núcleo Rust valida a evidência e decide cada veredito. A CLI combina os vereditos.
 PASS em `verificar --reproduzir` exige `--contrato-sha256` e `--ancora`: o SHA-256 dos bytes do
