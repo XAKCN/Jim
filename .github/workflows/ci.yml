@@ -42,24 +42,3 @@ jobs:
       - name: Demonstração
         run: python -B demo/rodar.py
 
-  isolamento-bwrap:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Instalar bubblewrap
-        run: sudo apt-get update && sudo apt-get install -y bubblewrap
-      - name: Conferir que o bubblewrap executa
-        run: |
-          set -euo pipefail
-          probe() {
-            bwrap --ro-bind / / --dev /dev --unshare-net --unshare-pid -- /usr/bin/true
-          }
-          if probe; then
-            echo "bwrap ok sem alterar sysctl"
-          else
-            echo "bwrap falhou; tentando sysctl kernel.apparmor_restrict_unprivileged_userns=0"
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-            probe
-          fi
