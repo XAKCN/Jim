@@ -162,7 +162,7 @@ MUTANTES = {
         '_COM_REPRODUCAO',
     ),
     "exit-zero-sem-resultado": Mutante("cli.py", 'return None, _SEM_REPRODUCAO["UNPROVEN"], motivo', 'return None, 0, motivo'),
-    "sem-diagnostico-de-confirmacao": Mutante(
+    "sem-diagnostico-de-motivo": Mutante(
         "cli.py", '        if motivo is not None:',
         '        if motivo is not None and not (args.comando == "verificar" and codigo == 0):', bloqueante=False,
     ),

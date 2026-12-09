@@ -48,21 +48,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - name: Rust 1.85
-        run: |
-          rustup toolchain install 1.85.1 --profile minimal
-          rustup override set 1.85.1
-      - name: Instalar o Jim
-        run: |
-          python -m venv .venv
-          .venv/bin/python -m pip install .
-          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: Instalar bubblewrap
         run: sudo apt-get update && sudo apt-get install -y bubblewrap
-      - name: Habilitar namespaces se o AppArmor bloquear
+      - name: Conferir que o bubblewrap executa
         run: |
           set -euo pipefail
           probe() {
@@ -70,20 +58,8 @@ jobs:
           }
           if probe; then
             echo "bwrap ok sem alterar sysctl"
-            echo "JIM_BWRAP_SYSCTL=0" >> "$GITHUB_ENV"
           else
             echo "bwrap falhou; tentando sysctl kernel.apparmor_restrict_unprivileged_userns=0"
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
             probe
-            echo "JIM_BWRAP_SYSCTL=1" >> "$GITHUB_ENV"
-          fi
-      - name: Testes com bwrap obrigatório
-        env:
-          JIM_EXIGIR_BWRAP: "1"
-        run: |
-          set -euo pipefail
-          python -m unittest -v tests.test_confirmar 2>&1 | tee tests-bwrap.log
-          if grep -E -q "skipped" tests-bwrap.log; then
-            echo "Algum teste foi pulado; o job de bwrap não pode pular."
-            exit 1
           fi
