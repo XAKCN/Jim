@@ -26,26 +26,6 @@ def ler_contrato(caminho):
         ) from None
 
 
-def _executar_observando_inventario(copia, antes, documento, ambiente=None):
-    """Executa os critérios e preserva divergência intermediária se o fim igualar o início."""
-    divergente = None
-    final = None
-
-    def ao_inventariar(atual):
-        nonlocal divergente, final
-        final = atual
-        if divergente is None and atual != antes:
-            divergente = atual
-
-    execucoes = executar_criterios(
-        copia, antes, documento, ambiente=ambiente, ao_inventariar=ao_inventariar
-    )
-    if final is None:
-        final = inventariar_restantes(copia, antes)
-    depois = divergente if (divergente is not None and final == antes) else final
-    return execucoes, depois
-
-
 def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None):
     dados = ler_contrato(contrato)
     documento = _core.json_estrito(dados)
@@ -69,7 +49,8 @@ def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None)
 
     inventario = _core.inventariar(str(raiz), caminhos)
     with copiar(raiz, inventario) as (copia, executados):
-        execucoes, depois = _executar_observando_inventario(copia, executados, documento)
+        execucoes = executar_criterios(copia, executados, documento)
+        depois = inventariar_restantes(copia, caminhos)
     montado = _core.montar_fecho(
         dados, relativo, execucoes, executados, depois,
         _core.sha256_hex(ler_contrato(contrato)), {},
@@ -107,11 +88,10 @@ def reproduzir_em(copia, antes, documento):
         pasta = copia.parent / nome
         pasta.mkdir()
         ambiente[nome] = str(pasta)
-    execucoes, depois = _executar_observando_inventario(copia, antes, documento, ambiente=ambiente)
     return {
         "inventario_antes": antes,
-        "execucoes": execucoes,
-        "inventario_depois": depois,
+        "execucoes": executar_criterios(copia, antes, documento, ambiente=ambiente),
+        "inventario_depois": inventariar_restantes(copia, antes),
     }
 
 
