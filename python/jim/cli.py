@@ -69,7 +69,8 @@ def parser_cli():
                              help="Caminho do fecho (padrão: RAIZ/.jim/fecho.json).")
     provar.add_argument("--cadeia", type=Path,
                         help="Caminho da cadeia (padrão: RAIZ/.jim/cadeia.jsonl).")
-    verificar.add_argument("--ancora", metavar="HEX", help="SHA-256 esperado do fecho.")
+    verificar.add_argument("--ancora", metavar="HEX", type=ler_sha256,
+                           help="SHA-256 esperado do fecho.")
     verificar.add_argument("--contrato-sha256", metavar="HEX", type=ler_sha256,
                            help="SHA-256 esperado do contrato, obtido fora do candidato.")
     verificar.add_argument("--reproduzir", action="store_true",

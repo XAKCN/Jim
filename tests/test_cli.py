@@ -359,6 +359,18 @@ class CLIPontaAPontaTest(unittest.TestCase):
         self.assertEqual(erro.returncode, 4, erro.stdout)
         self.assertEqual(erro.stdout, "")
 
+    def test_verificar_ancora_malformada_sempre_retorna_exit_4(self):
+        preparar(self.raiz)
+        self.rodar("provar", codigo=3)
+        for opcoes in (
+            ("--ancora", "INVALID", "--contrato-sha256", "0" * 64),
+            ("--ancora", "INVALID", "--reproduzir"),
+        ):
+            with self.subTest(opcoes=opcoes):
+                resultado = chamar("verificar", *opcoes, raiz=self.raiz)
+                self.assertEqual((resultado.returncode, resultado.stdout), (4, ""), resultado)
+                self.assertTrue(resultado.stderr.startswith("J-CLI: "), resultado.stderr)
+
 
 class ControleNegativoCLITest(unittest.TestCase):
     MENSAGEM_NUCLEO = "R-3.4: controles negativos exigem alterações de artefatos do critério: dobro"
