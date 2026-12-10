@@ -77,3 +77,69 @@ class NucleoTest(unittest.TestCase):
                     _core.inventariar(raiz, ["restrito/sub/t.py"])
             finally:
                 restrito.chmod(0o700)
+
+    def test_montar_e_verificar_concordam_com_nomes_em_espacos(self):
+        import json
+
+        base = {
+            "esquema": "jim-contrato/1",
+            "versao": "1",
+            "data_referencia": "2026-01-01",
+            "arquivos": ["*"],
+            "criterios": {
+                "t": {
+                    "comando": ["t.py"],
+                    "aceitos": ["execucao"],
+                    "severidade": "alta",
+                    "reprova": "falha",
+                    "esperado": {"ok": True},
+                }
+            },
+        }
+        arquivos = {"t.py": "1" * 64, "   ": "2" * 64, " ": "3" * 64}
+        execucao = {
+            "criterio": "t",
+            "comando": ["python", "t.py"],
+            "exit_code": 0,
+            "stdout": '{"ok": true}\n',
+            "stderr": "",
+            "duracao_s": 0.1,
+        }
+
+        cb = json.dumps(base).encode("utf-8")
+        montado = _core.montar_fecho(
+            cb, "jim.json", [execucao], arquivos, arquivos, _core.sha256_hex(cb), {}
+        )
+        verificado = _core.verificar_fecho(
+            montado["dados"], cb, arquivos, ancora=montado["sha256"]
+        )
+        self.assertEqual(montado["veredito"], "UNKNOWN")
+        self.assertEqual(
+            montado["fecho"]["gate"]["criterios"]["t"]["motivo"],
+            "R-2.12: dependência sem identificador: ' '",
+        )
+        self.assertEqual(verificado["veredito"], "UNKNOWN")
+        self.assertEqual(
+            verificado["motivo"],
+            montado["fecho"]["gate"]["criterios"]["t"]["motivo"],
+        )
+
+        # Lista explícita preserva a ordem informada em depende_de.
+        base["criterios"]["t"]["depende_de"] = ["   ", " "]
+        cb_dep = json.dumps(base).encode("utf-8")
+        montado_dep = _core.montar_fecho(
+            cb_dep, "jim.json", [execucao], arquivos, arquivos, _core.sha256_hex(cb_dep), {}
+        )
+        verificado_dep = _core.verificar_fecho(
+            montado_dep["dados"], cb_dep, arquivos, ancora=montado_dep["sha256"]
+        )
+        self.assertEqual(montado_dep["veredito"], "UNKNOWN")
+        self.assertEqual(
+            montado_dep["fecho"]["gate"]["criterios"]["t"]["motivo"],
+            "R-2.12: dependência sem identificador: '   '",
+        )
+        self.assertEqual(verificado_dep["veredito"], "UNKNOWN")
+        self.assertEqual(
+            verificado_dep["motivo"],
+            "R-2.12: dependência sem identificador: '   '",
+        )
