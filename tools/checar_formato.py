@@ -8,10 +8,25 @@ import sys
 import unicodedata
 
 
+# Homoglifos derivados de confusables.txt do Unicode (alvo p/a/s), mais U+2C81.
 HOMOGLIFOS = {
-    "p": "p\u0440\u03c1\u1d18\u2ca3\u13e2",
-    "a": "a\u0430\u03b1\u0251\u1d00\u13aa",
-    "s": "s\u0455\u0441\u03f2\ua731\u13da",
+    "p": (
+        "p\u00fe\u01bf\u03a1\u03c1\u03f1\u03f8\u0420\u0440\u13e2\u146d\u1d18"
+        "\u2374\u2ca2\u2ca3\u2cce\u2ccf\ua4d1\U00010295\U0001cce5\U0001d6b8"
+        "\U0001d6d2\U0001d6e0\U0001d6f2\U0001d70c\U0001d71a\U0001d72c\U0001d746"
+        "\U0001d754\U0001d766\U0001d780\U0001d78e\U0001d7a0\U0001d7ba\U0001d7c8"
+    ),
+    "a": (
+        "a\u0251\u0391\u03b1\u0410\u0430\u13aa\u15c5\u1d00\u237a\u2c81\ua4ee"
+        "\uab64\U000102a0\U00016f40\U0001ccd6\U0001d6a8\U0001d6c2\U0001d6e2"
+        "\U0001d6fc\U0001d71c\U0001d736\U0001d756\U0001d770\U0001d790\U0001d7aa"
+        "\U0001df5a\U0001df6a"
+    ),
+    "s": (
+        "s\u01bd\u03f2\u0405\u0441\u0455\u054f\u0d1f\u10bd\u10fd\u13d5\u13da"
+        "\u1cbd\ua4e2\ua576\ua731\uabaa\U00010296\U00010420\U00010448\U000118c1"
+        "\U00016ad6\U00016f3a\U0001cce8"
+    ),
 }
 
 
