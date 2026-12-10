@@ -232,6 +232,8 @@ def executar(args):
 
 
 def diagnosticar(mensagem):
+    if sys.stderr is None:
+        return
     print(mensagem.split("\n", 1)[0], file=sys.stderr)
 
 

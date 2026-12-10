@@ -323,6 +323,42 @@ class CLIPontaAPontaTest(unittest.TestCase):
                 saida = json.loads(processo.stdout)
                 self.assertEqual(saida["veredito"], "FAIL")
 
+    def test_stderr_fechado_nao_polui_stdout(self):
+        def chamar_sem_stderr(*args):
+            return subprocess.run(
+                [sys.executable, "-B", "-m", "jim.cli", *args],
+                cwd=self.raiz,
+                env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                preexec_fn=lambda: os.close(2),
+                encoding="utf-8",
+                timeout=15,
+            )
+
+        preparar(self.raiz)
+        self.rodar("provar", codigo=3)
+
+        unproven = chamar_sem_stderr("verificar")
+        self.assertEqual(unproven.returncode, 3, unproven.stdout)
+        linhas_unproven = unproven.stdout.splitlines()
+        self.assertEqual(len(linhas_unproven), 1, unproven.stdout)
+        self.assertEqual(json.loads(linhas_unproven[0])["veredito"], "UNPROVEN")
+
+        aprovado = chamar_sem_stderr("verificar", *self.opcoes_reproducao())
+        self.assertEqual(aprovado.returncode, 0, aprovado.stdout)
+        linhas_pass = aprovado.stdout.splitlines()
+        self.assertEqual(len(linhas_pass), 1, aprovado.stdout)
+        saida_pass = json.loads(linhas_pass[0])
+        self.assertEqual(saida_pass["veredito"], "PASS")
+        from tests.diferencial import vigia
+
+        vigia.registrar_fecho(saida_pass["fecho_sha256"])
+
+        erro = chamar_sem_stderr("verificar", "--raiz", str(self.raiz / "inexistente"))
+        self.assertEqual(erro.returncode, 4, erro.stdout)
+        self.assertEqual(erro.stdout, "")
+
 
 class ControleNegativoCLITest(unittest.TestCase):
     MENSAGEM_NUCLEO = "R-3.4: controles negativos exigem alterações de artefatos do critério: dobro"
