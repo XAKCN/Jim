@@ -129,7 +129,7 @@ def linhas_resumo(caminho, fecho, criterios):
         observado = observado_resumido(execucao)
         aviso = ""
         if (execucao["saida"] is not None and "esperado" in criterio
-                and criterio["esperado"] != execucao["saida"]
+                and not _core.iguais(criterio["esperado"], execucao["saida"])
                 and valor_resumido(criterio["esperado"]) == valor_resumido(execucao["saida"])):
             aviso = " | ATENÇÃO: esperado e observado diferem no trecho omitido (veja o fecho)"
         yield (f"  Esperado: {esperado} | {observado}{aviso}"
