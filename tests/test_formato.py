@@ -175,6 +175,12 @@ class FormatoTest(unittest.TestCase):
         texto += "A estação confirmou a revisão do relatório.\n"
         self.assertEqual(verificar(texto), RESULTADO_EXEMPLO)
 
+    def test_texto_nao_ascii_sem_pass(self):
+        for amostra in ("├─── media.py", "────────", "Nota: “a”—", "тест", "αβγδ", "テスト文"):
+            with self.subTest(amostra=amostra):
+                texto = EXEMPLO_COM_ANEXO + f"{amostra}\n"
+                self.assertEqual(verificar(texto), RESULTADO_EXEMPLO)
+
     def test_itens_nao_verificados(self):
         texto = EXEMPLO.split("Não verificado:", 1)[0]
         texto += "Não verificado:\n- reprodução externa\n- contrato de confiança\n"

@@ -8,8 +8,15 @@ import sys
 import unicodedata
 
 
+HOMOGLIFOS = {
+    "p": "p\u0440\u03c1\u1d18\u2ca3\u13e2",
+    "a": "a\u0430\u03b1\u0251\u1d00\u13aa",
+    "s": "s\u0455\u0441\u03f2\ua731\u13da",
+}
+
+
 def letras_tolerantes(palavra):
-    return "".join(rf"[{letra}\x80-\U0010ffff]" for letra in palavra)
+    return "".join(f"[{HOMOGLIFOS.get(letra, letra)}]" for letra in palavra)
 
 
 ABERTURA = re.compile(r"gauntlet armado: modo ([ABC]); sem teto")
