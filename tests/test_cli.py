@@ -251,6 +251,58 @@ class CLIPontaAPontaTest(unittest.TestCase):
         self.assertEqual((resultado.returncode, resultado.stdout), (4, ""), resultado)
         self.assertTrue(resultado.stderr.startswith("J-C7: "), resultado.stderr)
 
+    def test_criterio_que_muta_raiz_antes_de_controle_negativo(self):
+        criterio_muta = {
+            "comando": ["sonda_muta.py"],
+            "aceitos": ["execucao"],
+            "severidade": "alta",
+            "reprova": "falha a_muta",
+            "esperado": {"ok": True},
+        }
+        criterio_dobro = {
+            "comando": ["sonda_dobro.py"],
+            "aceitos": ["execucao"],
+            "severidade": "critica",
+            "reprova": "falha b_dobro",
+            "esperado": {"dobro": 4},
+            "depende_de": ["sonda_dobro.py", "valor.txt"],
+            "controles_negativos": [{"valor.txt": "3\n"}],
+        }
+        for ordem in (("a_muta", "b_dobro"), ("a_dobro", "b_muta")):
+            with self.subTest(ordem=ordem), TemporaryDirectory() as temporario:
+                raiz = Path(temporario)
+                (raiz / "valor.txt").write_text("2\n", encoding="utf-8")
+                (raiz / "outro.txt").write_text("x\n", encoding="utf-8")
+                (raiz / "sonda_muta.py").write_text(
+                    'from pathlib import Path\n'
+                    'Path("outro.txt").write_text("MUTADO\\n", encoding="utf-8")\n'
+                    'print(\'{"ok": true}\')\n',
+                    encoding="utf-8",
+                )
+                (raiz / "sonda_dobro.py").write_text(
+                    'import json\nfrom pathlib import Path\n'
+                    'print(json.dumps({"dobro": int(Path("valor.txt").read_text(encoding="utf-8").strip()) * 2}))\n',
+                    encoding="utf-8",
+                )
+                criterios = (
+                    {"a_muta": criterio_muta, "b_dobro": criterio_dobro}
+                    if ordem[0] == "a_muta"
+                    else {"a_dobro": criterio_dobro, "b_muta": criterio_muta}
+                )
+                contrato = {
+                    "esquema": "jim-contrato/1",
+                    "versao": "1",
+                    "data_referencia": "2026-01-01",
+                    "arquivos": ["*.py", "*.txt"],
+                    "criterios": criterios,
+                }
+                (raiz / "jim.json").write_text(json.dumps(contrato), encoding="utf-8")
+                processo = chamar("provar", raiz=raiz)
+                self.assertEqual(processo.returncode, 1, (processo.stdout, processo.stderr))
+                self.assertTrue((raiz / ".jim" / "fecho.json").is_file())
+                saida = json.loads(processo.stdout)
+                self.assertEqual(saida["veredito"], "FAIL")
+
 
 class ControleNegativoCLITest(unittest.TestCase):
     MENSAGEM_NUCLEO = "R-3.4: controles negativos exigem alterações de artefatos do critério: dobro"
