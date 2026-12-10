@@ -203,6 +203,74 @@ class CLIPontaAPontaTest(unittest.TestCase):
         saida = self.rodar("verificar", *self.opcoes_reproducao(), codigo=2)
         self.assertEqual(saida["veredito"], "UNKNOWN")
 
+    def test_issue_25_mutacao_desfeita_entre_criterios_falha_prova_e_reproducao(self):
+        (self.raiz / "estado.txt").write_text("ruim\n", encoding="utf-8")
+        (self.raiz / "sonda_muta.py").write_text(
+            'import json\n'
+            'from pathlib import Path\n'
+            'p = Path("estado.txt")\n'
+            'ok = p.read_text(encoding="utf-8").strip() == "ruim"\n'
+            'if ok:\n'
+            '    p.write_text("bom\\n", encoding="utf-8")\n'
+            'print(json.dumps({"ok": ok}))\n',
+            encoding="utf-8",
+        )
+        (self.raiz / "sonda_checa.py").write_text(
+            'import json\n'
+            'from pathlib import Path\n'
+            'print(json.dumps({"estado": Path("estado.txt").read_text(encoding="utf-8").strip()}))\n',
+            encoding="utf-8",
+        )
+        (self.raiz / "sonda_restaura.py").write_text(
+            'import json\n'
+            'from pathlib import Path\n'
+            'p = Path("estado.txt")\n'
+            'ok = p.read_text(encoding="utf-8").strip() == "bom"\n'
+            'if ok:\n'
+            '    p.write_text("ruim\\n", encoding="utf-8")\n'
+            'print(json.dumps({"ok": ok}))\n',
+            encoding="utf-8",
+        )
+        contrato = {
+            "esquema": "jim-contrato/1",
+            "versao": "1",
+            "data_referencia": "2026-01-01",
+            "arquivos": ["*.py", "*.txt"],
+            "criterios": {
+                "a_muta": {
+                    "comando": ["sonda_muta.py"],
+                    "aceitos": ["execucao"],
+                    "severidade": "critica",
+                    "reprova": "mutacao",
+                    "esperado": {"ok": True},
+                    "controles_negativos": [{"estado.txt": "outro\n"}],
+                },
+                "b_checa": {
+                    "comando": ["sonda_checa.py"],
+                    "aceitos": ["execucao"],
+                    "severidade": "critica",
+                    "reprova": "estado deve ser bom",
+                    "esperado": {"estado": "bom"},
+                    "controles_negativos": [{"estado.txt": "outro\n"}],
+                },
+                "c_restaura": {
+                    "comando": ["sonda_restaura.py"],
+                    "aceitos": ["execucao"],
+                    "severidade": "critica",
+                    "reprova": "restauracao",
+                    "esperado": {"ok": True},
+                    "controles_negativos": [{"estado.txt": "outro\n"}],
+                },
+            },
+        }
+        (self.raiz / "jim.json").write_bytes(
+            (json.dumps(contrato, ensure_ascii=False) + "\n").encode("utf-8")
+        )
+        prova = self.rodar("provar", codigo=1)
+        self.assertEqual(prova["veredito"], "FAIL")
+        verificacao = self.rodar("verificar", *self.opcoes_reproducao(), codigo=1)
+        self.assertEqual(verificacao["veredito"], "FAIL")
+
     def test_provar_cria_cadeia_implicitamente(self):
         preparar(self.raiz)
         cadeia = self.raiz / ".jim" / "cadeia.jsonl"

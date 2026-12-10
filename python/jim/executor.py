@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 
 from . import _core
-from .arquivos import ErroArquivos, caminho_regular
+from .arquivos import ErroArquivos, caminho_regular, inventariar_restantes
 
 
 @contextmanager
@@ -78,7 +78,7 @@ def executar_controles(copia, inventario, criterio, timeout_s, ambiente=None):
             }
 
 
-def executar_criterios(copia, inventario, contrato, ambiente=None):
+def executar_criterios(copia, inventario, contrato, ambiente=None, *, ao_inventariar=None):
     execucoes = []
     tem_controles = any("controles_negativos" in criterio for criterio in contrato["criterios"].values())
     with (copiar(copia, inventario) if tem_controles else nullcontext((copia, inventario))) as (origem, _):
@@ -93,4 +93,6 @@ def executar_criterios(copia, inventario, contrato, ambiente=None):
             execucao.update(executar(copia, criterio["comando"], timeout_s, ambiente=ambiente))
             execucao["duracao_s"] = monotonic() - inicio
             execucoes.append(execucao)
+            if ao_inventariar is not None:
+                ao_inventariar(inventariar_restantes(copia, inventario))
     return execucoes
