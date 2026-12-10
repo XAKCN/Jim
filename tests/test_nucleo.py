@@ -58,6 +58,52 @@ class NucleoTest(unittest.TestCase):
                 with self.assertRaisesRegex(_core.EntradaInvalida, "^R-2.12:"):
                     _core.contrato_gate(contrato, "id")
 
+    def test_contrato_gate_recusa_caminhos_invalidos_em_comando_e_controles(self):
+        from copy import deepcopy
+
+        base = {
+            "esquema": "jim-contrato/1",
+            "versao": "1",
+            "data_referencia": "2026-01-01",
+            "arquivos": ["*.py", "*.txt"],
+            "criterios": {
+                "dobro": {
+                    "comando": ["sonda.py"],
+                    "aceitos": ["execucao"],
+                    "severidade": "critica",
+                    "reprova": "o dobro de 2 deve ser 4",
+                    "esperado": {"dobro": 4},
+                    "controles_negativos": [{"valor.txt": "3\n"}],
+                }
+            },
+        }
+        arquivos = ["sonda.py", "valor.txt"]
+        candidato = "sha256:" + "0" * 64
+
+        for cmd in ("../evil.py", "/etc/evil.py", "./sonda.py", "a//b.py", "a\\b.py"):
+            with self.subTest(comando=cmd):
+                contrato = deepcopy(base)
+                contrato["criterios"]["dobro"]["comando"] = [cmd]
+                with self.assertRaises(_core.EntradaInvalida) as err_val:
+                    _core.validar_contrato(contrato, arquivos)
+                with self.assertRaises(_core.EntradaInvalida) as err_gate:
+                    _core.contrato_gate(contrato, candidato)
+                self.assertEqual(str(err_gate.exception), str(err_val.exception))
+                self.assertTrue(str(err_gate.exception).startswith("R-3.13:"))
+
+        for chave in ("", "../etc/passwd", "/etc/passwd", "./valor.txt", "a\\b", "a//b", "contrato", "candidato"):
+            with self.subTest(controle=chave):
+                contrato = deepcopy(base)
+                contrato["criterios"]["dobro"]["controles_negativos"] = [{chave: "3\n"}]
+                with self.assertRaises(_core.EntradaInvalida) as err_val:
+                    _core.validar_contrato(contrato, arquivos)
+                with self.assertRaises(_core.EntradaInvalida) as err_gate:
+                    _core.contrato_gate(contrato, candidato)
+                self.assertEqual(str(err_gate.exception), str(err_val.exception))
+                self.assertTrue(str(err_gate.exception).startswith("R-3.4:"))
+
+        self.assertIn("obrigatorios", _core.contrato_gate(base, candidato))
+
     @unittest.skipUnless(os.name == "posix", "requer permissões POSIX")
     def test_inventario_distingue_componente_ilegivel_de_ausente(self):
         with TemporaryDirectory() as raiz:
