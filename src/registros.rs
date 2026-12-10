@@ -61,7 +61,8 @@ pub fn validar_contrato_com(c: &Valor, arquivos: Option<&[String]>) -> Result<()
         _ => return Err("R-2.8: critérios ausentes ou reservados".into()),
     };
     let em_arquivos = |p: &Valor| match (arquivos, p) {
-        (None, _) => true,
+        (None, Valor::Texto(s)) => validar_caminho(s).is_ok(),
+        (None, _) => false,
         (Some(a), Valor::Texto(s)) => a.iter().any(|x| x == s),
         _ => false,
     };
@@ -113,7 +114,7 @@ pub fn validar_contrato_com(c: &Valor, arquivos: Option<&[String]>) -> Result<()
                 Valor::Lista(l) if !l.is_empty() => l.iter().all(|ct| match ct {
                     Valor::Objeto(m) if !m.is_empty() => m.iter().all(|(p, t)| {
                         let em_deps = match &deps {
-                            None => true,
+                            None => validar_caminho(p).is_ok(),
                             Some(d) => d.iter().any(|x| x.e_texto(p)),
                         };
                         em_deps && !p.ends_with(".py") && matches!(t, Valor::Nulo | Valor::Texto(_))
@@ -886,5 +887,36 @@ pub(crate) mod testes {
         let c = contrato(r#", "depende_de": ["dados.txt"]"#);
         assert!(validar_contrato(&c, &arquivos).is_ok());
         assert!(contrato_gate(&c, "sha256:x").is_ok());
+    }
+
+    #[test]
+    fn contrato_gate_recusa_caminhos_invalidos_em_comando_e_controles() {
+        let arquivos = ["t.py".to_string(), "dados.txt".to_string()];
+        for cmd in ["../evil.py", "/etc/evil.py", "./t.py", "a//b.py", r#"a\b.py"#] {
+            let mut c = contrato("").como_objeto().unwrap().clone();
+            let mut cr = c.get("criterios").unwrap().como_objeto().unwrap().clone();
+            let mut t = cr.get("t").unwrap().como_objeto().unwrap().clone();
+            t.inserir("comando", Valor::Lista(vec![Valor::texto(cmd)]));
+            cr.inserir("t", Valor::Objeto(t));
+            c.inserir("criterios", Valor::Objeto(cr));
+            let cv = Valor::Objeto(c);
+            let erro = validar_contrato(&cv, &arquivos).unwrap_err();
+            assert_eq!(erro, "R-3.13: instrumento Python fora da cópia");
+            assert_eq!(contrato_gate(&cv, "sha256:x").unwrap_err(), erro, "cmd={cmd}");
+        }
+        for chave in ["", "../etc/passwd", "/etc/passwd", "./dados.txt", r#"a\b"#, "a//b", "contrato", "candidato"] {
+            let mut m = Objeto::novo();
+            m.inserir(chave, Valor::texto("lixo"));
+            let mut c = contrato("").como_objeto().unwrap().clone();
+            let mut cr = c.get("criterios").unwrap().como_objeto().unwrap().clone();
+            let mut t = cr.get("t").unwrap().como_objeto().unwrap().clone();
+            t.inserir("controles_negativos", Valor::Lista(vec![Valor::Objeto(m)]));
+            cr.inserir("t", Valor::Objeto(t));
+            c.inserir("criterios", Valor::Objeto(cr));
+            let cv = Valor::Objeto(c);
+            let erro = validar_contrato(&cv, &arquivos).unwrap_err();
+            assert_eq!(erro, "R-3.4: controles negativos exigem alterações de artefatos do critério: t");
+            assert_eq!(contrato_gate(&cv, "sha256:x").unwrap_err(), erro, "chave={chave}");
+        }
     }
 }

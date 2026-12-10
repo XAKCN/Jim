@@ -318,6 +318,13 @@ pub struct FechoMontado {
     pub veredito: Veredito,
 }
 
+/// Ordena um inventário em ordem de bytes UTF-8 para igualar a releitura do JSON canônico.
+fn inventario_ordenado(inv: &Inventario) -> Inventario {
+    let mut ord = inv.clone();
+    ord.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+    ord
+}
+
 /// §5.2 `montar_fecho`.
 #[allow(clippy::too_many_arguments)]
 pub fn montar_fecho(
@@ -329,6 +336,10 @@ pub fn montar_fecho(
     contrato_sha256_depois: &str,
     ambiente: &Inventario,
 ) -> Result<FechoMontado, String> {
+    let arquivos_ord = inventario_ordenado(arquivos);
+    let depois_ord = inventario_ordenado(arquivos_depois);
+    let arquivos = &arquivos_ord;
+    let arquivos_depois = &depois_ord;
     // M1
     let c = json_estrito(contrato_bytes)?;
     let hc = sha256_hex(contrato_bytes);
@@ -1054,5 +1065,25 @@ mod testes {
         // arquivo apagado durante a execução: fecho FAIL (não UNPROVEN)
         let m = mf(e(), &arquivos(), &inv(&[("t.py", H1)]), &hc).unwrap();
         assert_eq!(m.veredito, Veredito::Fail);
+    }
+
+    #[test]
+    fn montar_e_verificar_concordam_com_nomes_em_espacos() {
+        let arqs = inv(&[("t.py", H1), ("   ", H2), (" ", H1)]);
+        let exs = Valor::Lista(vec![execucao(0, SAIDA_OK, None)]);
+        let amb = inv(&[]);
+
+        let cb = contrato_bytes("");
+        let m = montar_fecho(&cb, "jim.json", &exs, &arqs, &arqs, &sha256_hex(&cb), &amb).unwrap();
+        assert_eq!(m.veredito, Veredito::Unknown);
+        let v = verificar_fecho(&m.dados, &cb, &arqs, None, Some(&m.sha256)).unwrap();
+        nao_pass(&v, Veredito::Unknown, "R-2.12: dependência sem identificador: ' '");
+
+        // depende_de explícito preserva a ordem declarada no contrato.
+        let cb_dep = contrato_bytes(r#", "depende_de": ["   ", " "]"#);
+        let m_dep = montar_fecho(&cb_dep, "jim.json", &exs, &arqs, &arqs, &sha256_hex(&cb_dep), &amb).unwrap();
+        assert_eq!(m_dep.veredito, Veredito::Unknown);
+        let v_dep = verificar_fecho(&m_dep.dados, &cb_dep, &arqs, None, Some(&m_dep.sha256)).unwrap();
+        nao_pass(&v_dep, Veredito::Unknown, "R-2.12: dependência sem identificador: '   '");
     }
 }
