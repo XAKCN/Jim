@@ -169,6 +169,10 @@ Sem rede no terminal, clone, `uvx`, `pip` e `curl` falham. Se o chatbot precisar
 cole o llms.txt ou anexe o zip do repositório. O zip serve só para leitura: instalar a partir
 dele exige rede. Sem execução, vale UNPROVEN quando as evidências forem insuficientes.
 
+## Limites conhecidos
+
+O núcleo compara só o inventário inicial e o final da cópia, então um critério que altera um arquivo e outro que restaura o original antes do fim não são detectados (ver [#25](https://github.com/XAKCN/Jim/issues/25)).
+
 ## Links
 
 - [llms.txt](https://raw.githubusercontent.com/XAKCN/Jim/main/llms.txt): protocolo do gauntlet e template de resposta.
