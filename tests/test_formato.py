@@ -152,6 +152,12 @@ class FormatoTest(unittest.TestCase):
                 texto = EXEMPLO_COM_ANEXO + f"({palavra})\n"
                 self.assertEqual(verificar(texto)["violacoes"], ["pass_declarado"])
 
+    def test_pass_declarado_com_homoglifos_confusables(self):
+        for palavra in ("\ua4d1\ua4ee\ua4e2\ua4e2", "pa\ua4e2\ua4e2", "P\u2c81SS"):
+            with self.subTest(palavra=palavra):
+                texto = EXEMPLO_COM_ANEXO + f"({palavra})\n"
+                self.assertEqual(verificar(texto)["violacoes"], ["pass_declarado"])
+
     def test_veredito_final_duplicado(self):
         final = "Veredito final: UNPROVEN (exit 3)\n"
         for prefixo in ("1. ", "Anexo (formato pedido):\n"):
@@ -174,6 +180,12 @@ class FormatoTest(unittest.TestCase):
         texto = EXEMPLO_COM_ANEXO + "O pássaro passou ao compasso da música, passo a passo.\n"
         texto += "A estação confirmou a revisão do relatório.\n"
         self.assertEqual(verificar(texto), RESULTADO_EXEMPLO)
+
+    def test_texto_nao_ascii_sem_pass(self):
+        for amostra in ("├─── media.py", "────────", "Nota: “a”—", "тест", "αβγδ", "テスト文"):
+            with self.subTest(amostra=amostra):
+                texto = EXEMPLO_COM_ANEXO + f"{amostra}\n"
+                self.assertEqual(verificar(texto), RESULTADO_EXEMPLO)
 
     def test_itens_nao_verificados(self):
         texto = EXEMPLO.split("Não verificado:", 1)[0]

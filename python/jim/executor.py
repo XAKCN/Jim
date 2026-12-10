@@ -1,6 +1,6 @@
 """Observa a execução dos instrumentos e de seus controles."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import os
 from pathlib import Path
 import subprocess
@@ -80,15 +80,17 @@ def executar_controles(copia, inventario, criterio, timeout_s, ambiente=None):
 
 def executar_criterios(copia, inventario, contrato, ambiente=None):
     execucoes = []
-    for nome, criterio in contrato["criterios"].items():
-        timeout_s = criterio.get("timeout_s", 900)
-        execucao = {"criterio": nome, "comando": ["python", *criterio["comando"]]}
-        if "controles_negativos" in criterio:
-            execucao["controles_negativos"] = list(
-                executar_controles(copia, inventario, criterio, timeout_s, ambiente=ambiente)
-            )
-        inicio = monotonic()
-        execucao.update(executar(copia, criterio["comando"], timeout_s, ambiente=ambiente))
-        execucao["duracao_s"] = monotonic() - inicio
-        execucoes.append(execucao)
+    tem_controles = any("controles_negativos" in criterio for criterio in contrato["criterios"].values())
+    with (copiar(copia, inventario) if tem_controles else nullcontext((copia, inventario))) as (origem, _):
+        for nome, criterio in contrato["criterios"].items():
+            timeout_s = criterio.get("timeout_s", 900)
+            execucao = {"criterio": nome, "comando": ["python", *criterio["comando"]]}
+            if "controles_negativos" in criterio:
+                execucao["controles_negativos"] = list(
+                    executar_controles(origem, inventario, criterio, timeout_s, ambiente=ambiente)
+                )
+            inicio = monotonic()
+            execucao.update(executar(copia, criterio["comando"], timeout_s, ambiente=ambiente))
+            execucao["duracao_s"] = monotonic() - inicio
+            execucoes.append(execucao)
     return execucoes

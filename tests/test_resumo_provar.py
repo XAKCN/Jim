@@ -343,3 +343,19 @@ class ResumoProvarTest(unittest.TestCase):
             processo = chamar("provar", raiz=raiz)
         self.assertEqual(processo.returncode, EXITS["FAIL"], processo.stderr)
         self.assertRegex(processo.stderr, r"ATENÇÃO: esperado e observado diferem no trecho omitido")
+
+    def test_resumo_avisa_quando_diferenca_no_trecho_omitido_e_so_de_tipo(self):
+        sonda = (
+            "import json\n"
+            "print(json.dumps({'a': 'x' * 300, 'v1': True, 'v2': 1, 'z': 'y' * 300}))\n"
+        )
+        with TemporaryDirectory() as temporario:
+            raiz = Path(temporario)
+            contrato = copy.deepcopy(CONTRATO)
+            contrato["criterios"]["dobro"]["esperado"] = {
+                "a": "x" * 300, "v1": 1, "v2": True, "z": "y" * 300,
+            }
+            preparar(raiz, contrato, sonda)
+            processo = chamar("provar", raiz=raiz)
+        self.assertEqual(processo.returncode, EXITS["FAIL"], processo.stderr)
+        self.assertIn("ATENÇÃO", processo.stderr)

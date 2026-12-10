@@ -251,6 +251,126 @@ class CLIPontaAPontaTest(unittest.TestCase):
         self.assertEqual((resultado.returncode, resultado.stdout), (4, ""), resultado)
         self.assertTrue(resultado.stderr.startswith("J-C7: "), resultado.stderr)
 
+    def test_arquivo_nome_invalido_no_glob_e_deriva(self):
+        preparar(self.raiz)
+        self.rodar("provar", codigo=3)
+        try:
+            (self.raiz / "a\\b.txt").write_bytes(b"extra\n")
+        except OSError as erro:
+            self.skipTest(f"sistema de arquivos não aceita barra invertida: {erro}")
+
+        sem_repro = self.rodar("verificar", codigo=1)
+        self.assertEqual(sem_repro["veredito"], "FAIL")
+
+        com_repro = self.rodar("verificar", *self.opcoes_reproducao(), codigo=1)
+        self.assertEqual(com_repro["veredito"], "FAIL")
+
+        contrato = sha256((self.raiz / "jim.json").read_bytes()).hexdigest()
+        ancora_errada = self.rodar(
+            "verificar", "--reproduzir", "--contrato-sha256", contrato, "--ancora", "0" * 64, codigo=1
+        )
+        self.assertEqual(ancora_errada["veredito"], "FAIL")
+
+    def test_criterio_que_muta_raiz_antes_de_controle_negativo(self):
+        criterio_muta = {
+            "comando": ["sonda_muta.py"],
+            "aceitos": ["execucao"],
+            "severidade": "alta",
+            "reprova": "falha a_muta",
+            "esperado": {"ok": True},
+        }
+        criterio_dobro = {
+            "comando": ["sonda_dobro.py"],
+            "aceitos": ["execucao"],
+            "severidade": "critica",
+            "reprova": "falha b_dobro",
+            "esperado": {"dobro": 4},
+            "depende_de": ["sonda_dobro.py", "valor.txt"],
+            "controles_negativos": [{"valor.txt": "3\n"}],
+        }
+        for ordem in (("a_muta", "b_dobro"), ("a_dobro", "b_muta")):
+            with self.subTest(ordem=ordem), TemporaryDirectory() as temporario:
+                raiz = Path(temporario)
+                (raiz / "valor.txt").write_text("2\n", encoding="utf-8")
+                (raiz / "outro.txt").write_text("x\n", encoding="utf-8")
+                (raiz / "sonda_muta.py").write_text(
+                    'from pathlib import Path\n'
+                    'Path("outro.txt").write_text("MUTADO\\n", encoding="utf-8")\n'
+                    'print(\'{"ok": true}\')\n',
+                    encoding="utf-8",
+                )
+                (raiz / "sonda_dobro.py").write_text(
+                    'import json\nfrom pathlib import Path\n'
+                    'print(json.dumps({"dobro": int(Path("valor.txt").read_text(encoding="utf-8").strip()) * 2}))\n',
+                    encoding="utf-8",
+                )
+                criterios = (
+                    {"a_muta": criterio_muta, "b_dobro": criterio_dobro}
+                    if ordem[0] == "a_muta"
+                    else {"a_dobro": criterio_dobro, "b_muta": criterio_muta}
+                )
+                contrato = {
+                    "esquema": "jim-contrato/1",
+                    "versao": "1",
+                    "data_referencia": "2026-01-01",
+                    "arquivos": ["*.py", "*.txt"],
+                    "criterios": criterios,
+                }
+                (raiz / "jim.json").write_text(json.dumps(contrato), encoding="utf-8")
+                processo = chamar("provar", raiz=raiz)
+                self.assertEqual(processo.returncode, 1, (processo.stdout, processo.stderr))
+                self.assertTrue((raiz / ".jim" / "fecho.json").is_file())
+                saida = json.loads(processo.stdout)
+                self.assertEqual(saida["veredito"], "FAIL")
+
+    def test_stderr_fechado_nao_polui_stdout(self):
+        def chamar_sem_stderr(*args):
+            return subprocess.run(
+                [sys.executable, "-B", "-m", "jim.cli", *args],
+                cwd=self.raiz,
+                env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                preexec_fn=lambda: os.close(2),
+                encoding="utf-8",
+                timeout=15,
+            )
+
+        preparar(self.raiz)
+        self.rodar("provar", codigo=3)
+
+        unproven = chamar_sem_stderr("verificar")
+        self.assertEqual(unproven.returncode, 3, unproven.stdout)
+        linhas_unproven = unproven.stdout.splitlines()
+        self.assertEqual(len(linhas_unproven), 1, unproven.stdout)
+        self.assertEqual(json.loads(linhas_unproven[0])["veredito"], "UNPROVEN")
+
+        aprovado = chamar_sem_stderr("verificar", *self.opcoes_reproducao())
+        self.assertEqual(aprovado.returncode, 0, aprovado.stdout)
+        linhas_pass = aprovado.stdout.splitlines()
+        self.assertEqual(len(linhas_pass), 1, aprovado.stdout)
+        saida_pass = json.loads(linhas_pass[0])
+        self.assertEqual(saida_pass["veredito"], "PASS")
+        from tests.diferencial import vigia
+
+        vigia.registrar_fecho(saida_pass["fecho_sha256"])
+
+        erro = chamar_sem_stderr("verificar", "--raiz", str(self.raiz / "inexistente"))
+        self.assertEqual(erro.returncode, 4, erro.stdout)
+        self.assertEqual(erro.stdout, "")
+
+    def test_verificar_ancora_malformada_sempre_retorna_exit_4(self):
+        preparar(self.raiz)
+        self.rodar("provar", codigo=3)
+        for opcoes in (
+            ("--ancora", "INVALID", "--contrato-sha256", "0" * 64),
+            ("--ancora", "INVALID", "--reproduzir"),
+        ):
+            with self.subTest(opcoes=opcoes):
+                resultado = chamar("verificar", *opcoes, raiz=self.raiz)
+                self.assertEqual((resultado.returncode, resultado.stdout), (4, ""), resultado)
+                self.assertTrue(resultado.stderr.startswith("J-CLI: "), resultado.stderr)
+
 
 class ControleNegativoCLITest(unittest.TestCase):
     MENSAGEM_NUCLEO = "R-3.4: controles negativos exigem alterações de artefatos do critério: dobro"

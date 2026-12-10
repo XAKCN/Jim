@@ -69,7 +69,8 @@ def parser_cli():
                              help="Caminho do fecho (padrão: RAIZ/.jim/fecho.json).")
     provar.add_argument("--cadeia", type=Path,
                         help="Caminho da cadeia (padrão: RAIZ/.jim/cadeia.jsonl).")
-    verificar.add_argument("--ancora", metavar="HEX", help="SHA-256 esperado do fecho.")
+    verificar.add_argument("--ancora", metavar="HEX", type=ler_sha256,
+                           help="SHA-256 esperado do fecho.")
     verificar.add_argument("--contrato-sha256", metavar="HEX", type=ler_sha256,
                            help="SHA-256 esperado do contrato, obtido fora do candidato.")
     verificar.add_argument("--reproduzir", action="store_true",
@@ -129,7 +130,7 @@ def linhas_resumo(caminho, fecho, criterios):
         observado = observado_resumido(execucao)
         aviso = ""
         if (execucao["saida"] is not None and "esperado" in criterio
-                and criterio["esperado"] != execucao["saida"]
+                and not _core.iguais(criterio["esperado"], execucao["saida"])
                 and valor_resumido(criterio["esperado"]) == valor_resumido(execucao["saida"])):
             aviso = " | ATENÇÃO: esperado e observado diferem no trecho omitido (veja o fecho)"
         yield (f"  Esperado: {esperado} | {observado}{aviso}"
@@ -232,6 +233,8 @@ def executar(args):
 
 
 def diagnosticar(mensagem):
+    if sys.stderr is None:
+        return
     print(mensagem.split("\n", 1)[0], file=sys.stderr)
 
 
