@@ -251,6 +251,26 @@ class CLIPontaAPontaTest(unittest.TestCase):
         self.assertEqual((resultado.returncode, resultado.stdout), (4, ""), resultado)
         self.assertTrue(resultado.stderr.startswith("J-C7: "), resultado.stderr)
 
+    def test_arquivo_nome_invalido_no_glob_e_deriva(self):
+        preparar(self.raiz)
+        self.rodar("provar", codigo=3)
+        try:
+            (self.raiz / "a\\b.txt").write_bytes(b"extra\n")
+        except OSError as erro:
+            self.skipTest(f"sistema de arquivos não aceita barra invertida: {erro}")
+
+        sem_repro = self.rodar("verificar", codigo=1)
+        self.assertEqual(sem_repro["veredito"], "FAIL")
+
+        com_repro = self.rodar("verificar", *self.opcoes_reproducao(), codigo=1)
+        self.assertEqual(com_repro["veredito"], "FAIL")
+
+        contrato = sha256((self.raiz / "jim.json").read_bytes()).hexdigest()
+        ancora_errada = self.rodar(
+            "verificar", "--reproduzir", "--contrato-sha256", contrato, "--ancora", "0" * 64, codigo=1
+        )
+        self.assertEqual(ancora_errada["veredito"], "FAIL")
+
     def test_criterio_que_muta_raiz_antes_de_controle_negativo(self):
         criterio_muta = {
             "comando": ["sonda_muta.py"],

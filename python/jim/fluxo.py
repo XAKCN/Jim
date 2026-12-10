@@ -71,6 +71,7 @@ def observar_atuais(raiz, dados):
     try:
         documento = _core.json_estrito(dados)
         caminhos = resolver_arquivos(raiz, documento)
+        return documento, _core.inventariar(str(raiz), caminhos)
     except _core.EntradaInvalida as erro:
         # O verificador recebe os bytes originais e decide sobre o desacordo.
         if not str(erro).startswith(("R-5.16: ", "J-C1: ", "J-C2: ")):
@@ -78,7 +79,6 @@ def observar_atuais(raiz, dados):
         return None, {}
     except PadraoSemArquivos:
         return None, {}
-    return documento, _core.inventariar(str(raiz), caminhos)
 
 
 def reproduzir_em(copia, antes, documento):
