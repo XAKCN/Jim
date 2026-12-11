@@ -60,6 +60,7 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 ```
 
 Por padrão, `jim provar` lê `RAIZ/jim.json`.
+Use um `--fecho` novo por rodada e o mesmo no `verificar`; o padrão sobrescreve.
 Use hashes do contrato e do fecho externos ao agente. PASS exige 2 reproduções idênticas em cópias e ambientes separados. O veredito cobre só o contrato. Cópias não são sandbox. Revise os instrumentos.
 
 ## Papéis do loop
@@ -67,15 +68,15 @@ Use hashes do contrato e do fecho externos ao agente. PASS exige 2 reproduções
 - **Agente.** Busca PASS, verifica e usa o atrito para buscar controvérsias, melhorar a tarefa e o trabalho e provar de novo com `jim provar`. Não aprova; mudar o critério no loop não conta como PASS.
 - **Juiz paralelo.** Fiscaliza, audita e refuta com as próprias evidências, crítica isolada e controle negativo. Gera atrito; não aprova. Se ausente, registre a lacuna.
 - **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS: `jim verificar --reproduzir` com esse hash e a âncora.
-- **Avaliador da aprovação.** Avalia a aprovação. Não é o juiz.
+- **Avaliador da aprovação.** Avalia a aprovação. Não é o juiz. Reavalie se a aprovação mudar, mesmo com ciclo, contrato e fecho iguais.
 
 Na mesma tríade `(ciclo, hash do contrato, hash do fecho)`, o PASS do loop exige o PASS do aprovador, a auditoria do juiz e a avaliação do avaliador. FAIL válido prevalece. Avaliação desfavorável ou inconclusiva não libera o PASS; o loop volta às evidências. Novo fecho invalida os três.
 
 ## Parada declarada
 
-Enquanto houver evidência nova, o ciclo continua, até todas serem testadas e provadas.
+Continue só se apontar o critério do contrato e um teste viável, ainda não feito, para essa lacuna. Confirmar o resultado também conta como evidência nova.
 
-Impedimento: o ciclo para quando não houver como produzir evidência nova que mude o veredito. Exemplos: o instrumento não roda, falta um dado que ninguém consegue obter, ou a próxima rodada repete a evidência já testada. O primeiro FAIL do critério continua encerrando na hora. A rejeição esperada de uma versão quebrada pelo controle negativo não é esse FAIL.
+Impedimento: o ciclo para quando não houver como produzir evidência nova para uma lacuna do contrato. Exemplos: o instrumento não roda, falta um dado que ninguém consegue obter, ou a próxima rodada repete a evidência já testada. O primeiro FAIL do critério continua encerrando na hora. A rejeição esperada de uma versão quebrada pelo controle negativo não é esse FAIL.
 
 Limite de paralelização: no máximo um agente, um juiz, um aprovador e um avaliador ao mesmo tempo, até 4 papéis em paralelo. Trabalho extra só entra quando um desses terminar.
 

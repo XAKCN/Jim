@@ -110,8 +110,8 @@ Vincule auditoria, aprovação e avaliação a `(ciclo, hash do contrato, hash d
 Se o protocolo do Jim já estiver no contexto, `Rode gauntlet` é suficiente; caso contrário, informe o link.
 Enquanto houver evidência nova, o ciclo continua, até todas serem testadas e provadas.
 
-Impedimento: o ciclo para quando não houver como produzir evidência nova que mude o veredito. Exemplos: o instrumento não roda, falta um dado que ninguém consegue obter, ou a próxima rodada repete a evidência já testada. O primeiro FAIL do critério continua encerrando na hora. A rejeição esperada de uma versão quebrada pelo controle negativo não é esse FAIL.
-Para decidir se vale continuar, aponte um teste viável, ainda não feito, que possa resolver uma lacuna do contrato. Se ele confirmar o resultado anterior, ainda assim é evidência nova.
+Impedimento: o ciclo para quando não houver como produzir evidência nova para uma lacuna do contrato. Exemplos: o instrumento não roda, falta um dado que ninguém consegue obter, ou a próxima rodada repete a evidência já testada. O primeiro FAIL do critério continua encerrando na hora. A rejeição esperada de uma versão quebrada pelo controle negativo não é esse FAIL.
+Para decidir se vale continuar, aponte um teste viável, ainda não feito, que possa resolver uma lacuna do contrato. Se ele confirmar o resultado anterior, ainda assim é evidência nova. Sem esse teste, pare por impedimento.
 
 Limite de paralelização: no máximo um agente, um juiz, um aprovador e um avaliador ao mesmo tempo, até 4 papéis em paralelo. Trabalho extra só entra quando um desses terminar.
 

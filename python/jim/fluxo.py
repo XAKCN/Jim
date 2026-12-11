@@ -101,11 +101,6 @@ def sem_duracao(execucoes):
 
 
 def verificar(raiz, contrato, fecho, ancora, reproduzir, contrato_sha256=None):
-    if reproduzir:
-        faltam = [opcao for opcao, valor in (("--contrato-sha256", contrato_sha256),
-                                            ("--ancora", ancora)) if valor is None]
-        if faltam:
-            return None, f"J-N1: --reproduzir exige {' e '.join(faltam)}"
     dados_contrato = ler_contrato(contrato)
     if contrato_sha256 is not None and _core.sha256_hex(dados_contrato) != contrato_sha256:
         return None, "J-N2: SHA-256 do contrato difere de --contrato-sha256"
@@ -116,6 +111,10 @@ def verificar(raiz, contrato, fecho, ancora, reproduzir, contrato_sha256=None):
         raise RuntimeError("veredito inesperado antes da reprodução")
     if not reproduzir or preliminar["veredito"] != "UNPROVEN":
         return preliminar, preliminar["motivo"]
+    faltam = [opcao for opcao, valor in (("--contrato-sha256", contrato_sha256),
+                                        ("--ancora", ancora)) if valor is None]
+    if faltam:
+        return preliminar, f"J-N1: --reproduzir exige {' e '.join(faltam)}"
 
     inventario = _core.json_estrito(dados_fecho)["arquivos"]
     resultados = []
