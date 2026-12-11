@@ -179,6 +179,34 @@ class ReproducaoIndependenteTest(unittest.TestCase):
         self.codigo(self.verificar(ancora=None), 3, "J-N1")
         self.assertFalse(self.rastro.exists())
 
+    def test_sem_hash_imprime_json_unproven(self):
+        self.registrar_execucao()
+        for opcoes in ({"hash_contrato": None}, {"ancora": None}):
+            with self.subTest(**opcoes):
+                processo = self.verificar(**opcoes)
+                self.codigo(processo, 3, "J-N1")
+                verificacao = _core.json_estrito(processo.stdout)
+                self.assertEqual(verificacao["veredito"], "UNPROVEN")
+                self.assertIsNone(verificacao["reproducao"])
+                self.assertEqual(processo.stdout, _core.json_canonico(verificacao) + b"\n")
+                sem_reproduzir = self.verificar(reproduzir=False, **opcoes)
+                self.assertEqual(processo.stdout, sem_reproduzir.stdout)
+                self.assertFalse(self.rastro.exists())
+
+    def test_sem_hash_fecho_falha_integridade(self):
+        self.registrar_execucao()
+        self.modulo.write_text(DEFEITO, encoding="utf-8")
+        for opcoes in ({"hash_contrato": None}, {"ancora": None}, {"hash_contrato": None, "ancora": None}):
+            with self.subTest(**opcoes):
+                processo = self.verificar(**opcoes)
+                sem_reproduzir = self.verificar(reproduzir=False, **opcoes)
+                self.codigo(processo, 1, "R-2.21")
+                self.assertEqual(processo.stdout, sem_reproduzir.stdout)
+                verificacao = _core.json_estrito(processo.stdout)
+                self.assertEqual(verificacao["veredito"], "FAIL")
+                self.assertNotIn("J-N1", processo.stderr.decode("utf-8"))
+                self.assertFalse(self.rastro.exists())
+
     def test_hash_errado(self):
         self.registrar_execucao()
         canonico = _core.json_canonico(_core.json_estrito(self.confiavel.read_bytes())) + b"\n"
