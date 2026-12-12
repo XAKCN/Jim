@@ -108,7 +108,7 @@ Verificar --reproduzir (exit 0): PASS
 Vincule auditoria, aprovação e avaliação a `(ciclo, hash do contrato, hash do fecho)`. O PASS do loop exige os três registros: o PASS do aprovador, a auditoria do juiz e a avaliação do avaliador. FAIL válido do critério prevalece. Avaliação desfavorável ou inconclusiva não libera o PASS; o loop volta às evidências. Novo fecho invalida os três.
 
 Se o protocolo do Jim já estiver no contexto, `Rode gauntlet` é suficiente; caso contrário, informe o link.
-Enquanto houver evidência nova, o ciclo continua, até todas serem testadas e provadas.
+Continue só se apontar o critério do contrato e um teste viável, ainda não feito, para essa lacuna. Confirmar o resultado também conta como evidência nova.
 
 Impedimento: o ciclo para quando não houver como produzir evidência nova para uma lacuna do contrato. Exemplos: o instrumento não roda, falta um dado que ninguém consegue obter, ou a próxima rodada repete a evidência já testada. O primeiro FAIL do critério continua encerrando na hora. A rejeição esperada de uma versão quebrada pelo controle negativo não é esse FAIL.
 Para decidir se vale continuar, aponte um teste viável, ainda não feito, que possa resolver uma lacuna do contrato. Se ele confirmar o resultado anterior, ainda assim é evidência nova. Sem esse teste, pare por impedimento.
