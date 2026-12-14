@@ -49,7 +49,8 @@ class OrquestracaoTest(unittest.TestCase):
         with patch.object(_core, "inventariar", side_effect=inventariar), \
                 patch.object(executor, "executar", wraps=executor.executar) as executar:
             with arquivos.copiar(self.raiz, inventariar(self.raiz, itens)) as (copia, inventario):
-                obtido, = executor.executar_criterios(copia, inventario, contrato)
+                (obtido,), depois = executor.executar_criterios(copia, inventario, contrato)
+                self.assertEqual(depois, inventario)
                 self.assertEqual(executar.call_args_list[-1], call(copia, ["sonda.py"], 900, ambiente=None))
                 self.assertEqual(len({args.args[0] for args in executar.call_args_list}), 4)
                 self.assertEqual((copia / "valor.txt").read_bytes(), b"2")

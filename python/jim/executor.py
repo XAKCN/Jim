@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 
 from . import _core
-from .arquivos import ErroArquivos, caminho_regular
+from .arquivos import ErroArquivos, caminho_regular, inventariar_restantes
 
 
 @contextmanager
@@ -80,17 +80,23 @@ def executar_controles(copia, inventario, criterio, timeout_s, ambiente=None):
 
 def executar_criterios(copia, inventario, contrato, ambiente=None):
     execucoes = []
-    tem_controles = any("controles_negativos" in criterio for criterio in contrato["criterios"].values())
-    with (copiar(copia, inventario) if tem_controles else nullcontext((copia, inventario))) as (origem, _):
-        for nome, criterio in contrato["criterios"].items():
-            timeout_s = criterio.get("timeout_s", 900)
-            execucao = {"criterio": nome, "comando": ["python", *criterio["comando"]]}
-            if "controles_negativos" in criterio:
-                execucao["controles_negativos"] = list(
-                    executar_controles(origem, inventario, criterio, timeout_s, ambiente=ambiente)
-                )
+    depois = inventario
+    criterios = contrato["criterios"]
+    for nome, criterio in criterios.items():
+        timeout_s = criterio.get("timeout_s", 900)
+        execucao = {"criterio": nome, "comando": ["python", *criterio["comando"]]}
+        if "controles_negativos" in criterio:
+            execucao["controles_negativos"] = list(
+                executar_controles(copia, inventario, criterio, timeout_s, ambiente=ambiente)
+            )
+        # Com vários critérios, a cópia de origem nunca executa instrumentos.
+        contexto = copiar(copia, inventario) if len(criterios) > 1 else nullcontext((copia, inventario))
+        with contexto as (trabalho, _):
             inicio = monotonic()
-            execucao.update(executar(copia, criterio["comando"], timeout_s, ambiente=ambiente))
+            execucao.update(executar(trabalho, criterio["comando"], timeout_s, ambiente=ambiente))
             execucao["duracao_s"] = monotonic() - inicio
             execucoes.append(execucao)
-    return execucoes
+            # O fecho comporta um inventário posterior. Preserve a primeira divergência.
+            if depois == inventario:
+                depois = inventariar_restantes(trabalho, inventario)
+    return execucoes, depois

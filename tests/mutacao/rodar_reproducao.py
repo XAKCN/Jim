@@ -48,10 +48,11 @@ PREPARO_AMBIENTE = (
     '    ambiente.pop("PYTHONHASHSEED", None)\n' + PASTAS
 )
 OBSERVAR_REPRODUCAO = (
+    '    execucoes, depois = executar_criterios(copia, antes, documento, ambiente=ambiente)\n'
     '    return {\n'
     '        "inventario_antes": antes,\n'
-    '        "execucoes": executar_criterios(copia, antes, documento, ambiente=ambiente),\n'
-    '        "inventario_depois": inventariar_restantes(copia, antes),\n'
+    '        "execucoes": execucoes,\n'
+    '        "inventario_depois": depois,\n'
     '    }\n'
 )
 

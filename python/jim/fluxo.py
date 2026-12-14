@@ -7,7 +7,6 @@ from .arquivos import (
     ErroArquivos,
     PadraoSemArquivos,
     gravar_atomico,
-    inventariar_restantes,
     resolver_arquivos,
 )
 from .executor import copiar, executar_criterios
@@ -49,8 +48,7 @@ def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None)
 
     inventario = _core.inventariar(str(raiz), caminhos)
     with copiar(raiz, inventario) as (copia, executados):
-        execucoes = executar_criterios(copia, executados, documento)
-        depois = inventariar_restantes(copia, caminhos)
+        execucoes, depois = executar_criterios(copia, executados, documento)
     montado = _core.montar_fecho(
         dados, relativo, execucoes, executados, depois,
         _core.sha256_hex(ler_contrato(contrato)), {},
@@ -88,10 +86,11 @@ def reproduzir_em(copia, antes, documento):
         pasta = copia.parent / nome
         pasta.mkdir()
         ambiente[nome] = str(pasta)
+    execucoes, depois = executar_criterios(copia, antes, documento, ambiente=ambiente)
     return {
         "inventario_antes": antes,
-        "execucoes": executar_criterios(copia, antes, documento, ambiente=ambiente),
-        "inventario_depois": inventariar_restantes(copia, antes),
+        "execucoes": execucoes,
+        "inventario_depois": depois,
     }
 
 
