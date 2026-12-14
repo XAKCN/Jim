@@ -316,6 +316,19 @@ class ReproducaoIndependenteTest(unittest.TestCase):
     def test_cache_dois_niveis_acima_de_tmpdir(self):
         self.verificar_cache_descartavel("../..", variavel="TMPDIR")
 
+    def test_glob_recursivo_nao_inclui_a_propria_reproducao(self):
+        self.ambiente["TMPDIR"] = str(self.raiz)
+        contrato = _core.json_estrito(self.contrato.read_bytes())
+        contrato["arquivos"] = ["**/*.py"]
+        for caminho in (self.contrato, self.confiavel):
+            caminho.write_bytes(_core.json_canonico(contrato))
+        # Só o caminho no log muda entre as reproduções. A árvore continua a mesma.
+        self.sonda.write_text("import os\nprint(os.getcwd())\n" + CAPTURA, encoding="utf-8")
+        self.provar()
+        self.codigo(self.verificar(), 3, "J-N3")
+        (self.raiz / "extra.py").touch()
+        self.codigo(self.verificar(), 1, "R-3.13")
+
     def test_cache_dois_niveis_acima_de_home(self):
         self.verificar_cache_descartavel("../..", variavel="HOME")
 

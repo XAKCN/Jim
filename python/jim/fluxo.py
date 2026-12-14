@@ -116,10 +116,11 @@ def verificar(raiz, contrato, fecho, ancora, reproduzir, contrato_sha256=None):
     for _ in range(2):
         with copiar(raiz, inventario) as (copia, antes):
             reproducao = reproduzir_em(copia, antes, documento)
-            _, atuais = observar_atuais(raiz, dados_contrato)
-            resultados.append(_core.verificar_fecho(dados_fecho, dados_contrato, atuais,
-                                                    reproducao, ancora))
-            observacoes.append(reproducao["execucoes"])
+        # TMPDIR pode estar dentro da raiz abrangida pelos globs do contrato.
+        _, atuais = observar_atuais(raiz, dados_contrato)
+        resultados.append(_core.verificar_fecho(dados_fecho, dados_contrato, atuais,
+                                                reproducao, ancora))
+        observacoes.append(reproducao["execucoes"])
 
     pior = max(resultados, key=lambda resultado: _ORDEM_VEREDITOS.index(resultado["veredito"]))
     if pior["veredito"] == "UNPROVEN":
