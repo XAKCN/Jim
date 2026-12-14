@@ -118,9 +118,14 @@ def verificar(raiz, contrato, fecho, ancora, reproduzir, contrato_sha256=None):
             reproducao = reproduzir_em(copia, antes, documento)
         # TMPDIR pode estar dentro da raiz abrangida pelos globs do contrato.
         _, atuais = observar_atuais(raiz, dados_contrato)
-        resultados.append(_core.verificar_fecho(dados_fecho, dados_contrato, atuais,
+        fecho_atual = fecho.read_bytes()
+        contrato_atual = ler_contrato(contrato)
+        resultados.append(_core.verificar_fecho(fecho_atual, contrato_atual, atuais,
                                                 reproducao, ancora))
         observacoes.append(reproducao["execucoes"])
+        # Uma alteração durante a execução invalida a checagem preliminar.
+        if fecho_atual != dados_fecho or contrato_atual != dados_contrato:
+            break
 
     pior = max(resultados, key=lambda resultado: _ORDEM_VEREDITOS.index(resultado["veredito"]))
     if pior["veredito"] == "UNPROVEN":

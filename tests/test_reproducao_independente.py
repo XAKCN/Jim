@@ -502,6 +502,33 @@ class ReproducaoIndependenteTest(unittest.TestCase):
         self.provar()
         self.codigo(self.verificar(hash_contrato=None, reproduzir=False, ancora="0" * 64), 1, "J-V1")
 
+    def alterar_durante_reproducao(self, caminho, rodada):
+        self.rastro.unlink(missing_ok=True)
+        self.sonda.write_text(CAPTURA + dedent(f'''\
+            from pathlib import Path
+
+            rastro = Path({str(self.rastro)!r})
+            if rastro.exists():
+                with rastro.open("ab") as registro:
+                    registro.write(b"x")
+                if rastro.stat().st_size == {rodada}:
+                    with Path({str(caminho)!r}).open("ab") as arquivo:
+                        arquivo.write(b" ")
+            '''), encoding="utf-8")
+        self.provar()
+        self.rastro.touch()
+        return self.verificar()
+
+    def test_bytes_ancorados_mudam_durante_reproducao(self):
+        for caminho, motivo in ((self.fecho, "J-V1"), (self.confiavel, "R-2.5")):
+            for rodada in (1, 2):
+                with self.subTest(arquivo=caminho.name, rodada=rodada):
+                    self.confiavel.write_bytes(self.contrato.read_bytes())
+                    processo = self.alterar_durante_reproducao(caminho, rodada)
+                    self.codigo(processo, 1, motivo)
+                    self.assertEqual(_core.json_estrito(processo.stdout)["veredito"], "FAIL")
+                    self.assertEqual(self.rastro.read_bytes(), b"x" * rodada)
+
     def test_integridade_antes_de_reproduzir(self):
         self.registrar_execucao()
         ancora = digest(self.fecho)
