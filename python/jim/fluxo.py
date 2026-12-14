@@ -124,7 +124,7 @@ def verificar(raiz, contrato, fecho, ancora, reproduzir, contrato_sha256=None):
                                                 reproducao, ancora))
         observacoes.append(reproducao["execucoes"])
         # Uma alteração durante a execução invalida a checagem preliminar.
-        if fecho_atual != dados_fecho or contrato_atual != dados_contrato:
+        if fecho_atual != dados_fecho or contrato_atual != dados_contrato or atuais != inventario:
             break
 
     pior = max(resultados, key=lambda resultado: _ORDEM_VEREDITOS.index(resultado["veredito"]))

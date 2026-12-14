@@ -529,6 +529,12 @@ class ReproducaoIndependenteTest(unittest.TestCase):
                     self.assertEqual(_core.json_estrito(processo.stdout)["veredito"], "FAIL")
                     self.assertEqual(self.rastro.read_bytes(), b"x" * rodada)
 
+    def test_deriva_da_raiz_na_primeira_reproducao_preserva_falha(self):
+        processo = self.alterar_durante_reproducao(self.modulo, 1)
+        self.codigo(processo, 1, "R-2.21")
+        self.assertEqual(_core.json_estrito(processo.stdout)["veredito"], "FAIL")
+        self.assertEqual(self.rastro.read_bytes(), b"x")
+
     def test_integridade_antes_de_reproduzir(self):
         self.registrar_execucao()
         ancora = digest(self.fecho)
