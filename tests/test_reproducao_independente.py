@@ -535,6 +535,41 @@ class ReproducaoIndependenteTest(unittest.TestCase):
         self.assertEqual(_core.json_estrito(processo.stdout)["veredito"], "FAIL")
         self.assertEqual(self.rastro.read_bytes(), b"x")
 
+    def preparar_troca_de_atalho(self):
+        atalho = self.raiz / "entrada.json"
+        outro = self.raiz / "outro.json"
+        outro.write_bytes(self.contrato.read_bytes() + b" ")
+        self.sonda.write_text(CAPTURA + dedent(f'''\
+            from pathlib import Path
+
+            entrada = Path({str(atalho)!r})
+            if entrada.is_symlink():
+                entrada.unlink()
+                entrada.symlink_to({str(outro)!r})
+            '''), encoding="utf-8")
+        return atalho
+
+    def test_provar_rele_contrato_pelo_atalho_informado(self):
+        atalho = self.preparar_troca_de_atalho()
+        atalho.symlink_to(self.contrato)
+        processo = self.rodar("provar", "--raiz", self.raiz, "--contrato", atalho)
+        self.codigo(processo, 1)
+        contrato = _core.json_estrito(self.fecho.read_bytes())["contrato"]
+        self.assertEqual(contrato["sha256"], digest(self.contrato))
+        self.assertEqual(contrato["sha256_depois"], digest(atalho))
+
+    def test_verificar_rele_contrato_e_fecho_pelos_atalhos_informados(self):
+        atalho = self.preparar_troca_de_atalho()
+        self.provar()
+        for alvo, motivo in ((self.confiavel, "R-2.5"), (self.fecho, "J-V1")):
+            with self.subTest(arquivo=alvo.name):
+                atalho.unlink(missing_ok=True)
+                atalho.symlink_to(alvo)
+                contrato = atalho if alvo == self.confiavel else self.confiavel
+                fecho = atalho if alvo == self.fecho else self.fecho
+                processo = self.rodar(*self.argumentos_verificar(contrato=contrato), "--fecho", fecho)
+                self.codigo(processo, 1, motivo)
+
     def test_integridade_antes_de_reproduzir(self):
         self.registrar_execucao()
         ancora = digest(self.fecho)

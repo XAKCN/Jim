@@ -25,7 +25,8 @@ def ler_contrato(caminho):
 
 
 def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None):
-    dados = ler_contrato(contrato)
+    origem_contrato = contrato.resolve()
+    dados = ler_contrato(origem_contrato)
     documento = _core.json_estrito(dados)
     caminhos = resolver_arquivos(raiz, documento)
     try:
@@ -35,13 +36,13 @@ def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None)
             ao_rejeitar(erro, documento, caminhos)
         raise
     try:
-        relativo = contrato.relative_to(raiz).as_posix()
+        relativo = origem_contrato.relative_to(raiz).as_posix()
     except ValueError:
         raise ErroArquivos("R-3.13: contrato fora da raiz do candidato") from None
     _core.validar_caminho(relativo)
 
     saidas = {fecho, cadeia, registro.caminho_trava(cadeia).resolve()}
-    entradas = {contrato, *(raiz / p for p in caminhos)}
+    entradas = {origem_contrato, *(raiz / p for p in caminhos)}
     if len(saidas) != 3 or saidas & entradas:
         raise ErroArquivos("R-3.13: arquivos de saída conflitam com o candidato ou entre si")
 
