@@ -37,12 +37,10 @@ PASTAS = (
 
 MUTANTES = {
     "sem-hash": Mutante(
-        "fluxo.py", '(("--contrato-sha256", contrato_sha256),\n                                            ("--ancora", ancora))',
-        '(("--ancora", ancora),)',
+        "fluxo.py", 'if valor is None]', 'if valor is None and opcao != "--contrato-sha256"]',
     ),
     "sem-ancora": Mutante(
-        "fluxo.py", '(("--contrato-sha256", contrato_sha256),\n                                            ("--ancora", ancora))',
-        '(("--contrato-sha256", contrato_sha256),)',
+        "fluxo.py", 'if valor is None]', 'if valor is None and opcao != "--ancora"]',
     ),
     "hash-invertido": Mutante(
         "fluxo.py", '_core.sha256_hex(dados_contrato) != contrato_sha256',
@@ -50,10 +48,12 @@ MUTANTES = {
     ),
     "uma-reproducao": Mutante("fluxo.py", REPRODUZIR, REPRODUZIR + ' if not resultados else reproducao'),
     "copias-simultaneas": Mutante(
-        "fluxo.py", COPIAS,
-        '    with copiar(raiz, inventario) as primeira, \\\n'
-        '         copiar(raiz, inventario) as segunda:\n'
-        '        for copia, antes in (primeira, segunda):\n',
+        "fluxo.py", COPIAS + REPRODUZIR,
+        '    def copias():\n'
+        '        with copiar(raiz, inventario) as primeira, copiar(raiz, inventario) as segunda:\n'
+        '            yield primeira\n'
+        '            yield segunda\n'
+        '    for copia, antes in copias():\n' + REPRODUZIR[4:],
     ),
     "controles-sem-pai-descartavel": Mutante(
         "executor.py", 'with copiar(copia, inventario) as (controle, _):',
