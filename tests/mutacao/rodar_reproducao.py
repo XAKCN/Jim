@@ -10,7 +10,7 @@ from shutil import copy2, copytree, ignore_patterns
 import subprocess
 import sys
 from tempfile import TemporaryDirectory, gettempdir
-from textwrap import dedent, indent
+from textwrap import dedent
 from typing import NamedTuple
 import venv
 
@@ -28,32 +28,11 @@ COPIAS = (
     '    for _ in range(2):\n'
     '        with copiar(raiz, inventario) as (copia, antes):\n'
 )
-REPRODUZIR_EM = 'def reproduzir_em(copia, antes, documento):\n'
 REPRODUZIR = '            reproducao = reproduzir_em(copia, antes, documento)'
-BLOCO_REPRODUCOES = (
-    COPIAS + REPRODUZIR + '\n'
-    '            _, atuais = observar_atuais(raiz, dados_contrato)\n'
-    '            resultados.append(_core.verificar_fecho(dados_fecho, dados_contrato, atuais,\n'
-    '                                                    reproducao, ancora))\n'
-    '            observacoes.append(reproducao["execucoes"])\n'
-)
 PASTAS = (
-    '    for nome in _PASTAS_REPRODUCAO:\n'
-    '        pasta = copia.parent / nome\n'
-    '        pasta.mkdir()\n'
-    '        ambiente[nome] = str(pasta)\n'
-)
-PREPARO_AMBIENTE = (
-    '    ambiente = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")\n'
-    '    ambiente.pop("PYTHONHASHSEED", None)\n' + PASTAS
-)
-OBSERVAR_REPRODUCAO = (
-    '    execucoes, depois = executar_criterios(copia, antes, documento, ambiente=ambiente)\n'
-    '    return {\n'
-    '        "inventario_antes": antes,\n'
-    '        "execucoes": execucoes,\n'
-    '        "inventario_depois": depois,\n'
-    '    }\n'
+    '            for nome in _PASTAS:\n'
+    '                pasta = TemporaryDirectory(dir=copia.parent, prefix=f"jim-{nome}-")\n'
+    '                ambiente[nome] = pastas.enter_context(pasta)\n'
 )
 
 MUTANTES = {
@@ -86,13 +65,7 @@ MUTANTES = {
         'Path(temporario) / "candidato"',
     ),
     "ambiente-fora-da-raiz": Mutante(
-        "fluxo.py", REPRODUZIR_EM + PREPARO_AMBIENTE + OBSERVAR_REPRODUCAO,
-        REPRODUZIR_EM
-        + '    from pathlib import Path\n'
-        + '    from tempfile import TemporaryDirectory\n\n'
-        + '    with TemporaryDirectory(prefix="jim-ambiente-") as temporario:\n'
-        + indent(PREPARO_AMBIENTE.replace('copia.parent / nome', 'Path(temporario) / nome')
-                 + OBSERVAR_REPRODUCAO, '    '),
+        "executor.py", PASTAS, PASTAS.replace("dir=copia.parent, ", ""),
     ),
     "sem-comparar-resultados": Mutante(
         "fluxo.py", '    if not _core.iguais(*resultados):\n'
@@ -126,27 +99,14 @@ MUTANTES = {
         '        resultados[1] = resultados[0]\n' + PIOR,
     ),
     "herdar-semente": Mutante("fluxo.py", '    ambiente.pop("PYTHONHASHSEED", None)\n', ''),
-    "herdar-diretorios": Mutante("fluxo.py", PASTAS, ''),
+    "herdar-diretorios": Mutante("executor.py", PASTAS, ''),
     "reusar-ambiente": Mutante(
-        "fluxo.py",
-        REPRODUZIR_EM + PREPARO_AMBIENTE + OBSERVAR_REPRODUCAO,
-        'def preparar_ambiente(pai):\n' + PREPARO_AMBIENTE.replace('copia.parent / nome', 'pai / nome')
-        + '    return ambiente\n\n\n'
-        + 'def reproduzir_em(copia, antes, documento, ambiente):\n'
-        + OBSERVAR_REPRODUCAO,
-        outras_trocas=(
-            (
-                BLOCO_REPRODUCOES,
-                '    from pathlib import Path\n'
-                '    from tempfile import TemporaryDirectory\n\n'
-                '    with TemporaryDirectory(prefix="jim-ambiente-") as temporario:\n'
-                '        ambiente = preparar_ambiente(Path(temporario))\n'
-                + indent(BLOCO_REPRODUCOES.replace(
-                    'reproduzir_em(copia, antes, documento)',
-                    'reproduzir_em(copia, antes, documento, ambiente)',
-                ), '    '),
-            ),
-        ),
+        "executor.py", PASTAS,
+        '            for nome in _PASTAS:\n'
+        '                if nome not in _compartilhadas:\n'
+        '                    _compartilhadas[nome] = TemporaryDirectory(prefix=f"jim-{nome}-")\n'
+        '                ambiente[nome] = _compartilhadas[nome].name\n',
+        outras_trocas=(('_PASTAS = ', '_compartilhadas = {}\n_PASTAS = '),),
     ),
     # O executor também define a variável, antes de iniciar cada instrumento.
     "sem-variavel-bytecode-no-fluxo": Mutante(

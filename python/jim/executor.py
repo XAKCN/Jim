@@ -1,6 +1,6 @@
 """Observa a execução dos instrumentos e de seus controles."""
 
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, ExitStack, nullcontext
 import os
 from pathlib import Path
 import subprocess
@@ -10,6 +10,8 @@ from time import monotonic
 
 from . import _core
 from .arquivos import ErroArquivos, caminho_regular, inventariar_restantes
+
+_PASTAS = ("TMPDIR", "HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME")
 
 
 @contextmanager
@@ -37,15 +39,21 @@ def executar(copia, comando, timeout_s, ambiente=None):
     instrumento = comando[0]
     if instrumento.startswith("-") or caminho_regular(copia, instrumento) is None:
         raise ErroArquivos(f"R-3.13: instrumento indisponível na cópia: {instrumento!r}")
+    ambiente = dict(os.environ if ambiente is None else ambiente, PYTHONDONTWRITEBYTECODE="1")
     try:
-        processo = subprocess.run(
-            [sys.executable, "-B", *comando],
-            cwd=copia,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            env=dict(os.environ if ambiente is None else ambiente, PYTHONDONTWRITEBYTECODE="1"),
-            timeout=timeout_s,
-        )
+        # Cada controle e cada execução principal têm seus próprios caches.
+        with ExitStack() as pastas:
+            for nome in _PASTAS:
+                pasta = TemporaryDirectory(dir=copia.parent, prefix=f"jim-{nome}-")
+                ambiente[nome] = pastas.enter_context(pasta)
+            processo = subprocess.run(
+                [sys.executable, "-B", *comando],
+                cwd=copia,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                env=ambiente,
+                timeout=timeout_s,
+            )
     except subprocess.TimeoutExpired:
         return {"exit_code": 124, "stdout": "", "stderr": "R-5.3: timeout do instrumento"}
     try:

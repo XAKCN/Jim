@@ -12,7 +12,6 @@ from .arquivos import (
 from .executor import copiar, executar_criterios
 
 _ORDEM_VEREDITOS = ("PASS", "UNPROVEN", "UNKNOWN", "FAIL")
-_PASTAS_REPRODUCAO = ("TMPDIR", "HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME")
 
 
 def ler_contrato(caminho):
@@ -82,10 +81,6 @@ def observar_atuais(raiz, dados):
 def reproduzir_em(copia, antes, documento):
     ambiente = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     ambiente.pop("PYTHONHASHSEED", None)
-    for nome in _PASTAS_REPRODUCAO:
-        pasta = copia.parent / nome
-        pasta.mkdir()
-        ambiente[nome] = str(pasta)
     execucoes, depois = executar_criterios(copia, antes, documento, ambiente=ambiente)
     return {
         "inventario_antes": antes,

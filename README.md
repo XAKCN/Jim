@@ -171,9 +171,11 @@ dele exige rede. Sem execução, vale UNPROVEN quando as evidências forem insuf
 
 ## Limites conhecidos
 
-Cada critério roda em uma cópia própria. Se um instrumento altera ou apaga um arquivo do
-inventário, o Jim guarda o primeiro inventário divergente para o núcleo conferir. Uma alteração
-desfeita pelo próprio instrumento antes de terminar ainda pode passar despercebida.
+Cada critério e cada controle negativo rodam em cópias próprias, com pastas descartáveis
+separadas para `TMPDIR`, `HOME`, `XDG_CACHE_HOME` e `XDG_CONFIG_HOME`. Se um critério altera
+ou apaga um arquivo do inventário, o Jim guarda o primeiro inventário divergente para o núcleo
+conferir. Uma alteração desfeita pelo próprio instrumento antes de terminar ainda pode passar
+despercebida.
 
 ## Links
 

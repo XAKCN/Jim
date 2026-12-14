@@ -322,6 +322,42 @@ class ReproducaoIndependenteTest(unittest.TestCase):
     def test_cache_no_pai_do_controle_negativo(self):
         self.verificar_cache_descartavel("..", com_controle=True)
 
+    def test_cache_de_controle_ou_criterio_nao_alimenta_a_medicao(self):
+        self.sonda.write_text(dedent(f'''\
+            import json, os, sys
+            from pathlib import Path
+
+            marcas = [Path(os.environ[nome]) / "cache-jim" for nome in {PASTAS!r}]
+            controle = Path("modo.txt").read_text() == "controle"
+            if controle or "preparar" in sys.argv:
+                for marca in marcas:
+                    marca.touch()
+                estado = "outro"
+            elif Path({str(self.rastro)!r}).exists() and not any(m.exists() for m in marcas):
+                estado = "ruim"
+            else:
+                estado = "bom"
+            print(json.dumps({{"estado": estado}}))
+            '''), encoding="utf-8")
+        for origem in ("controle", "criterio"):
+            with self.subTest(origem=origem):
+                self.definir_contrato({"estado": "bom"}, com_controle=True)
+                if origem == "criterio":
+                    contrato = _core.json_estrito(self.contrato.read_bytes())
+                    medir = contrato["criterios"]["trilhas"]
+                    del medir["controles_negativos"]
+                    contrato["criterios"]["a_prepara"] = dict(
+                        medir, comando=["captura.py", "preparar"], esperado={"estado": "outro"})
+                    for caminho in (self.contrato, self.confiavel):
+                        caminho.write_bytes(_core.json_canonico(contrato))
+                self.rastro.unlink(missing_ok=True)
+                self.provar()
+                self.rastro.touch()
+                # Uma medição sem cache agora contradiz o fecho anterior.
+                self.codigo(self.verificar(), 1, "J-P4")
+                self.provar(codigo=1)
+                self.assertFalse(any((Path(self.ambiente[p]) / "cache-jim").exists() for p in PASTAS))
+
     def test_cache_no_diretorio_pai_nao_atravessa_reproducoes(self):
         self.sonda.write_text(dedent(f'''\
             import json
