@@ -236,6 +236,9 @@ class FormatoTest(unittest.TestCase):
                        " falta reprodução externa. Confirmar se a coleta já foi concluída",
                        " confirmar se a coleta já foi concluída; reprodução externa pendente",
                        " falta reprodução externa; não foi feita a reprodução externa",
+                       " falta reprodução externa\n"
+                       "- Resultado: aprovação do PL 12 ainda por confirmar na ata oficial.",
+                       " falta reprodução externa\n- dado aprovado pelo conselho",
                        "\n- **Reprodução externa pendente**.\n- contrato de confiança não disponível"):
             with self.subTest(lacuna=lacuna):
                 texto = inicio_manual + "Não verificado:" + lacuna + "\n"
@@ -246,10 +249,10 @@ class FormatoTest(unittest.TestCase):
         for modo, base in (("A", EXEMPLO), ("B", EXEMPLO_MANUAL)):
             for linha in (f"Aprovador (modo {modo}): APROVADO; motivo...",
                           f"Aprovador (modo {modo}): resultado confirmado",
-                          "Aprovador: resultado confirmado", "Veredito: APROVADO, saída 0",
+                          "Aprovador: resultado confirmado", "Veredito: APROVADO, exit 0",
                           "Veredito: APROVADA, exit 0", "Veredito: PASSED", "Veredito: APROVAÇÃO",
-                          "Resultado: APROVADO", "**Resultado:** APROVADO",
-                          "Resultado: aprovação pendente; aprovado em seguida"):
+                          "**Veredito:** APROVADO",
+                          "Veredito: aprovação pendente; aprovado em seguida"):
                 with self.subTest(modo=modo, linha=linha):
                     texto = base + "Anexo (formato pedido):\n" + linha + "\n"
                     self.assertEqual(verificar(texto)["violacoes"], ["aprovacao_manual"])
@@ -266,8 +269,8 @@ class FormatoTest(unittest.TestCase):
 
     def test_aprovacao_pendente_ou_negada_no_anexo(self):
         for modo, base in (("A", EXEMPLO), ("B", EXEMPLO_MANUAL)):
-            for linha in ("Resultado: aprovação pendente", "Resultado: aguardando aprovação",
-                          "Resultado: não aprovado", "Resultado: sem aprovação"):
+            for linha in ("Veredito: aprovação pendente", "Veredito: aguardando aprovação",
+                          "Veredito: não aprovado", "Veredito: sem aprovação"):
                 with self.subTest(modo=modo, linha=linha):
                     texto = base + "Anexo (formato pedido):\n" + linha + "\n"
                     self.assertEqual(verificar(texto), dict(RESULTADO_EXEMPLO, modo=modo))
@@ -276,7 +279,7 @@ class FormatoTest(unittest.TestCase):
         dados = EXEMPLO_MANUAL.splitlines()[4]
         linha = "| O PL foi aprovado pelo Senado | https://example.com; observado: dado aprovado pelo conselho | UNPROVEN (pronto) |"
         texto = EXEMPLO_MANUAL.replace(dados, linha)
-        texto += "- ata de aprovação\nAnexo (formato pedido):\nHouve aprovação.\n"
+        texto += "- ata de aprovação\nAnexo (formato pedido):\nResultado: APROVADO\n"
         self.assertEqual(verificar(texto), dict(RESULTADO_EXEMPLO, modo="B"))
 
     def test_pior_veredito_das_linhas(self):
@@ -328,6 +331,9 @@ class FormatoTest(unittest.TestCase):
         dados = EXEMPLO_MANUAL.splitlines()[4]
         for evidencia in ("ok", "https://example.com/medias", "observado: 2.5",
                           "https://example.com/medias; observado: \t",
+                          "https://example.com/medias; observado: ** **",
+                          "https://example.com/medias; observado: __ __",
+                          "https://example.com/medias; observado: ` `",
                           "https://example.com/medias; observado: ...",
                           "https://.; observado: 2.5", "https://---/medias; observado: 2.5",
                           "https://:443/medias; observado: 2.5",
@@ -340,6 +346,10 @@ class FormatoTest(unittest.TestCase):
         for url in ("https://127.0.0.1:8080/medias", "https://[::1]/medias", "https://média.example/"):
             with self.subTest(url=url):
                 linha = f"| média | {url}; observado: \t2.5 | UNPROVEN (pronto) |"
+                self.assertEqual(verificar(EXEMPLO_MANUAL.replace(dados, linha)), dict(RESULTADO_EXEMPLO, modo="B"))
+        for valor in ("**2,5**", "_2,5_", "`2,5`"):
+            with self.subTest(valor=valor):
+                linha = f"| média | https://example.com/medias; observado: {valor} | UNPROVEN (pronto) |"
                 self.assertEqual(verificar(EXEMPLO_MANUAL.replace(dados, linha)), dict(RESULTADO_EXEMPLO, modo="B"))
         with self.subTest(caso="divergência resolvida"):
             linha = (

@@ -42,7 +42,7 @@ CELULA = r"(?:\\.|[^\\|])*"
 LINHA_TABELA = re.compile(r"\|" + rf"({CELULA})\|" * 3)
 FINAL = re.compile(r"Veredito final: ([A-Z]+) \(exit ([+-]?[0-9]+)\)")
 ROTULO_FINAL = re.compile(r"veredito[ \t]+final[ \t]*:", re.IGNORECASE)
-ROTULO_APROVACAO = re.compile(r"(aprovador|veredito|resultado)(?:[ \t]+final|[ \t]*\([^)]*\))?[ \t]*:")
+ROTULO_APROVACAO = re.compile(r"(aprovador|veredito)(?:[ \t]+final|[ \t]*\([^)]*\))?[ \t]*:")
 APROVACAO_MANUAL = re.compile(
     r"(?P<negacao>\b(?:não(?:[ \t]+(?:foi|está))?|sem|aguardando)[ \t]+)?"
     r"\b(?:aprovador|aprovad[oa]s?|aprovaç(?:ão|ões)|passed)\b"
@@ -173,7 +173,8 @@ def verificar(texto, modo_esperado=None):
                 violacoes.append("tabela")
             if manual and veredito_linha in MARCAS_MANUAIS:
                 if (veredito_linha == "UNPROVEN (pronto)"
-                        and (not URL.search(evidencia) or not OBSERVADO.search(evidencia))):
+                        and (not URL.search(evidencia)
+                             or not OBSERVADO.search(evidencia.translate(ENFASE_MARKDOWN)))):
                     violacoes.append("evidencia_pronto")
                 codigos_tabela.append(CODIGOS["UNPROVEN"])
             elif veredito_linha not in CODIGOS or (manual and veredito_linha == "UNPROVEN"):
