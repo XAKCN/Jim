@@ -18,7 +18,7 @@ Não verificado: reprodução fora do agente com contrato de confiança e âncor
 ```
 
 1. Linha 1 sem preâmbulo nem cerca Markdown.
-2. Use `gauntlet armado: modo <A|B|C>; sem teto`. `sem teto` significa sem limite de rodadas. Siga a regra de parada abaixo. O veredito de `jim provar` é no máximo `UNPROVEN`. Não escreva a palavra PASS na resposta (nem no anexo).
+2. Use `gauntlet armado: modo <A|B|C>; sem teto`. `sem teto` significa sem limite de rodadas. Siga a regra de parada abaixo. O veredito de `jim provar` é no máximo `UNPROVEN`. Não declare aprovação nem escreva a palavra PASS na resposta (nem no anexo).
 3. Em `Afirmação:`, a alegação em uma linha.
 4. Cabeçalho e separador do exemplo. Uma linha por afirmação (FAIL, UNKNOWN ou UNPROVEN). Em B/C, `UNPROVEN (pronto)` (evidência forte na triagem, só falta reprodução externa) ou `UNPROVEN (falta prova)` (evidência insuficiente). Em A/C, cite comando real, saída observada e o que não rodou. Em B/C, cite lacunas e ponha checagens do agente só na coluna de evidência (guiada/não guiada, URL, `observado:`). Datas ISO AAAA-MM-DD.
 5. `Veredito final: <FAIL|UNKNOWN|UNPROVEN> (exit N)` usa o pior da tabela (FAIL > UNKNOWN > UNPROVEN: 1, 2, 3). Sem `jim` (B/C) ou saída 4, N é o código de referência.

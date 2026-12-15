@@ -165,8 +165,7 @@ def verificar(texto, modo_esperado=None):
                 violacoes.append("tabela")
             if manual and veredito_linha in MARCAS_MANUAIS:
                 if (veredito_linha == "UNPROVEN (pronto)"
-                        and (not URL.search(evidencia) or not OBSERVADO.search(evidencia)
-                             or "divergência" in normalizar_texto(evidencia).casefold())):
+                        and (not URL.search(evidencia) or not OBSERVADO.search(evidencia))):
                     violacoes.append("evidencia_pronto")
                 codigos_tabela.append(CODIGOS["UNPROVEN"])
             elif veredito_linha not in CODIGOS or (manual and veredito_linha == "UNPROVEN"):

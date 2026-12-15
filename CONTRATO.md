@@ -100,7 +100,7 @@ não devolveu (ver C0-11).
 6. Imprime uma linha JSON canônica com `veredito`, `fecho_sha256`, `candidato`, `ancora_cadeia`.
    O veredito máximo de `provar` é `UNPROVEN`: quem rodou foi o agente.
 
-**`jim verificar [--raiz DIR] [--contrato ARQ] [--fecho ARQ] [--ancora HEX] [--reproduzir]`**
+**`jim verificar [--raiz DIR] [--contrato ARQ] [--contrato-sha256 HEX] [--fecho ARQ] [--ancora HEX] [--reproduzir]`**
 
 1. Lê fecho e contrato do disco. O contrato vem do caminho dado por quem verifica, não do fecho.
 2. `atuais` = `inventariar` dos globs do contrato resolvidos agora (`{}` se não resolver).
@@ -151,7 +151,7 @@ campo ausente.
 **Custos aceitos.** Fechos maiores; o que o instrumento imprime fica gravado (instrumento não
 deve imprimir segredo; `.jim/` fica fora do git). A reprodução compara `exit_code` e a `saida`
 derivada, não o stdout byte a byte (tempo e ordem de linhas variam); o stream inteiro continua
-exigido dos dois lados.
+exigido dos dois lados (ver C0-11).
 
 ## 6. Governança
 
@@ -181,8 +181,9 @@ exigido dos dois lados.
 - **A6** Zero `PASS INDEVIDO` e zero `ACHADO CANDIDATO` (DIFERENCIAL C3, C5).
 - **A7** `jim provar` nunca sai com 0; `jim verificar` sem `--reproduzir` nunca sai com 0.
 - **A8** Ponta a ponta, num exemplo com um critério real: `provar` → 3; `verificar` → 3;
-  `verificar --reproduzir` → 0; um byte trocado num arquivo do fecho → 1; um byte trocado no
-  fecho → 1 ou 2, nunca 0; instrumento que lê relógio e muda a `saida` → reprodução 1.
+  `verificar --reproduzir` com `--contrato-sha256` e `--ancora` → 0; um byte trocado num arquivo
+  do fecho → 1; um byte trocado no fecho → 1 ou 2, nunca 0; instrumento que lê relógio e muda a
+  `saida` → reprodução 1.
 - **A9** Esqueleto C0: toda função de `_core` levanta `NaoImplementado` (nenhuma devolve valor).
 - **A10** Repositório público limpo: sem nome pessoal (só o handle XAKCN), sem caminho absoluto
   da máquina de desenvolvimento (exceto o exemplo documentado de `JIM_ORACULO` em
@@ -205,7 +206,7 @@ exigido dos dois lados.
 | C0-8 | 2026-11-27 | §2.7 distingue caminho ausente (J-C4) de erro de acesso em qualquer componente (J-C7). |
 | C0-9 | 2026-11-27 | §2.7 aplica J-C7 também a falhas de acesso (EACCES/EPERM) na raiz ou em seus ancestrais. J-C8 indica ausência de diretório no caminho da raiz. |
 | C0-10 | 2026-12-15 | Reverte o PASS na web do modo B, introduzido pelo [PR #33](https://github.com/XAKCN/Jim/pull/33) (`2167c00`) sem emenda de §8. A mudança contrariava a regra da tabela do §1 de que a decisão do Jim não chama modelo. Só a reprodução pela CLI emite PASS. Evidência web serve à triagem. Regras de LLM em prosa não são verificáveis por máquina, por isso fica congelada a inclusão de novas regras em prosa no `llms.txt`. O método vem do [Gauntlet Loop](https://somethingbig.ai/gauntlet-loop). A emenda restaura a redação de antes de `2167c00` na abertura, no §2, no passo 4 do §3 e no §4. |
-| C0-11 | 2026-12-15 | No passo 4 do §3, «idênticas» exige que as duas reproduções coincidam, incluindo `stdout` e `stderr` completos e excluindo `duracao_s`. Divergência entre as duas reproduções rebaixa o resultado a UNPROVEN (J-N3) quando ambas recebem PASS do núcleo. No §5, «não o stdout byte a byte» vale só para a comparação entre o fecho e a reprodução. No §2, a CLI pode apenas rebaixar o veredito do núcleo, nunca elevá-lo. |
+| C0-11 | 2026-12-15 | No passo 4 do §3, «idênticas» exige que as duas reproduções coincidam, incluindo `stdout` e `stderr` completos e excluindo `duracao_s`. Divergência entre as duas reproduções rebaixa o resultado a UNPROVEN (J-N3) quando ambas recebem PASS do núcleo. No §5, «não o stdout byte a byte» vale só para a comparação entre o fecho e a reprodução. No §2, a CLI pode apenas rebaixar o veredito do núcleo, nunca elevá-lo. A sinopse do §3 e A8 devem ser lidas com `--contrato-sha256 HEX` e `--ancora` para a reprodução que sai com 0. |
 
 Complemento de C0-4. Uma única abertura resolve a raiz e obtém o descritor usado para
 todo o inventário. Renomear um ancestral da raiz depois da abertura não altera a árvore lida.

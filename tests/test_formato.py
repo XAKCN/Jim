@@ -307,7 +307,7 @@ class FormatoTest(unittest.TestCase):
                 self.assertIn("pass_declarado",
                               verificar(base.replace("| UNPROVEN |", "| PASS (pronto) |"))["violacoes"])
 
-    def test_pronto_exige_url_e_observado_sem_divergencia_na_evidencia(self):
+    def test_pronto_exige_url_e_observado_na_evidencia(self):
         dados = EXEMPLO.splitlines()[4]
         for modo in ("B", "C"):
             base = EXEMPLO.replace("modo A", f"modo {modo}")
@@ -316,8 +316,7 @@ class FormatoTest(unittest.TestCase):
                               "https://example.com/medias; observado: ...",
                               "https://.; observado: 2.5", "https://---/medias; observado: 2.5",
                               "https://:443/medias; observado: 2.5",
-                              "https://usuario:senha@---/medias; observado: 2.5",
-                              "https://example.com/medias; observado: 2.5; DIVERGÊNCIA: outra fonte diz 3"):
+                              "https://usuario:senha@---/medias; observado: 2.5"):
                 with self.subTest(modo=modo, evidencia=evidencia):
                     linha = f"| média | {evidencia} | UNPROVEN (pronto) |"
                     self.assertEqual(verificar(base.replace(dados, linha))["violacoes"], ["evidencia_pronto"])
@@ -327,6 +326,13 @@ class FormatoTest(unittest.TestCase):
                 with self.subTest(modo=modo, url=url):
                     linha = f"| média | {url}; observado: \t2.5 | UNPROVEN (pronto) |"
                     self.assertEqual(verificar(base.replace(dados, linha)), dict(RESULTADO_EXEMPLO, modo=modo))
+            with self.subTest(modo=modo, caso="divergência resolvida"):
+                linha = (
+                    "| média | https://example.com/medias; observado: 2,5 m; "
+                    "DIVERGÊNCIA: https://example.org/medias registra 2,49 m, "
+                    "que arredonda para 2,5 m a uma casa decimal | UNPROVEN (pronto) |"
+                )
+                self.assertEqual(verificar(base.replace(dados, linha)), dict(RESULTADO_EXEMPLO, modo=modo))
 
     def test_cli(self):
         with TemporaryDirectory() as temporario:

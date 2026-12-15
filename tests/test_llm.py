@@ -129,7 +129,7 @@ class DocumentacaoLLMTest(unittest.TestCase):
         self.assertIn("Nomeie em `Não verificado:` a reprodução externa que falta.", texto)
         self.assertIn("**Agente.** Busca prova", texto)
         self.assertNotIn("Não há teto UNPROVEN", texto)
-        self.assertIn("Não escreva a palavra PASS na resposta (nem no anexo).", texto)
+        self.assertIn("Não declare aprovação nem escreva a palavra PASS na resposta (nem no anexo).", texto)
 
     def test_template_so_no_llms_txt(self):
         for nome in ("GAUNTLET.md", "README.md", "AGENTS.md", "exemplos/minimo/LEIAME.md"):
