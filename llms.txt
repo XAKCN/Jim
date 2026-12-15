@@ -62,7 +62,7 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 Por padrão, `jim provar` lê `RAIZ/jim.json`.
 Use `--fecho` novo por rodada e o mesmo no `verificar`. O padrão sobrescreve.
 Use hashes do contrato e do fecho externos ao agente. PASS exige `jim verificar --reproduzir` e 2 reproduções idênticas em cópias e ambientes separados. Veredito só para o contrato. Cópias não são sandbox. Revise os instrumentos.
-Se a reprodução externa não puder rodar, o resultado que o gate aceitaria fica `UNPROVEN`.
+sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
 
 ## Papéis
 

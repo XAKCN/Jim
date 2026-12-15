@@ -73,9 +73,9 @@ A lógica fica em módulos sem PyO3; `cargo test --no-default-features` a testa 
 | `registro.py` | `.jim/cadeia.jsonl` via `proxima_linha` |
 | `_core.pyi` | cópia sem edição de `contract/jim_core.pyi` |
 
-A CLI pode rebaixar o veredito do núcleo (C0-11), nunca elevá-lo. Além desse ajuste, o Python
-só mapeia o veredito para o código de saída. Nunca usa `json.loads` em dado que entra em
-decisão (usa `_core.json_estrito`). Nunca captura exceção de `_core` para seguir como sucesso.
+Exceto a saída antecipada J-N2 (§3, C0-11), a CLI só rebaixa, nunca eleva o veredito do núcleo.
+Fora desses ajustes, o Python só mapeia o veredito para o código de saída. Nunca usa `json.loads`
+em dado que entra em decisão (usa `_core.json_estrito`). Nunca captura exceção de `_core` para seguir como sucesso.
 Nunca escreve "PASS" que `_core` não devolveu.
 
 ## 3. CLI (comportamento externo)
