@@ -4,7 +4,8 @@
 
 ## Template de resposta obrigatório
 
-Exemplo A
+Exemplo só do modo A:
+Em B/C, não copie (sem `jim provar` nem âncora).
 
 ```text
 gauntlet armado: modo A; sem teto
@@ -24,7 +25,7 @@ Não verificado: reprodução fora do agente com contrato de confiança e âncor
 6. `Não verificado:` exige ao menos uma lacuna ou `nada` (só em A). Só em A cabem `jim provar`, reprodução externa com contrato de confiança e âncora do fecho. Em B/C, inclua a falta de aprovação independente de outro laboratório e demais lacunas.
 7. Ordem do exemplo em A/B/C. `Anexo (formato pedido):` ao fim, só para formato específico pedido, sem checagens.
 
-Com `gauntlet`, use o protocolo se o Jim estiver no contexto. Senão, peça seu link.
+Com `gauntlet`, use o protocolo se o Jim estiver no contexto. Senão, peça o link do Jim.
 
 ## Ambiente
 
@@ -76,7 +77,7 @@ Para o mesmo `(ciclo, hash do contrato, hash do fecho)`, PASS do loop exige PASS
 
 Busca não guiada exclui a conclusão e o predicado da alegação. Se incluir um deles, conta como guiada.
 Fonte primária mede ou produz o dado. Fonte secundária o repete. Evidência deve casar com o tempo verbal da alegação. Fato presente exige dado realizado, sem projeção ou estimativa.
-Em B/C, valores distintos entre fontes para a mesma grandeza exigem `DIVERGÊNCIA` na coluna de evidência. Cite ambos os valores, as fontes e, se conhecidas, unidade e base. Até resolver, marque a alegação `UNPROVEN (falta prova)`, nunca `(pronto)`. Só alegue arredondamento ou convergência com demonstração.
+Em B/C, valores distintos entre fontes para a mesma grandeza exigem `DIVERGÊNCIA` na coluna de evidência. Cite ambos os valores, as fontes e, se conhecidas, unidade e base. Até resolver, no máximo `UNPROVEN (falta prova)`. Só alegue arredondamento ou convergência com demonstração.
 
 ## PASS no modo B
 
