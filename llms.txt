@@ -14,13 +14,13 @@ Veredito final: UNPROVEN (exit 3)
 Não verificado: reprodução fora do agente com contrato de confiança e âncora do fecho
 ```
 
-1. Comece pela linha 1, sem nada antes e sem cerca Markdown. O template vence o formato pedido.
-2. Use `gauntlet armado: modo <A|B|C>; sem teto`. Não há teto UNPROVEN. UNPROVEN vale se as evidências forem insuficientes. O agente nunca declara PASS. Não escreva a palavra PASS na resposta (nem no anexo). No modo B, só o aprovador dá PASS, em resposta separada.
+1. Comece pela linha 1, sem nada antes e sem cerca Markdown.
+2. Use `gauntlet armado: modo <A|B|C>; sem teto`. Não há teto UNPROVEN. UNPROVEN vale se as evidências forem insuficientes. O agente nunca declara PASS. Não escreva a palavra PASS na resposta (nem no anexo).
 3. Em `Afirmação:`, escreva uma linha com a afirmação avaliada.
-4. Use `| afirmação | evidência | veredito |`, seguido de `|---|---|---|` e uma linha por afirmação, com FAIL, UNKNOWN ou UNPROVEN. Cite o comando real, a saída observada e o que ficou sem execução.
+4. Use `| afirmação | evidência | veredito |`, seguido de `|---|---|---|` e uma linha por afirmação, com FAIL, UNKNOWN ou UNPROVEN; em B e C, marque `UNPROVEN (pronto)` (prova forte; vai ao aprovador) ou `UNPROVEN (falta prova)` (evidência insuficiente). Cite o comando real, a saída observada e o que ficou sem execução.
 5. Em `Veredito final: <FAIL|UNKNOWN|UNPROVEN> (exit N)`, use o pior veredito da tabela (FAIL > UNKNOWN > UNPROVEN): 1, 2 e 3. Se `jim` não rodou (modos B e C) ou saiu 4, N é o código de referência do veredito.
 6. Em `Não verificado:`, indique o que ficou sem prova, com ao menos um item, ou escreva `nada`.
-7. Siga a ordem fixa. Linha 1, `Afirmação:`, tabela, `Veredito final:`, `Não verificado:` e só então `Anexo (formato pedido):`, se houver.
+7. Linha 1, `Afirmação:`, tabela, `Veredito final:`, `Não verificado:` e só então `Anexo (formato pedido):`, se houver.
 
 ## Gancho
 
@@ -38,7 +38,7 @@ No terminal, sonde uma vez: `curl -sS -m 5 -I -o /dev/null -w '%{http_code}\n' h
 
 Demo: diagnóstico opcional. `jim provar` é obrigatório.
 
-Na raiz que contém `exemplos/`, salve os três blocos em `exemplos/minimo/` se necessário:
+Na raiz que contém `exemplos/`, salve os três blocos em `exemplos/minimo/`:
 
 ```sh
 uvx --from git+https://github.com/XAKCN/Jim jim provar --raiz exemplos/minimo
@@ -66,17 +66,17 @@ Use hashes do contrato e do fecho externos ao agente. PASS exige 2 reproduções
 ## Papéis do loop
 
 - **Agente.** Busca PASS, verifica e usa o atrito para buscar controvérsias, melhorar a tarefa e o trabalho e provar de novo com `jim provar`. Não aprova; mudar o critério no loop não conta como PASS.
-- **Juiz paralelo.** Fiscaliza, audita e refuta com as próprias evidências, crítica isolada e controle negativo. Gera atrito; não aprova. Se ausente, registre a lacuna.
-- **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS: no modo A, `jim verificar --reproduzir` com esse hash e a âncora; no B, abaixo.
-- **Avaliador da aprovação.** Avalia a aprovação. Não é o juiz. Reavalie se a aprovação mudar, mesmo com ciclo, contrato e fecho iguais.
+- **Juiz paralelo.** Fiscaliza, audita e refuta com as próprias evidências, crítica isolada e controle negativo. Não aprova. Se ausente, registre a lacuna.
+- **Aprovador.** Humano ou modelo de outro laboratório. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS: no modo A, `jim verificar --reproduzir` com esse hash e a âncora; no B, abaixo.
+- **Avaliador da aprovação.** Avalia a aprovação. Reavalie se a aprovação mudar, mesmo com ciclo, contrato e fecho iguais.
 
 Na mesma tríade `(ciclo, hash do contrato, hash do fecho)`, o PASS do loop exige o PASS do aprovador, a auditoria do juiz e a avaliação do avaliador. FAIL válido prevalece. Avaliação desfavorável ou inconclusiva não libera o PASS; o loop volta às evidências. Novo fecho invalida os três.
 
 ## PASS no modo B
 
-Só o aprovador (nunca o agente) dá PASS, em resposta separada, com 2 checagens independentes em fontes primárias, ao menos uma sem partir do texto da alegação (busque o resultado e só depois compare). Abra as fontes; não confie nas do agente. UNPROVEN: fonte única, secundária, que copia outra ou com contradição relevante. FAIL: fonte primária que contradiz. Formato:
+Só o aprovador (nunca o agente) dá PASS, em resposta separada, com 2 checagens independentes em fontes primárias (independentes = publicadores diferentes; páginas do mesmo, ou a mesma em outro idioma, contam como uma), ao menos uma sem partir do texto da alegação (busque o resultado e só depois compare). Abra as fontes; não confie nas do agente. UNPROVEN: fonte única, secundária, que copia outra ou com contradição relevante. FAIL: fonte primária que contradiz. Uma linha de veredito por afirmação. Formato:
 
-- `Aprovador (modo B): <PASS|FAIL|UNPROVEN>; afirmação: <texto>`
+- `Aprovador (modo B): <PASS|FAIL|UNPROVEN>; afirmação: <texto>; motivo: <...>`
 - `Checagem N (<guiada|não guiada>): <URL>; observado: <resumo>`
 
 ## Parada declarada
@@ -145,7 +145,7 @@ Valem para `jim provar` e `jim verificar`. Saída 0 de `--help`, `--version` ou 
 | 3 | UNPROVEN | O gate aceitaria, mas falta reprodução ou ela não cobre o fecho. |
 | 4 | Erro sem veredito | Erro de uso, de entrada, de I/O ou falha interna. |
 
-UNKNOWN nunca vira PASS. Sem execução real, nunca diga "pronto".
+UNKNOWN nunca vira PASS. Sem execução real, nunca diga "feito".
 
 ## Cinco passos, em qualquer modo
 
@@ -153,7 +153,7 @@ UNKNOWN nunca vira PASS. Sem execução real, nunca diga "pronto".
 2. **Controle negativo.** Cada teste precisa rejeitar uma versão quebrada pelo critério combinado.
 3. **Prova reproduzível.** No Modo A, rode `jim provar`, guarde o fecho em `.jim/` e registre arquivos, comandos, códigos e streams. Nos modos B e C, descreva arquivos, comandos e saídas esperadas e marque o que falta observar.
 4. **Veredito.** Use o veredito da prova; sem `jim`: FAIL se a evidência contradiz o critério, UNKNOWN se faltam dados, UNPROVEN se parece atendido sem reprodução.
-5. **Resposta.** Preencha o template, citando a observação ou a lacuna concreta.
+5. **Resposta.** Preencha o template.
 
 ## Antes de enviar
 

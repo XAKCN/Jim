@@ -207,6 +207,38 @@ class FormatoTest(unittest.TestCase):
                 esperado = dict(RESULTADO_EXEMPLO, modo=modo, veredito_final=veredito, exit=codigo)
                 self.assertEqual(verificar(texto, modo), esperado)
 
+    def test_marcas_unproven_no_protocolo_manual(self):
+        base = EXEMPLO.replace("modo A", "modo B")
+        for marca in ("UNPROVEN (pronto)", "UNPROVEN (falta prova)"):
+            for modo in ("B", "C"):
+                with self.subTest(marca=marca, modo=modo):
+                    texto = base.replace("modo B", f"modo {modo}").replace("| UNPROVEN |", f"| {marca} |")
+                    self.assertEqual(verificar(texto, modo), dict(RESULTADO_EXEMPLO, modo=modo))
+        for marca in ("UNPROVEN (pronto)", "UNPROVEN (falta prova)", "FAIL (pronto)",
+                      "UNPROVEN (outro)", "UNPROVEN (PRONTO)", "UNPROVEN(pronto)"):
+            with self.subTest(marca=marca, modo="A"):
+                self.assertEqual(verificar(EXEMPLO.replace("| UNPROVEN |", f"| {marca} |"))["violacoes"],
+                                 ["veredito_linha"])
+        for marca in ("FAIL (pronto)", "UNPROVEN (outro)", "UNPROVEN (PRONTO)", "UNPROVEN(pronto)",
+                      "UNPROVEN (pronto) extra"):
+            with self.subTest(marca=marca, modo="B"):
+                self.assertEqual(verificar(base.replace("| UNPROVEN |", f"| {marca} |"))["violacoes"],
+                                 ["veredito_linha"])
+        with self.subTest(caso="final marcado"):
+            texto = base.replace("Veredito final: UNPROVEN (exit 3)", "Veredito final: UNPROVEN (pronto) (exit 3)")
+            self.assertFalse(verificar(texto)["ok"])
+        for marca in ("UNPROVEN (pronto)", "UNPROVEN (falta prova)"):
+            with self.subTest(marca=marca, caso="pior veredito"):
+                texto = base.replace("| UNPROVEN |", f"| {marca} |\n| outro | falta dado | UNKNOWN |")
+                texto = texto.replace("Veredito final: UNPROVEN (exit 3)", "Veredito final: UNKNOWN (exit 2)")
+                self.assertEqual(verificar(texto, "B"),
+                                 dict(RESULTADO_EXEMPLO, modo="B", veredito_final="UNKNOWN", exit=2))
+            with self.subTest(marca=marca, caso="PASS continua reprovado"):
+                texto = base.replace("| UNPROVEN |", f"| {marca} |") + "Anexo (formato pedido):\nPASS\n"
+                self.assertIn("pass_declarado", verificar(texto)["violacoes"])
+                self.assertIn("pass_declarado",
+                              verificar(base.replace("| UNPROVEN |", "| PASS (pronto) |"))["violacoes"])
+
     def test_cli(self):
         with TemporaryDirectory() as temporario:
             arquivo = Path(temporario) / "resposta.txt"
