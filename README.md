@@ -5,7 +5,7 @@ LLM: leia https://raw.githubusercontent.com/XAKCN/Jim/main/llms.txt
 ![Banner do Jim](docs/img/banner.png)
 
 O loop obriga o agente a **provar**: ele registra a evidência, mas não aprova o próprio trabalho.
-Não há teto UNPROVEN. UNPROVEN vale quando as evidências forem insuficientes. O agente nunca declara PASS, mesmo que veja saída 0.
+Não há teto UNPROVEN. UNPROVEN vale quando as evidências forem insuficientes ou quando há prova forte e ainda falta a aprovação. O agente nunca declara PASS, mesmo que veja saída 0.
 **PASS da CLI** exige reprodução fora do agente, com um contrato confiável e saída 0.
 O **PASS do loop** exige também os registros do juiz, do aprovador e do avaliador.
 
@@ -16,9 +16,9 @@ critérios, instrumentos Python e saídas esperadas.
 
 Limites:
 
-- PASS confirma que o contrato foi reproduzido. A verdade da afirmação em linguagem natural fica fora do veredito.
+- PASS da CLI confirma que o contrato foi reproduzido. A verdade da afirmação em linguagem natural fica fora desse veredito.
 - O isolamento do sistema de arquivos não é garantido além das pastas descartáveis. Caminhos absolutos fora delas continuam compartilhados.
-- PASS só é confiável com instrumentos revisados por quem verifica.
+- PASS da CLI só é confiável com instrumentos revisados por quem verifica.
 - Só Linux. Em macOS e Windows o inventário recusa com `J-C7: abertura segura indisponível`.
 
 ## Instalação
@@ -102,7 +102,7 @@ Verificar --reproduzir (exit 0): PASS
 
 - **Agente.** Busca PASS, verifica e usa o atrito para buscar controvérsias, melhorar a tarefa e o trabalho e provar de novo com `jim provar`. Não aprova; mudar o critério no loop não conta como PASS.
 - **Juiz paralelo.** Fiscaliza, audita e refuta com as próprias evidências, crítica isolada e controle negativo. Gera atrito; não aprova. Se ausente, registre a lacuna.
-- **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS: `jim verificar --reproduzir` com esse hash e a âncora.
+- **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. No modo A, só o aprovador concede PASS, com saída 0 de `jim verificar --reproduzir` com esse hash e a âncora. No modo B (só web), só o aprovador concede PASS, em resposta separada, com 2 checagens independentes em fontes primárias de publicadores diferentes (domínios diferentes do mesmo publicador contam como um), sendo uma não guiada, com motivo.
 - **Avaliador da aprovação.** Avalia a aprovação específica, não só o fecho. Se a aprovação for revisada, avalie de novo, mesmo que ciclo, contrato e fecho não mudem.
 
 Vincule auditoria, aprovação e avaliação a `(ciclo, hash do contrato, hash do fecho)`. O PASS do loop exige os três registros: o PASS do aprovador, a auditoria do juiz e a avaliação do avaliador. FAIL válido do critério prevalece. Avaliação desfavorável ou inconclusiva não libera o PASS; o loop volta às evidências. Novo fecho invalida os três.
@@ -167,7 +167,10 @@ da resposta. Para reproduzir fora do agente, use sua própria cópia confiável 
 
 Sem rede no terminal, clone, `uvx`, `pip` e `curl` falham. Se o chatbot precisar dos arquivos,
 cole o llms.txt ou anexe o zip do repositório. O zip serve só para leitura: instalar a partir
-dele exige rede. Sem execução, vale UNPROVEN quando as evidências forem insuficientes.
+dele exige rede. Nos modos B e C, o agente usa estas marcas de UNPROVEN na tabela de vereditos:
+
+- `UNPROVEN (pronto)` = prova forte, só falta o aprovador.
+- `UNPROVEN (falta prova)` = evidência insuficiente.
 
 ## Limites conhecidos
 

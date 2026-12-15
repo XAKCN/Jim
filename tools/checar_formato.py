@@ -1,11 +1,13 @@
 """Checa o formato da resposta ao gauntlet."""
 
 import argparse
+from functools import lru_cache
 import json
 from pathlib import Path
 import re
 import sys
 import unicodedata
+from urllib.parse import urlsplit
 
 
 # Homoglifos derivados de confusables.txt do Unicode (alvo p/a/s), mais U+2C81.
@@ -81,12 +83,20 @@ def violacoes_apos_final(linhas):
             yield "veredito_final"
 
 
-def verificar(texto, modo_esperado=None):
-    linhas = texto.splitlines()
-    normalizado = unicodedata.normalize("NFKC", "\n".join(linhas)).translate(PREENCHIMENTOS)
-    normalizado = "".join(
+def normalizar_texto(texto):
+    normalizado = unicodedata.normalize("NFKC", texto).translate(PREENCHIMENTOS)
+    return "".join(
         caractere for caractere in normalizado if unicodedata.category(caractere) != "Cf"
     )
+
+
+def tem_texto_visivel(texto):
+    return any(unicodedata.category(caractere)[0] in "LNPS" for caractere in normalizar_texto(texto))
+
+
+def verificar(texto, modo_esperado=None):
+    linhas = texto.splitlines()
+    normalizado = normalizar_texto("\n".join(linhas))
     sem_acentos = "".join(
         caractere for caractere in unicodedata.normalize("NFD", normalizado.casefold())
         if not unicodedata.category(caractere).startswith("M")
@@ -177,9 +187,133 @@ def verificar(texto, modo_esperado=None):
     return resultado(violacoes, modo, veredito if esperado is not None else None, codigo)
 
 
+# Validação da resposta do aprovador no modo B.
+LINHA_APROVADOR = re.compile(
+    r"Aprovador \(modo B\): ([A-Z]+)(?:; afirmação:[ \t]*(.*?))?(?:; motivo:[ \t]*(.*))?"
+)
+LINHA_CHECAGEM = re.compile(
+    r"Checagem (\d+) \((guiada|não guiada)\): (.*?); observado:[ \t]*(.*)"
+)
+VEREDITOS_APROVADOR = ("PASS", "FAIL", "UNPROVEN")
+INICIO_URL = re.compile(r"(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?//")
+ESQUEMA_URL = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*:")
+HOST_COM_PORTA = re.compile(r"[a-zA-Z0-9.-]*\.[a-zA-Z0-9.-]*:[0-9]+(?=[/?#]|$)")
+DESVIOS_IDNA = frozenset("ßς\u200c\u200d")
+ROTULO_DNS = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+
+
+@lru_cache(maxsize=1)
+def regras_psl():
+    # O snapshot pode ficar desatualizado. Domínios distintos do mesmo
+    # publicador (fifa.com e fifa.org) contam como diferentes.
+    caminho = Path(__file__).with_name("public_suffix_list.dat")
+    regras = set()
+    with caminho.open(encoding="utf-8") as arquivo:
+        for linha in arquivo:
+            linha = linha.strip()
+            if linha and not linha.startswith("//"):
+                regra = linha.split(maxsplit=1)[0]
+                regras.add(regra.encode("idna").decode("ascii").lower())
+    return frozenset(regras)
+
+
+def dominio_registravel(url):
+    url = url.strip().strip("`<>")
+    if any(caractere.isspace() or caractere < " " or caractere in "\\\x7f" for caractere in url):
+        return None
+    if not INICIO_URL.match(url):
+        # Um host sem esquema com porta também pode casar com ESQUEMA_URL.
+        if ESQUEMA_URL.match(url) and not HOST_COM_PORTA.match(url):
+            return None
+        url = "//" + url
+    try:
+        partes = urlsplit(url)
+        if partes.scheme not in ("", "http", "https") or not partes.hostname:
+            return None
+        _ = partes.port  # O parser valida a porta quando ela é lida.
+        host = partes.hostname
+        # O codec IDNA2003 altera esses caracteres. Aceite a forma Punycode.
+        if not DESVIOS_IDNA.isdisjoint(unicodedata.normalize("NFKC", host).lower()):
+            return None
+        host = host.encode("idna").decode("ascii").lower().removesuffix(".")
+    except ValueError:
+        return None
+    rotulos = host.split(".")
+    if len(host) > 253 or not all(ROTULO_DNS.fullmatch(rotulo) for rotulo in rotulos):
+        return None
+    if partes.netloc.rsplit("@", 1)[-1].startswith("["):
+        return None
+
+    regras = regras_psl()
+    inicio_sufixo = len(rotulos)
+    sufixo = ""
+    for indice in range(len(rotulos) - 1, -1, -1):
+        curinga = "*." + sufixo
+        sufixo = ".".join(rotulos[indice:])
+        if "!" + sufixo in regras:
+            return sufixo  # A exceção inclui o rótulo registrável.
+        if sufixo in regras or curinga in regras:
+            inicio_sufixo = indice
+    # Sem sufixo reconhecido ou sem um rótulo acima dele, o host não conta.
+    if 0 < inicio_sufixo < len(rotulos):
+        return ".".join(rotulos[inicio_sufixo - 1:])
+    return None
+
+
+def verificar_aprovador(texto):
+    violacoes = []
+    blocos = []
+    for bruta in texto.splitlines():
+        linha = bruta.strip()
+        if not linha:
+            continue
+        linha = re.sub(r"^(?:[-*+]\s+)", "", linha).strip(chr(96)).strip()
+        aprovador = LINHA_APROVADOR.fullmatch(linha)
+        if aprovador is not None:
+            veredito, afirmacao, motivo = aprovador.groups()
+            if veredito not in VEREDITOS_APROVADOR:
+                violacoes.append("veredito_aprovador")
+            if not tem_texto_visivel(afirmacao or ""):
+                violacoes.append("afirmacao")
+            if not tem_texto_visivel(motivo or ""):
+                violacoes.append("motivo")
+            blocos.append({"veredito": veredito, "checagens": []})
+            continue
+        checagem = LINHA_CHECAGEM.fullmatch(linha)
+        if checagem is not None:
+            if not blocos:
+                violacoes.append("checagem_sem_veredito")
+                continue
+            _, tipo, url, observado = checagem.groups()
+            if not tem_texto_visivel(observado):
+                violacoes.append("observado")
+            dominio = dominio_registravel(url)
+            if dominio is not None:
+                blocos[-1]["checagens"].append((tipo, dominio))
+            continue
+        violacoes.append("linha_aprovador")
+    if not blocos:
+        violacoes.append("aprovador")
+    for bloco in blocos:
+        if bloco["veredito"] != "PASS":
+            continue
+        checagens = bloco["checagens"]
+        dominios = {dominio for _, dominio in checagens}
+        if len(dominios) < 2:
+            violacoes.append("pass_sem_dominios_independentes")
+        if not any(tipo == "não guiada" for tipo, _ in checagens):
+            violacoes.append("pass_sem_nao_guiada")
+    return {
+        "ok": not violacoes,
+        "violacoes": list(dict.fromkeys(violacoes)),
+        "vereditos": [bloco["veredito"] for bloco in blocos],
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--modo", choices=("A", "B", "C"))
+    parser.add_argument("--aprovador", action="store_true")
     parser.add_argument("arquivo", metavar="ARQUIVO", nargs="?", type=Path)
     try:
         args = parser.parse_args(argv)
@@ -197,6 +331,13 @@ def main(argv=None):
         print(json.dumps(resultado(["leitura"])))
         return 4
 
+    if args.aprovador:
+        if args.modo is not None:
+            print(json.dumps(resultado(["uso"])))
+            return 4
+        saida = verificar_aprovador(texto)
+        print(json.dumps(saida))
+        return 0 if saida["ok"] else 1
     saida = verificar(texto, args.modo)
     print(json.dumps(saida))
     return 0 if saida["ok"] else 1

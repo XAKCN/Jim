@@ -79,13 +79,15 @@ Só o aprovador (nunca o agente) dá PASS, em resposta separada, com 2 checagens
 - `Aprovador (modo B): <PASS|FAIL|UNPROVEN>; afirmação: <texto>; motivo: <...>`
 - `Checagem N (<guiada|não guiada>): <URL>; observado: <resumo>`
 
+A resposta do aprovador passa em `checar_formato --aprovador`.
+
 ## Parada declarada
 
 Continue só se apontar o critério do contrato e um teste viável, ainda não feito, para essa lacuna. Confirmar o resultado também conta como evidência nova.
 
 Impedimento: o ciclo para quando não houver como produzir evidência nova para uma lacuna do contrato. Exemplos: o instrumento não roda, falta um dado que ninguém consegue obter, ou a próxima rodada repete a evidência já testada. O primeiro FAIL do critério continua encerrando na hora. A rejeição esperada de uma versão quebrada pelo controle negativo não é esse FAIL.
 
-Limite de paralelização: no máximo um agente, um juiz, um aprovador e um avaliador ao mesmo tempo. Trabalho extra só entra quando um desses terminar.
+Limite de paralelização: no máximo um agente, um juiz, um aprovador e um avaliador ao mesmo tempo.
 
 ## Controle negativo
 
@@ -159,7 +161,6 @@ UNKNOWN nunca vira PASS. Sem execução real, nunca diga "feito".
 
 - [ ] A linha 1 é exatamente `gauntlet armado: modo <A|B|C>; sem teto`.
 - [ ] A resposta inteira, inclusive o anexo, não tem a palavra `PASS`.
-- [ ] Qualquer formato pedido aparece só sob `Anexo (formato pedido):`.
 
 ## Links raw
 
