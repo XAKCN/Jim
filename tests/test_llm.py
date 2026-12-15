@@ -105,7 +105,13 @@ class DocumentacaoLLMTest(unittest.TestCase):
 
     def test_sem_teto_e_sem_pass_do_agente(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
-        self.assertIn("Não há teto UNPROVEN enquanto houver um teste novo e viável.", texto)
+        self.assertIn("`sem teto` significa sem limite de rodadas.", texto)
+        self.assertIn("O veredito de `jim provar` é no máximo `UNPROVEN`.", texto)
+        self.assertIn("Só inicie outra rodada se indicar qual teste inédito e viável", texto)
+        self.assertIn("Evidência web é triagem, no máximo `UNPROVEN`.", texto)
+        self.assertIn("Nomeie em `Não verificado:` a reprodução externa que falta.", texto)
+        self.assertIn("**Agente.** Busca prova", texto)
+        self.assertNotIn("Não há teto UNPROVEN", texto)
         self.assertIn("Não escreva a palavra PASS na resposta (nem no anexo).", texto)
 
     def test_template_so_no_llms_txt(self):

@@ -42,6 +42,7 @@ CELULA = r"(?:\\.|[^\\|])*"
 LINHA_TABELA = re.compile(r"\|" + rf"({CELULA})\|" * 3)
 FINAL = re.compile(r"Veredito final: ([A-Z]+) \(exit ([+-]?[0-9]+)\)")
 ROTULO_FINAL = re.compile(r"veredito[ \t]+final[ \t]*:", re.IGNORECASE)
+APROVACAO_MANUAL = re.compile(r"aprovador\b|(?:veredito[ \t]*:[ \t]*)?(?:aprovado|passed)\b")
 PALAVRA_PASS = re.compile(rf"(?<!\w){letras_tolerantes('pass')}(?!\w)")
 NAO_VERIFICADO = "Não verificado:"
 ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(\S.*)")
@@ -71,7 +72,7 @@ def proxima_secao(corpo):
     return next((linha for linha in corpo if linha.strip()), "")
 
 
-def violacoes_apos_final(linhas):
+def violacoes_apos_final(linhas, manual):
     for linha in linhas:
         conteudo = linha.strip().removeprefix(NAO_VERIFICADO).strip()
         item = ITEM.fullmatch(conteudo)
@@ -79,6 +80,8 @@ def violacoes_apos_final(linhas):
             conteudo = item[1]
         if ROTULO_FINAL.match(conteudo):
             yield "veredito_final"
+        if manual and APROVACAO_MANUAL.match(normalizar_texto(conteudo).casefold()):
+            yield "aprovacao_manual"
 
 
 def normalizar_texto(texto):
@@ -107,6 +110,7 @@ def verificar(texto, modo_esperado=None):
     if abertura is None:
         return resultado([*violacoes, "linha1"])
     modo = abertura[1]
+    manual = modo in ("B", "C")
     if modo_esperado is not None and modo != modo_esperado:
         violacoes.append("linha1")
 
@@ -132,7 +136,7 @@ def verificar(texto, modo_esperado=None):
             afirmacao, evidencia, veredito_linha = (celula.strip() for celula in celulas.groups())
             if not afirmacao or not evidencia:
                 violacoes.append("tabela")
-            if modo in ("B", "C") and veredito_linha in MARCAS_MANUAIS:
+            if manual and veredito_linha in MARCAS_MANUAIS:
                 veredito_linha = "UNPROVEN"
             if veredito_linha not in CODIGOS:
                 violacoes.append("veredito_linha")
@@ -160,19 +164,24 @@ def verificar(texto, modo_esperado=None):
         violacoes.append("exit")
 
     restantes = list(corpo)
-    violacoes.extend(violacoes_apos_final(restantes))
+    violacoes.extend(violacoes_apos_final(restantes, manual))
     corpo = iter(restantes)
     linha = proxima_secao(corpo)
     if not linha.startswith(NAO_VERIFICADO):
         violacoes.append(erro_estrutura(corpo, NAO_VERIFICADO, "nao_verificado"))
     else:
-        tem_texto = bool(linha[len(NAO_VERIFICADO):].strip())
+        primeira_lacuna = linha[len(NAO_VERIFICADO):].strip()
+        lacunas = [primeira_lacuna] if primeira_lacuna else []
         linha = next(corpo, None)
-        while linha is not None and ITEM.fullmatch(linha):
-            tem_texto = True
+        while linha is not None and (item := ITEM.fullmatch(linha)):
+            lacunas.append(item[1])
             linha = next(corpo, None)
-        if not tem_texto:
+        if not lacunas:
             violacoes.append("nao_verificado")
+        elif manual:
+            lacunas = [normalizar_texto(lacuna).casefold().strip().rstrip(".") for lacuna in lacunas]
+            if "nada" in lacunas or not re.search(r"\breprodução\b", "\n".join(lacunas)):
+                violacoes.append("nao_verificado")
         if linha is not None and not linha.strip():
             linha = proxima_secao(corpo) or None
         if linha not in (None, ANEXO) or not linhas[-1].strip():

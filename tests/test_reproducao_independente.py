@@ -689,7 +689,7 @@ class FormatoTest(unittest.TestCase):
             | trilhas distintas | duas anotações em isolamento | UNPROVEN |
 
             Veredito final: UNPROVEN (exit 3)
-            Não verificado: contrato de confiança
+            Não verificado: reprodução externa com contrato de confiança
 
             Anexo (formato pedido):
             Resultado observado (PASS).

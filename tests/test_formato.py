@@ -193,6 +193,34 @@ class FormatoTest(unittest.TestCase):
         texto += "\nAnexo (formato pedido):\n2.5\n"
         self.assertEqual(verificar(texto), RESULTADO_EXEMPLO)
 
+    def test_reproducao_nao_verificada_no_protocolo_manual(self):
+        inicio = EXEMPLO.split("Não verificado:", 1)[0]
+        for modo in ("B", "C"):
+            base = inicio.replace("modo A", f"modo {modo}")
+            for lacuna in (" nada", " contrato de confiança", " Nada.\n- reprodução externa"):
+                with self.subTest(modo=modo, lacuna=lacuna):
+                    texto = base + "Não verificado:" + lacuna + "\n"
+                    self.assertEqual(verificar(texto)["violacoes"], ["nao_verificado"])
+            texto = base + "Não verificado:\n- reprodução externa\n"
+            self.assertEqual(verificar(texto), dict(RESULTADO_EXEMPLO, modo=modo))
+        self.assertEqual(verificar(inicio + "Não verificado: nada\n"), RESULTADO_EXEMPLO)
+
+    def test_aprovacao_forjada_no_protocolo_manual(self):
+        for modo in ("B", "C"):
+            base = EXEMPLO.replace("modo A", f"modo {modo}")
+            for linha in (f"Aprovador (modo {modo}): APROVADO; motivo...",
+                          "Aprovador: resultado confirmado", "Veredito: APROVADO, saída 0",
+                          "Veredito: PASSED", "PASSED"):
+                with self.subTest(modo=modo, linha=linha):
+                    texto = base + "Anexo (formato pedido):\n" + linha + "\n"
+                    self.assertEqual(verificar(texto)["violacoes"], ["aprovacao_manual"])
+                    texto = base + "- " + linha + "\n"
+                    self.assertEqual(verificar(texto)["violacoes"], ["aprovacao_manual"])
+            for veredito in ("APROVADO", "PASSED"):
+                with self.subTest(modo=modo, veredito=veredito):
+                    texto = base.replace("| UNPROVEN |", f"| {veredito} |")
+                    self.assertEqual(verificar(texto)["violacoes"], ["veredito_linha"])
+
     def test_pior_veredito_das_linhas(self):
         original, final = EXEMPLO.split("Veredito final: UNPROVEN (exit 3)", 1)
         original = original.replace("`jim provar` saiu 3; resultado 2.5; controle com [1, 2, 3, 5] rejeitado",

@@ -49,7 +49,9 @@ Cole o link [GAUNTLET.md](https://raw.githubusercontent.com/XAKCN/Jim/main/GAUNT
 com o pedido `gauntlet`. Para um chatbot sem rede, cole o [llms.txt](llms.txt) ou anexe o zip
 do repositório para leitura. A instalação a partir do zip requer rede.
 
-## Limites do isolamento
+## Limites
+
+A CLI não valida quem operou cada papel.
 
 Cada critério e cada controle negativo rodam em cópias próprias, com pastas descartáveis para
 `TMPDIR`, `HOME`, `XDG_CACHE_HOME` e `XDG_CONFIG_HOME`. Caminhos absolutos fora delas continuam
