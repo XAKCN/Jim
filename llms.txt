@@ -1,6 +1,6 @@
 # Jim
 
-> O agente busca PASS com `jim provar`. Na resposta final, você DEVE começar pela linha 1 (`gauntlet armado: modo <A|B|C>; sem teto`). Formato pedido só sob `Anexo (formato pedido):`.
+> O agente busca PASS com `jim provar` e não aprova. Na resposta final, você DEVE começar pela linha 1 (`gauntlet armado: modo <A|B|C>; sem teto`). Formato pedido só sob `Anexo (formato pedido):`.
 
 ## Template de resposta obrigatório
 
@@ -161,7 +161,6 @@ UNKNOWN nunca vira PASS. Sem execução real, nunca diga "feito".
 
 - [ ] A linha 1 é exatamente `gauntlet armado: modo <A|B|C>; sem teto`.
 - [ ] A resposta inteira, inclusive o anexo, não tem a palavra `PASS`.
-- [ ] Qualquer formato pedido aparece só sob `Anexo (formato pedido):`.
 
 ## Links raw
 

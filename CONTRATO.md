@@ -3,7 +3,7 @@
 Jim é uma cópia enxuta, em Rust + Python, do Gauntlet Loops `v5-alpha` (repositório privado;
 tag `v5-alpha`, commit `f761213`). Ideia central: **o loop obriga o agente a provar.** O agente nunca declara PASS.
 No modo A, PASS exige saída 0 de `jim verificar --reproduzir` fora do agente.
-No modo B (só web), só o aprovador (humano ou modelo de outro laboratório) concede PASS, em resposta separada, com 2 checagens independentes em fontes primárias de domínios diferentes, sendo uma não guiada, com motivo.
+No modo B (só web), só o aprovador (humano ou modelo de outro laboratório) concede PASS, em resposta separada, com 2 checagens independentes em fontes primárias de publicadores diferentes (domínios diferentes do mesmo publicador contam como um), sendo uma não guiada, com motivo.
 Nos modos B e C, o agente usa na tabela as marcas de UNPROVEN definidas no [README](README.md).
 
 Documentos congelados por este contrato: este arquivo, `contract/jim_core.pyi` (interface),
