@@ -83,12 +83,20 @@ def violacoes_apos_final(linhas):
             yield "veredito_final"
 
 
-def verificar(texto, modo_esperado=None):
-    linhas = texto.splitlines()
-    normalizado = unicodedata.normalize("NFKC", "\n".join(linhas)).translate(PREENCHIMENTOS)
-    normalizado = "".join(
+def normalizar_texto(texto):
+    normalizado = unicodedata.normalize("NFKC", texto).translate(PREENCHIMENTOS)
+    return "".join(
         caractere for caractere in normalizado if unicodedata.category(caractere) != "Cf"
     )
+
+
+def tem_texto_visivel(texto):
+    return any(unicodedata.category(caractere)[0] in "LNPS" for caractere in normalizar_texto(texto))
+
+
+def verificar(texto, modo_esperado=None):
+    linhas = texto.splitlines()
+    normalizado = normalizar_texto("\n".join(linhas))
     sem_acentos = "".join(
         caractere for caractere in unicodedata.normalize("NFD", normalizado.casefold())
         if not unicodedata.category(caractere).startswith("M")
@@ -184,10 +192,13 @@ LINHA_APROVADOR = re.compile(
     r"Aprovador \(modo B\): ([A-Z]+)(?:; afirmação:[ \t]*(.*?))?(?:; motivo:[ \t]*(.*))?"
 )
 LINHA_CHECAGEM = re.compile(
-    r"Checagem (\d+) \((guiada|não guiada)\): (.*?); observado: (.*)"
+    r"Checagem (\d+) \((guiada|não guiada)\): (.*?); observado:[ \t]*(.*)"
 )
 VEREDITOS_APROVADOR = ("PASS", "FAIL", "UNPROVEN")
 INICIO_URL = re.compile(r"(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?//")
+ESQUEMA_URL = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*:")
+HOST_COM_PORTA = re.compile(r"[a-zA-Z0-9.-]*\.[a-zA-Z0-9.-]*:[0-9]+(?=[/?#]|$)")
+DESVIOS_IDNA = frozenset("ßς\u200c\u200d")
 ROTULO_DNS = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
@@ -208,9 +219,23 @@ def regras_psl():
 
 def dominio_registravel(url):
     url = url.strip().strip("`<>")
+    if any(caractere.isspace() or caractere < " " or caractere in "\\\x7f" for caractere in url):
+        return None
+    if not INICIO_URL.match(url):
+        # Um host sem esquema com porta também pode casar com ESQUEMA_URL.
+        if ESQUEMA_URL.match(url) and not HOST_COM_PORTA.match(url):
+            return None
+        url = "//" + url
     try:
-        partes = urlsplit(url if INICIO_URL.match(url) else "//" + url)
-        host = (partes.hostname or "").encode("idna").decode("ascii").lower().removesuffix(".")
+        partes = urlsplit(url)
+        if partes.scheme not in ("", "http", "https") or not partes.hostname:
+            return None
+        _ = partes.port  # O parser valida a porta quando ela é lida.
+        host = partes.hostname
+        # O codec IDNA2003 altera esses caracteres. Aceite a forma Punycode.
+        if not DESVIOS_IDNA.isdisjoint(unicodedata.normalize("NFKC", host).lower()):
+            return None
+        host = host.encode("idna").decode("ascii").lower().removesuffix(".")
     except ValueError:
         return None
     rotulos = host.split(".")
@@ -248,9 +273,9 @@ def verificar_aprovador(texto):
             veredito, afirmacao, motivo = aprovador.groups()
             if veredito not in VEREDITOS_APROVADOR:
                 violacoes.append("veredito_aprovador")
-            if not (afirmacao or "").strip():
+            if not tem_texto_visivel(afirmacao or ""):
                 violacoes.append("afirmacao")
-            if not (motivo or "").strip():
+            if not tem_texto_visivel(motivo or ""):
                 violacoes.append("motivo")
             blocos.append({"veredito": veredito, "checagens": []})
             continue
@@ -260,9 +285,11 @@ def verificar_aprovador(texto):
                 violacoes.append("checagem_sem_veredito")
                 continue
             _, tipo, url, observado = checagem.groups()
-            if not observado.strip():
+            if not tem_texto_visivel(observado):
                 violacoes.append("observado")
-            blocos[-1]["checagens"].append((tipo, dominio_registravel(url)))
+            dominio = dominio_registravel(url)
+            if dominio is not None:
+                blocos[-1]["checagens"].append((tipo, dominio))
             continue
         violacoes.append("linha_aprovador")
     if not blocos:
@@ -271,7 +298,7 @@ def verificar_aprovador(texto):
         if bloco["veredito"] != "PASS":
             continue
         checagens = bloco["checagens"]
-        dominios = {dominio for _, dominio in checagens if dominio}
+        dominios = {dominio for _, dominio in checagens}
         if len(dominios) < 2:
             violacoes.append("pass_sem_dominios_independentes")
         if not any(tipo == "não guiada" for tipo, _ in checagens):

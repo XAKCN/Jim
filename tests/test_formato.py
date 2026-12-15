@@ -295,6 +295,15 @@ class AprovadorModoBTest(unittest.TestCase):
                             "Checagem 2 (guiada): https://www.cbf.com.br/selecao; observado: quinto título")
         self.assertEqual(saida["violacoes"], ["pass_sem_nao_guiada"])
 
+    def test_nao_guiada_sem_dominio_registravel(self):
+        for url in ("", "https://localhost", "mailto:a@fifa.com", "data:a@cbf.com.br"):
+            with self.subTest(url=url):
+                saida = self.checar(self.PASS_COM_MOTIVO, self.FIFA_PT,
+                                    self.CBF.replace("não guiada", "guiada"),
+                                    f"Checagem 3 (não guiada): {url}; observado: x")
+                self.assertFalse(saida["ok"])
+                self.assertEqual(saida["violacoes"], ["pass_sem_nao_guiada"])
+
     def test_pass_com_uma_checagem(self):
         self.assertIn("pass_sem_dominios_independentes", self.checar(self.PASS_COM_MOTIVO, self.CBF)["violacoes"])
 
@@ -307,25 +316,35 @@ class AprovadorModoBTest(unittest.TestCase):
                 self.assertEqual(self.checar(f"Aprovador (modo B): {veredito}; afirmação: x")["violacoes"], ["motivo"])
 
     def test_motivo_vazio_no_pass(self):
-        for motivo in ("", "   "):
+        for motivo in ("", "   ", "\u200b", "\u3164", "\ufeff", "\u00ad"):
             with self.subTest(motivo=motivo):
                 saida = self.checar(f"Aprovador (modo B): PASS; afirmação: x; motivo:{motivo}",
                                     self.FIFA_PT, self.CBF)
+                self.assertFalse(saida["ok"])
                 self.assertEqual(saida["violacoes"], ["motivo"])
 
     def test_afirmacao_vazia_no_pass(self):
-        for afirmacao in ("", "   "):
+        for afirmacao in ("", "   ", "\u200b", "\u3164"):
             with self.subTest(afirmacao=afirmacao):
                 saida = self.checar(f"Aprovador (modo B): PASS; afirmação:{afirmacao}; motivo: m",
                                     self.FIFA_PT, self.CBF)
                 self.assertEqual(saida["violacoes"], ["afirmacao"])
+
+    def test_observado_vazio_no_pass(self):
+        for observado in ("", "   ", "\u200b", "\u3164"):
+            with self.subTest(observado=observado):
+                saida = self.checar(self.PASS_COM_MOTIVO, self.FIFA_PT,
+                                    f"Checagem 2 (não guiada): cbf.com.br; observado: {observado}")
+                self.assertFalse(saida["ok"])
+                self.assertEqual(saida["violacoes"], ["observado"])
 
     def test_independencia_pelo_dominio_registravel(self):
         casos = (
             ("exemplo.com.br", "outro.com.br", []),
             ("a.exemplo.com.br", "b.exemplo.com.br", ["pass_sem_dominios_independentes"]),
             ("a.foo.ck", "b.bar.ck", []),  # Com *.ck, foo.ck e bar.ck são sufixos públicos.
-            ("foo.ck", "bar.ck", ["pass_sem_dominios_independentes"]),
+            ("foo.ck", "bar.ck", ["pass_sem_dominios_independentes", "pass_sem_nao_guiada"]),
+            ("fußball.de", "xn--fuball-cta.de", ["pass_sem_dominios_independentes"]),
         )
         for primeiro, segundo, violacoes in casos:
             with self.subTest(primeiro=primeiro, segundo=segundo):
@@ -378,6 +397,12 @@ class AprovadorModoBTest(unittest.TestCase):
             ("www.exemplo.blogspot.com", "exemplo.blogspot.com"),
             ("www.exemplo.公司.cn", "exemplo.xn--55qx5d.cn"),
             ("www.exemplo.xn--55qx5d.cn", "exemplo.xn--55qx5d.cn"),
+            ("fußball.de", None),
+            ("xn--fuball-cta.de", "xn--fuball-cta.de"),
+            ("mailto:a@fifa.com", None),
+            ("data:a@cbf.com.br", None),
+            ("ftp://fifa.com", None),
+            ("https:a@fifa.com", None),
             ("foo.ck", None),
             ("com.br", None),
             ("https://127.0.0.1:443", None),
