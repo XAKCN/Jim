@@ -171,7 +171,11 @@ dele exige rede. Sem execução, vale UNPROVEN quando as evidências forem insuf
 
 ## Limites conhecidos
 
-O núcleo compara só o inventário inicial e o final da cópia, então um critério que altera um arquivo e outro que restaura o original antes do fim não são detectados (ver [#25](https://github.com/XAKCN/Jim/issues/25)).
+Cada critério e cada controle negativo rodam em cópias próprias, com pastas descartáveis
+separadas para `TMPDIR`, `HOME`, `XDG_CACHE_HOME` e `XDG_CONFIG_HOME`. Se um critério altera
+ou apaga um arquivo do inventário, o Jim guarda o primeiro inventário divergente para o núcleo
+conferir. Uma alteração desfeita pelo próprio instrumento antes de terminar ainda pode passar
+despercebida.
 
 ## Links
 

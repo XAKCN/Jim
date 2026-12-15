@@ -213,9 +213,11 @@ def executar(args):
         raise ErroUso(f"J-CLI: diretório de --raiz não encontrado: {str(args.raiz.absolute())!r}") from None
     if not raiz.is_dir():
         raise ErroUso(f"J-CLI: --raiz não é um diretório: {str(raiz)!r}")
-    contrato = (args.contrato or raiz / "jim.json").resolve()
-    fecho = (args.fecho or raiz / ".jim" / "fecho.json").resolve()
+    # A releitura das entradas deve observar também uma troca de symlink.
+    contrato = (args.contrato or raiz / "jim.json").absolute()
+    fecho = args.fecho or raiz / ".jim" / "fecho.json"
     if args.comando == "provar":
+        fecho = fecho.resolve()
         cadeia = (args.cadeia or raiz / ".jim" / "cadeia.jsonl").resolve()
         resultado = fluxo.provar(
             raiz, contrato, fecho, cadeia,

@@ -1,6 +1,6 @@
 """Observa a execução dos instrumentos e de seus controles."""
 
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, ExitStack, nullcontext
 import os
 from pathlib import Path
 import subprocess
@@ -9,7 +9,9 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 
 from . import _core
-from .arquivos import ErroArquivos, caminho_regular
+from .arquivos import ErroArquivos, caminho_regular, inventariar_restantes
+
+_PASTAS = ("TMPDIR", "HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME")
 
 
 @contextmanager
@@ -37,15 +39,21 @@ def executar(copia, comando, timeout_s, ambiente=None):
     instrumento = comando[0]
     if instrumento.startswith("-") or caminho_regular(copia, instrumento) is None:
         raise ErroArquivos(f"R-3.13: instrumento indisponível na cópia: {instrumento!r}")
+    ambiente = dict(os.environ if ambiente is None else ambiente, PYTHONDONTWRITEBYTECODE="1")
     try:
-        processo = subprocess.run(
-            [sys.executable, "-B", *comando],
-            cwd=copia,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            env=dict(os.environ if ambiente is None else ambiente, PYTHONDONTWRITEBYTECODE="1"),
-            timeout=timeout_s,
-        )
+        # Cada controle e cada execução principal têm seus próprios caches.
+        with ExitStack() as pastas:
+            for nome in _PASTAS:
+                pasta = TemporaryDirectory(dir=copia.parent, prefix=f"jim-{nome}-")
+                ambiente[nome] = pastas.enter_context(pasta)
+            processo = subprocess.run(
+                [sys.executable, "-B", *comando],
+                cwd=copia,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                env=ambiente,
+                timeout=timeout_s,
+            )
     except subprocess.TimeoutExpired:
         return {"exit_code": 124, "stdout": "", "stderr": "R-5.3: timeout do instrumento"}
     try:
@@ -80,17 +88,23 @@ def executar_controles(copia, inventario, criterio, timeout_s, ambiente=None):
 
 def executar_criterios(copia, inventario, contrato, ambiente=None):
     execucoes = []
-    tem_controles = any("controles_negativos" in criterio for criterio in contrato["criterios"].values())
-    with (copiar(copia, inventario) if tem_controles else nullcontext((copia, inventario))) as (origem, _):
-        for nome, criterio in contrato["criterios"].items():
-            timeout_s = criterio.get("timeout_s", 900)
-            execucao = {"criterio": nome, "comando": ["python", *criterio["comando"]]}
-            if "controles_negativos" in criterio:
-                execucao["controles_negativos"] = list(
-                    executar_controles(origem, inventario, criterio, timeout_s, ambiente=ambiente)
-                )
+    depois = inventario
+    criterios = contrato["criterios"]
+    for nome, criterio in criterios.items():
+        timeout_s = criterio.get("timeout_s", 900)
+        execucao = {"criterio": nome, "comando": ["python", *criterio["comando"]]}
+        if "controles_negativos" in criterio:
+            execucao["controles_negativos"] = list(
+                executar_controles(copia, inventario, criterio, timeout_s, ambiente=ambiente)
+            )
+        # Com vários critérios, a cópia de origem nunca executa instrumentos.
+        contexto = copiar(copia, inventario) if len(criterios) > 1 else nullcontext((copia, inventario))
+        with contexto as (trabalho, _):
             inicio = monotonic()
-            execucao.update(executar(copia, criterio["comando"], timeout_s, ambiente=ambiente))
+            execucao.update(executar(trabalho, criterio["comando"], timeout_s, ambiente=ambiente))
             execucao["duracao_s"] = monotonic() - inicio
             execucoes.append(execucao)
-    return execucoes
+            # O fecho comporta um inventário posterior. Preserve a primeira divergência.
+            if depois == inventario:
+                depois = inventariar_restantes(trabalho, inventario)
+    return execucoes, depois

@@ -7,13 +7,11 @@ from .arquivos import (
     ErroArquivos,
     PadraoSemArquivos,
     gravar_atomico,
-    inventariar_restantes,
     resolver_arquivos,
 )
 from .executor import copiar, executar_criterios
 
 _ORDEM_VEREDITOS = ("PASS", "UNPROVEN", "UNKNOWN", "FAIL")
-_PASTAS_REPRODUCAO = ("TMPDIR", "HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME")
 
 
 def ler_contrato(caminho):
@@ -27,7 +25,8 @@ def ler_contrato(caminho):
 
 
 def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None):
-    dados = ler_contrato(contrato)
+    origem_contrato = contrato.resolve()
+    dados = ler_contrato(origem_contrato)
     documento = _core.json_estrito(dados)
     caminhos = resolver_arquivos(raiz, documento)
     try:
@@ -37,20 +36,19 @@ def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None)
             ao_rejeitar(erro, documento, caminhos)
         raise
     try:
-        relativo = contrato.relative_to(raiz).as_posix()
+        relativo = origem_contrato.relative_to(raiz).as_posix()
     except ValueError:
         raise ErroArquivos("R-3.13: contrato fora da raiz do candidato") from None
     _core.validar_caminho(relativo)
 
     saidas = {fecho, cadeia, registro.caminho_trava(cadeia).resolve()}
-    entradas = {contrato, *(raiz / p for p in caminhos)}
+    entradas = {origem_contrato, *(raiz / p for p in caminhos)}
     if len(saidas) != 3 or saidas & entradas:
         raise ErroArquivos("R-3.13: arquivos de saída conflitam com o candidato ou entre si")
 
     inventario = _core.inventariar(str(raiz), caminhos)
     with copiar(raiz, inventario) as (copia, executados):
-        execucoes = executar_criterios(copia, executados, documento)
-        depois = inventariar_restantes(copia, caminhos)
+        execucoes, depois = executar_criterios(copia, executados, documento)
     montado = _core.montar_fecho(
         dados, relativo, execucoes, executados, depois,
         _core.sha256_hex(ler_contrato(contrato)), {},
@@ -84,14 +82,11 @@ def observar_atuais(raiz, dados):
 def reproduzir_em(copia, antes, documento):
     ambiente = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     ambiente.pop("PYTHONHASHSEED", None)
-    for nome in _PASTAS_REPRODUCAO:
-        pasta = copia.parent / nome
-        pasta.mkdir()
-        ambiente[nome] = str(pasta)
+    execucoes, depois = executar_criterios(copia, antes, documento, ambiente=ambiente)
     return {
         "inventario_antes": antes,
-        "execucoes": executar_criterios(copia, antes, documento, ambiente=ambiente),
-        "inventario_depois": inventariar_restantes(copia, antes),
+        "execucoes": execucoes,
+        "inventario_depois": depois,
     }
 
 
@@ -122,10 +117,16 @@ def verificar(raiz, contrato, fecho, ancora, reproduzir, contrato_sha256=None):
     for _ in range(2):
         with copiar(raiz, inventario) as (copia, antes):
             reproducao = reproduzir_em(copia, antes, documento)
-            _, atuais = observar_atuais(raiz, dados_contrato)
-            resultados.append(_core.verificar_fecho(dados_fecho, dados_contrato, atuais,
-                                                    reproducao, ancora))
-            observacoes.append(reproducao["execucoes"])
+        # TMPDIR pode estar dentro da raiz abrangida pelos globs do contrato.
+        _, atuais = observar_atuais(raiz, dados_contrato)
+        fecho_atual = fecho.read_bytes()
+        contrato_atual = ler_contrato(contrato)
+        resultados.append(_core.verificar_fecho(fecho_atual, contrato_atual, atuais,
+                                                reproducao, ancora))
+        observacoes.append(reproducao["execucoes"])
+        # Uma alteração durante a execução invalida a checagem preliminar.
+        if fecho_atual != dados_fecho or contrato_atual != dados_contrato or atuais != inventario:
+            break
 
     pior = max(resultados, key=lambda resultado: _ORDEM_VEREDITOS.index(resultado["veredito"]))
     if pior["veredito"] == "UNPROVEN":

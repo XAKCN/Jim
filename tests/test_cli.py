@@ -323,6 +323,33 @@ class CLIPontaAPontaTest(unittest.TestCase):
                 saida = json.loads(processo.stdout)
                 self.assertEqual(saida["veredito"], "FAIL")
 
+    def test_criterio_nao_mede_mutacao_que_outro_restaura(self):
+        (self.raiz / "gravar.py").write_text(
+            'import sys\nfrom pathlib import Path\n'
+            'Path("valor.txt").write_text(sys.argv[1], encoding="utf-8")\n'
+            'print(\'{"ok": true}\')\n',
+            encoding="utf-8",
+        )
+        gravar = {"aceitos": ["execucao"], "severidade": "alta",
+                  "reprova": "falha ao gravar", "esperado": {"ok": True}}
+        for com_controle in (True, False):
+            with self.subTest(com_controle=com_controle):
+                dobro = dict(CONTRATO["criterios"]["dobro"], esperado={"dobro": 10})
+                if not com_controle:
+                    del dobro["controles_negativos"]
+                    dobro["severidade"] = "alta"
+                preparar(self.raiz, {**CONTRATO, "criterios": {
+                    "a_muta": dict(gravar, comando=["gravar.py", "5\n"]),
+                    "b_dobro": dobro,
+                    "c_restaura": dict(gravar, comando=["gravar.py", "2\n"]),
+                }})
+                self.assertEqual(self.rodar("provar", codigo=1)["veredito"], "FAIL")
+                fecho = _core.json_estrito((self.raiz / ".jim" / "fecho.json").read_bytes())
+                self.assertEqual(fecho["execucoes"][1]["saida"], {"dobro": 4})
+                self.assertEqual(fecho["arquivos_depois"]["valor.txt"], sha256(b"5\n").hexdigest())
+                self.assertEqual((self.raiz / "valor.txt").read_bytes(), b"2\n")
+                self.assertEqual(self.rodar("verificar", *self.opcoes_reproducao(), codigo=1)["veredito"], "FAIL")
+
     def test_stderr_fechado_nao_polui_stdout(self):
         def chamar_sem_stderr(*args):
             return subprocess.run(

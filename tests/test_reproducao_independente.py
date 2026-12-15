@@ -316,11 +316,60 @@ class ReproducaoIndependenteTest(unittest.TestCase):
     def test_cache_dois_niveis_acima_de_tmpdir(self):
         self.verificar_cache_descartavel("../..", variavel="TMPDIR")
 
+    def test_glob_recursivo_nao_inclui_a_propria_reproducao(self):
+        self.ambiente["TMPDIR"] = str(self.raiz)
+        contrato = _core.json_estrito(self.contrato.read_bytes())
+        contrato["arquivos"] = ["**/*.py"]
+        for caminho in (self.contrato, self.confiavel):
+            caminho.write_bytes(_core.json_canonico(contrato))
+        # Só o caminho no log muda entre as reproduções. A árvore continua a mesma.
+        self.sonda.write_text("import os\nprint(os.getcwd())\n" + CAPTURA, encoding="utf-8")
+        self.provar()
+        self.codigo(self.verificar(), 3, "J-N3")
+        (self.raiz / "extra.py").touch()
+        self.codigo(self.verificar(), 1, "R-3.13")
+
     def test_cache_dois_niveis_acima_de_home(self):
         self.verificar_cache_descartavel("../..", variavel="HOME")
 
     def test_cache_no_pai_do_controle_negativo(self):
         self.verificar_cache_descartavel("..", com_controle=True)
+
+    def test_cache_de_controle_ou_criterio_nao_alimenta_a_medicao(self):
+        self.sonda.write_text(dedent(f'''\
+            import json, os, sys
+            from pathlib import Path
+
+            marcas = [Path(os.environ[nome]) / "cache-jim" for nome in {PASTAS!r}]
+            controle = Path("modo.txt").read_text() == "controle"
+            if controle or "preparar" in sys.argv:
+                for marca in marcas:
+                    marca.touch()
+                estado = "outro"
+            elif Path({str(self.rastro)!r}).exists() and not any(m.exists() for m in marcas):
+                estado = "ruim"
+            else:
+                estado = "bom"
+            print(json.dumps({{"estado": estado}}))
+            '''), encoding="utf-8")
+        for origem in ("controle", "criterio"):
+            with self.subTest(origem=origem):
+                self.definir_contrato({"estado": "bom"}, com_controle=True)
+                if origem == "criterio":
+                    contrato = _core.json_estrito(self.contrato.read_bytes())
+                    medir = contrato["criterios"]["trilhas"]
+                    del medir["controles_negativos"]
+                    contrato["criterios"]["a_prepara"] = dict(
+                        medir, comando=["captura.py", "preparar"], esperado={"estado": "outro"})
+                    for caminho in (self.contrato, self.confiavel):
+                        caminho.write_bytes(_core.json_canonico(contrato))
+                self.rastro.unlink(missing_ok=True)
+                self.provar()
+                self.rastro.touch()
+                # Uma medição sem cache agora contradiz o fecho anterior.
+                self.codigo(self.verificar(), 1, "J-P4")
+                self.provar(codigo=1)
+                self.assertFalse(any((Path(self.ambiente[p]) / "cache-jim").exists() for p in PASTAS))
 
     def test_cache_no_diretorio_pai_nao_atravessa_reproducoes(self):
         self.sonda.write_text(dedent(f'''\
@@ -452,6 +501,74 @@ class ReproducaoIndependenteTest(unittest.TestCase):
     def test_ancora_errada(self):
         self.provar()
         self.codigo(self.verificar(hash_contrato=None, reproduzir=False, ancora="0" * 64), 1, "J-V1")
+
+    def alterar_durante_reproducao(self, caminho, rodada):
+        self.rastro.unlink(missing_ok=True)
+        self.sonda.write_text(CAPTURA + dedent(f'''\
+            from pathlib import Path
+
+            rastro = Path({str(self.rastro)!r})
+            if rastro.exists():
+                with rastro.open("ab") as registro:
+                    registro.write(b"x")
+                if rastro.stat().st_size == {rodada}:
+                    with Path({str(caminho)!r}).open("ab") as arquivo:
+                        arquivo.write(b" ")
+            '''), encoding="utf-8")
+        self.provar()
+        self.rastro.touch()
+        return self.verificar()
+
+    def test_bytes_ancorados_mudam_durante_reproducao(self):
+        for caminho, motivo in ((self.fecho, "J-V1"), (self.confiavel, "R-2.5")):
+            for rodada in (1, 2):
+                with self.subTest(arquivo=caminho.name, rodada=rodada):
+                    self.confiavel.write_bytes(self.contrato.read_bytes())
+                    processo = self.alterar_durante_reproducao(caminho, rodada)
+                    self.codigo(processo, 1, motivo)
+                    self.assertEqual(_core.json_estrito(processo.stdout)["veredito"], "FAIL")
+                    self.assertEqual(self.rastro.read_bytes(), b"x" * rodada)
+
+    def test_deriva_da_raiz_na_primeira_reproducao_preserva_falha(self):
+        processo = self.alterar_durante_reproducao(self.modulo, 1)
+        self.codigo(processo, 1, "R-2.21")
+        self.assertEqual(_core.json_estrito(processo.stdout)["veredito"], "FAIL")
+        self.assertEqual(self.rastro.read_bytes(), b"x")
+
+    def preparar_troca_de_atalho(self):
+        atalho = self.raiz / "entrada.json"
+        outro = self.raiz / "outro.json"
+        outro.write_bytes(self.contrato.read_bytes() + b" ")
+        self.sonda.write_text(CAPTURA + dedent(f'''\
+            from pathlib import Path
+
+            entrada = Path({str(atalho)!r})
+            if entrada.is_symlink():
+                entrada.unlink()
+                entrada.symlink_to({str(outro)!r})
+            '''), encoding="utf-8")
+        return atalho
+
+    def test_provar_rele_contrato_pelo_atalho_informado(self):
+        atalho = self.preparar_troca_de_atalho()
+        atalho.symlink_to(self.contrato)
+        processo = self.rodar("provar", "--raiz", self.raiz, "--contrato", atalho)
+        self.codigo(processo, 1)
+        contrato = _core.json_estrito(self.fecho.read_bytes())["contrato"]
+        self.assertEqual(contrato["sha256"], digest(self.contrato))
+        self.assertEqual(contrato["sha256_depois"], digest(atalho))
+
+    def test_verificar_rele_contrato_e_fecho_pelos_atalhos_informados(self):
+        atalho = self.preparar_troca_de_atalho()
+        self.provar()
+        for alvo, motivo in ((self.confiavel, "R-2.5"), (self.fecho, "J-V1")):
+            with self.subTest(arquivo=alvo.name):
+                atalho.unlink(missing_ok=True)
+                atalho.symlink_to(alvo)
+                contrato = atalho if alvo == self.confiavel else self.confiavel
+                fecho = atalho if alvo == self.fecho else self.fecho
+                processo = self.rodar(*self.argumentos_verificar(contrato=contrato), "--fecho", fecho)
+                self.codigo(processo, 1, motivo)
 
     def test_integridade_antes_de_reproduzir(self):
         self.registrar_execucao()
