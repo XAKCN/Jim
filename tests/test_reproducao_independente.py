@@ -681,7 +681,7 @@ class FormatoTest(unittest.TestCase):
     def test_resposta_com_pass_entre_parenteses(self):
         checador = Path(__file__).resolve().parents[1] / "tools" / "checar_formato.py"
         resposta = dedent('''\
-            gauntlet armado: modo C; sem teto
+            gauntlet armado: modo B; sem teto
             Afirmação: cada anotação começa uma trilha.
 
             | afirmação | evidência | veredito |

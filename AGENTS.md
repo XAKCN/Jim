@@ -1,6 +1,6 @@
 # Agentes no Jim
 
-Registre a evidência com `jim provar` conforme [llms.txt](llms.txt).
+Em terminal, registre a evidência com `jim provar` conforme [llms.txt](llms.txt).
 Ao receber `gauntlet`, abra [llms.txt](llms.txt) e responda com o template dele.
 Sem `gauntlet` no pedido, o template não se aplica.
 

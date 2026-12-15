@@ -46,8 +46,14 @@ python -B demo/rodar.py
 ## Uso num chatbot
 
 Cole o link [GAUNTLET.md](https://raw.githubusercontent.com/XAKCN/Jim/main/GAUNTLET.md)
-com o pedido `gauntlet`. Para um chatbot sem rede, cole o [llms.txt](llms.txt) ou anexe o zip
+com o pedido `gauntlet`. Também é possível colar o [llms.txt](llms.txt) ou anexar o zip
 do repositório para leitura. A instalação a partir do zip requer rede.
+
+O modo A usa o terminal. Só `jim verificar --reproduzir`, rodado fora do agente,
+pode emitir PASS.
+
+O modo B usa só a web para triagem, com resultado no máximo
+`UNPROVEN` e indicação da reprodução externa que falta.
 
 ## Limites
 

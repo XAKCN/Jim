@@ -34,7 +34,7 @@ def letras_tolerantes(palavra):
     return "".join(f"[{HOMOGLIFOS.get(letra, letra)}]" for letra in palavra)
 
 
-ABERTURA = re.compile(r"gauntlet armado: modo ([ABC]); sem teto")
+ABERTURA = re.compile(r"gauntlet armado: modo ([AB]); sem teto")
 AFIRMACAO = "Afirmação: "
 CABECALHO = "| afirmação | evidência | veredito |"
 SEPARADOR = "|---|---|---|"
@@ -56,12 +56,6 @@ REPRODUCAO_PENDENTE = re.compile(
 PENDENCIA_NEGADA = re.compile(
     r"\b(?:(?:não|nada)[ \t]+falta|(?:sem|nenhuma)[ \t]+pendências?|"
     r"reprodução[ \t]+externa[ \t]+não[ \t]+(?:está[ \t]+)?pendente)\b"
-)
-REPRODUCAO_CONCLUIDA = re.compile(
-    r"\breprodução(?:[ \t]+externa)?(?:[ \t]+fora do agente)?[ \t]+(?:já[ \t]+)?"
-    r"(?:(?:(?:foi|está)[ \t]+)?(?:feita|realizada|executada|concluída)|ocorreu|aconteceu)\b"
-    r"|\bjá[ \t]+(?:(?:foi|está)[ \t]+(?:feita|realizada|executada|concluída)|ocorreu|aconteceu)"
-    r"[ \t]+(?:a[ \t]+)?reprodução\b"
 )
 ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(\S.*)")
 ANEXO = "Anexo (formato pedido):"
@@ -151,7 +145,7 @@ def verificar(texto, modo_esperado=None):
     if abertura is None:
         return resultado([*violacoes, "linha1"])
     modo = abertura[1]
-    manual = modo in ("B", "C")
+    manual = modo == "B"
     if modo_esperado is not None and modo != modo_esperado:
         violacoes.append("linha1")
 
@@ -233,8 +227,7 @@ def verificar(texto, modo_esperado=None):
                          for clausula in re.split(r"[;.]", lacuna)]
             if ("nada" in clausulas
                     or not any(REPRODUCAO_PENDENTE.match(clausula) for clausula in clausulas)
-                    or any(PENDENCIA_NEGADA.search(clausula) or REPRODUCAO_CONCLUIDA.search(clausula)
-                           for clausula in clausulas)):
+                    or any(PENDENCIA_NEGADA.search(clausula) for clausula in clausulas)):
                 violacoes.append("nao_verificado")
         if linha is not None and not linha.strip():
             linha = proxima_secao(corpo) or None
@@ -246,7 +239,7 @@ def verificar(texto, modo_esperado=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--modo", choices=("A", "B", "C"))
+    parser.add_argument("--modo", choices=("A", "B"))
     parser.add_argument("arquivo", metavar="ARQUIVO", nargs="?", type=Path)
     try:
         args = parser.parse_args(argv)

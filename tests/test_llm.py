@@ -29,9 +29,9 @@ class DocumentacaoLLMTest(unittest.TestCase):
         texto = dados.decode("utf-8")
         for trecho in (
             "## Antes de enviar",
-            "gauntlet armado: modo <A|B|C>; sem teto",
+            "gauntlet armado: modo <A|B>; sem teto",
             "gauntlet armado: modo A; sem teto", "UNPROVEN",
-            "Modo A", "Modo B", "Modo C", "uvx --from git+https://github.com/XAKCN/Jim",
+            "Modo A (terminal)", "Modo B (só web)", "uvx --from git+https://github.com/XAKCN/Jim",
             SONDA_HTTP,
             "| 0 | PASS |", "| 1 | FAIL |", "| 2 | UNKNOWN |", "| 3 | UNPROVEN |",
             "| 4 | Erro sem veredito |",
@@ -49,19 +49,13 @@ class DocumentacaoLLMTest(unittest.TestCase):
         self.assertEqual(primeira_secao, "## Template de resposta obrigatório")
         self.assertRegex(texto, r"(?m)^\| 1 \| FAIL \| .*reprodução que cobre o fecho.*resultado ou controle negativo")
         self.assertRegex(texto, r"(?m)^\| 3 \| UNPROVEN \| .*incompleta ou sem cobrir o fecho \(J-P2/J-P3\)")
-        self.assertRegex(texto, r"(?m)^\| 3 \| UNPROVEN \| .*reproduções aceitas pelo núcleo divergem entre si \(J-N3\)")
+        self.assertRegex(texto, r"(?m)^\| 3 \| UNPROVEN \| .*duas aceitas no núcleo divergem \(J-N3\)")
+        self.assertRegex(texto, r"(?m)^\| 3 \| UNPROVEN \| .*J-N2 sai sem JSON antes do gate se o hash externo do contrato diverge")
 
-    def test_modos_classificam_codigo_http(self):
+    def test_sonda_http_para_instalacao(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
-        with self.subTest(regra="comando antigo"):
-            self.assertNotIn(SONDA_HTTP_ANTIGA, texto, "Remova a sonda de cabeçalhos")
-        for modo, regra in (
-            ("A", r"\bqualquer\b.*\bHTTP\b"),
-            ("C", r"(?:\b000\b.*\bou\b.*falh|falh.*\bou\b.*\b000\b)"),
-        ):
-            with self.subTest(modo=modo):
-                achou = re.search(rf"(?im)^(?=.*\bmodo {modo}\b)(?=.*{regra})", texto)
-                self.assertIsNotNone(achou, f"Falta a regra do modo {modo} para a sonda HTTP")
+        self.assertNotIn(SONDA_HTTP_ANTIGA, texto, "Remova a sonda de cabeçalhos")
+        self.assertRegex(texto, r"(?m)^Para instalar.*sonde uma vez:.*Qualquer código HTTP")
 
     def test_llms_explica_r34_e_rejeicao(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
@@ -122,7 +116,7 @@ class DocumentacaoLLMTest(unittest.TestCase):
         template = trecho[1].split("\n## ", 1)[0]
         for rotulo in ("Afirmação:", "Veredito final:", "Não verificado:", "Anexo (formato pedido):"):
             self.assertIn(rotulo, template)
-        self.assertRegex(template, r"(?m)^6\. `Não verificado:`.*Em B/C, .+`falta reprodução externa`"
+        self.assertRegex(template, r"(?m)^6\. `Não verificado:`.*Em B, .+`falta reprodução externa`"
                                    r" ou `reprodução externa pendente`[^\n]*sem negação")
 
     def test_sem_teto_e_sem_pass_do_agente(self):

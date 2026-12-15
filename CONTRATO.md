@@ -109,14 +109,14 @@ Nunca escreve "PASS" que `_core` não devolveu.
    na integridade): copia os caminhos de `fecho.arquivos` para temporário novo, mede
    `inventario_antes`, roda como em `provar`, mede `inventario_depois` e chama
    `verificar_fecho(..., reproducao)`. Só aqui pode sair PASS.
-   Com `--reproduzir`, PASS exige `--contrato-sha256` informado por fora, `--ancora` e duas reproduções independentes idênticas (ver C0-11). A CLI apenas combina os vereditos do núcleo. Sem essas condições, o máximo é UNPROVEN (exit 3).
+   Com `--reproduzir`, PASS exige `--contrato-sha256` informado por fora, `--ancora` e duas reproduções independentes idênticas (ver C0-11). A CLI apenas combina os vereditos do núcleo, exceto na saída antecipada J-N2 (C0-11). Sem essas condições, o máximo é UNPROVEN (exit 3).
 5. Imprime a `Verificacao` em JSON canônico.
 
 **`jim cadeia verificar ARQ [--ancora N:HEX]`**: `verificar_cadeia`; sai 0 se íntegra e
 ancorada, 3 se íntegra sem âncora, 1 nos demais. **`jim --version`**: `jim 0.1.0`.
 
-**Códigos de saída de `jim provar` e `jim verificar`**: 0 PASS · 1 FAIL · 2 UNKNOWN · 3 UNPROVEN · 4 erro (uso, I/O,
-`EntradaInvalida`, `NaoImplementado`, falha interna). stdout tem só a linha JSON; diagnóstico vai
+**Códigos de saída de `jim provar` e `jim verificar`**: 0 PASS · 1 FAIL · 2 UNKNOWN · 3 UNPROVEN (J-N2 encerra antes do gate e sem JSON por hash externo do contrato divergente) · 4 erro (uso, I/O,
+`EntradaInvalida`, `NaoImplementado`, falha interna). Fora de J-N2, stdout tem só a linha JSON; diagnóstico vai
 para stderr, começando pelo código do requisito. A CLI não imprime variáveis de ambiente.
 
 ## 4. Veredito: quatro valores
@@ -124,7 +124,7 @@ para stderr, começando pelo código do requisito. A CLI não imprime variáveis
 | Valor | Significa | Quem pode emitir |
 |---|---|---|
 | PASS | gate PASS sobre evidência íntegra **e** reprodução fora do agente igual ao gravado | só `jim verificar --reproduzir` emite o PASS público, sob as condições do §3. O PASS de `verificar_fecho` com P7 é interno ao núcleo e pode ser rebaixado pela CLI (C0-11) |
-| UNPROVEN | o gate passaria, mas falta reprodução, ela está incompleta ou não cobre o fecho (J-P2/J-P3), ou duas reproduções aceitas pelo núcleo divergem entre si (J-N3) | `montar_fecho`, `verificar_fecho`, CLI (J-N3) |
+| UNPROVEN | o gate passaria, mas falta reprodução, ela está incompleta ou não cobre o fecho (J-P2/J-P3), ou duas reproduções aceitas pelo núcleo divergem entre si (J-N3). J-N2 é saída 3 antecipada, sem JSON, antes do gate, por hash externo do contrato divergente | `montar_fecho`, `verificar_fecho`, CLI (J-N3) |
 | FAIL | evidência contradiz o critério, há divergência de integridade (hash, contrato, árvore, stream) ou uma reprodução que cobre o fecho diverge no resultado ou no controle negativo | todas |
 | UNKNOWN | falta informação ou a entrada está malformada | todas |
 

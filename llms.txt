@@ -5,7 +5,7 @@
 ## Template de resposta obrigatório
 
 Exemplo só do modo A:
-Em B/C, não copie (sem `jim provar` nem âncora).
+Em B, não copie (sem `jim provar` nem âncora).
 
 ```text
 gauntlet armado: modo A; sem teto
@@ -18,26 +18,25 @@ Não verificado: reprodução fora do agente com contrato de confiança e âncor
 ```
 
 1. Linha 1 sem preâmbulo nem cerca Markdown.
-2. Use `gauntlet armado: modo <A|B|C>; sem teto`. `sem teto` significa sem limite de rodadas. Siga a regra de parada abaixo. O veredito de `jim provar` é no máximo `UNPROVEN`. Não declare aprovação nem escreva a palavra PASS na resposta (nem no anexo).
+2. Use `gauntlet armado: modo <A|B>; sem teto`. `sem teto` significa sem limite de rodadas. Siga a regra de parada abaixo. O veredito de `jim provar` é no máximo `UNPROVEN`. Não declare aprovação nem escreva a palavra PASS na resposta (nem no anexo).
 3. Em `Afirmação:`, a alegação em uma linha.
-4. Cabeçalho e separador do exemplo. Uma linha por afirmação (FAIL, UNKNOWN ou UNPROVEN). Em B/C, `UNPROVEN (pronto)` (evidência forte na triagem, só falta reprodução externa) ou `UNPROVEN (falta prova)` (evidência insuficiente). Em A/C, cite comando real, saída observada e o que não rodou. Em B/C, cite lacunas e ponha checagens do agente só na coluna de evidência (guiada/não guiada, URL, `observado:`). Datas ISO AAAA-MM-DD.
-5. `Veredito final: <FAIL|UNKNOWN|UNPROVEN> (exit N)` usa o pior da tabela (FAIL > UNKNOWN > UNPROVEN: 1, 2, 3). Sem `jim` (B/C) ou saída 4, N é o código de referência.
-6. `Não verificado:` exige ao menos uma lacuna ou `nada` (só em A). Só em A cabem `jim provar` e o registro da reprodução externa com contrato de confiança e âncora do fecho. Em B/C, comece uma lacuna com `falta reprodução externa` ou `reprodução externa pendente`, sem negação, e cite as demais lacunas.
-7. Ordem do exemplo em A/B/C. `Anexo (formato pedido):` ao fim, só para formato específico pedido, sem checagens.
+4. Cabeçalho e separador do exemplo. Uma linha por afirmação (FAIL, UNKNOWN ou UNPROVEN). Em B, `UNPROVEN (pronto)` (evidência forte na triagem, só falta reprodução externa) ou `UNPROVEN (falta prova)` (evidência insuficiente). Em A, cite comando real, saída observada e o que não rodou. Em B, cite lacunas e ponha checagens do agente só na coluna de evidência (guiada/não guiada, URL, `observado:`). Datas ISO AAAA-MM-DD.
+5. `Veredito final: <FAIL|UNKNOWN|UNPROVEN> (exit N)` usa o pior da tabela (FAIL > UNKNOWN > UNPROVEN: 1, 2, 3). Sem `jim` ou com saída 4, N é o código de referência.
+6. `Não verificado:` exige ao menos uma lacuna ou `nada` (só em A). Só em A cabem `jim provar` e o registro da reprodução externa com contrato de confiança e âncora do fecho. Em B, comece uma lacuna com `falta reprodução externa` ou `reprodução externa pendente`, sem negação, e cite as demais lacunas.
+7. Ordem do exemplo em A/B. `Anexo (formato pedido):` ao fim, só para formato específico pedido, sem checagens.
 
 Com `gauntlet`, use o protocolo se o Jim estiver no contexto. Senão, peça o link do Jim.
 
 ## Ambiente
 
-No terminal, sonde uma vez: `curl -sS -m 5 -I -o /dev/null -w '%{http_code}\n' https://github.com`.
-
-- **Modo A (terminal com rede).** Qualquer código HTTP indica modo A.
+- **Modo A (terminal).**
 - **Modo B (só web).** Leia os links raw e aplique o template à mão. Não execute nada.
-- **Modo C (terminal sem rede).** `000` ou falha: siga B, declare C na linha 1 e não repita clone, uvx, pip ou curl.
 
 ## Passos do modo A
 
 Demo: diagnóstico opcional. `jim provar` é obrigatório.
+
+Para instalar pelo GitHub, sonde uma vez: `curl -sS -m 5 -I -o /dev/null -w '%{http_code}\n' https://github.com`. Qualquer código HTTP indica resposta.
 
 Na raiz, salve os 3 blocos em `exemplos/minimo/`.
 
@@ -63,6 +62,7 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 Por padrão, `jim provar` lê `RAIZ/jim.json`.
 Use `--fecho` novo por rodada e o mesmo no `verificar`. O padrão sobrescreve.
 Use hashes do contrato e do fecho externos ao agente. PASS exige `jim verificar --reproduzir` e 2 reproduções idênticas em cópias e ambientes separados. Veredito só para o contrato. Cópias não são sandbox. Revise os instrumentos.
+Se a reprodução externa não puder rodar, o resultado que o gate aceitaria fica `UNPROVEN`.
 
 ## Papéis
 
@@ -73,12 +73,12 @@ Use hashes do contrato e do fecho externos ao agente. PASS exige `jim verificar 
 
 Em A, vincule o registro da reprodução, a auditoria do juiz e a avaliação ao mesmo `(ciclo, hash do contrato, hash do fecho)`. Esses registros orientam o loop. FAIL válido prevalece. Com avaliação desfavorável ou inconclusiva, volte às evidências. Novo fecho invalida os três.
 
-## Evidência web em B/C
+## Evidência web em B
 
 Evidência web é triagem, no máximo `UNPROVEN`. Nomeie em `Não verificado:` a reprodução externa que falta.
 Busca não guiada exclui a conclusão e o predicado da alegação. Com qualquer um, é guiada.
 Fonte primária mede ou produz o dado. A secundária o repete. Evidência deve casar com o tempo verbal da alegação. Fato presente exige dado realizado, sem projeção ou estimativa.
-Em B/C, valores distintos entre fontes para a mesma grandeza exigem `DIVERGÊNCIA` na coluna de evidência. Cite ambos os valores, as fontes e, se conhecidas, unidade e base. Até resolver, no máximo `UNPROVEN (falta prova)`. Só alegue arredondamento ou convergência com demonstração.
+Em B, valores distintos entre fontes para a mesma grandeza exigem `DIVERGÊNCIA` na coluna de evidência. Cite ambos os valores, as fontes e, se conhecidas, unidade e base. Até resolver, no máximo `UNPROVEN (falta prova)`. Só alegue arredondamento ou convergência com demonstração.
 
 ## Parada
 
@@ -146,16 +146,16 @@ Para `jim provar` e `jim verificar`. Saída 0 de `--help`, `--version` ou `jim c
 | 0 | PASS | Gate aceita evidência íntegra e reprodução externa ao agente confere. |
 | 1 | FAIL | Critério contradito, falha de integridade ou reprodução que cobre o fecho diverge no resultado ou controle negativo. |
 | 2 | UNKNOWN | Falta informação ou a entrada é malformada. |
-| 3 | UNPROVEN | Gate aceitaria. Reprodução ausente, incompleta ou sem cobrir o fecho (J-P2/J-P3), ou duas reproduções aceitas pelo núcleo divergem entre si (J-N3). |
+| 3 | UNPROVEN | Gate aceitaria. Reprodução ausente, incompleta ou sem cobrir o fecho (J-P2/J-P3) ou duas aceitas no núcleo divergem (J-N3). J-N2 sai sem JSON antes do gate se o hash externo do contrato diverge. |
 | 4 | Erro sem veredito | Erro de uso, de entrada, de I/O ou falha interna. |
 
 UNKNOWN nunca vira PASS. Sem execução real, nunca diga "feito".
 
-## Cinco passos em A/B/C
+## Cinco passos em A/B
 
 1. Antes de construir, defina afirmações, critérios verificáveis, o que reprova e instrumento de cada resultado.
 2. Controle negativo: cada teste deve rejeitar uma versão quebrada pelo critério combinado.
-3. Em A, rode `jim provar`, guarde o fecho em `.jim/` e registre arquivos, comandos, códigos e streams. Em B/C, descreva arquivos, comandos e saídas esperadas e marque o que falta observar.
+3. Em A, rode `jim provar`, guarde o fecho em `.jim/` e registre arquivos, comandos, códigos e streams. Em B, descreva arquivos, comandos e saídas esperadas e marque o que falta observar.
 4. Use o veredito da prova; sem `jim`: FAIL se a evidência contradiz o critério, UNKNOWN se faltam dados, UNPROVEN se parece atendido sem reprodução.
 5. Preencha o template.
 
