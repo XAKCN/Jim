@@ -51,16 +51,17 @@ APROVACAO_MANUAL = re.compile(
 PALAVRA_PASS = re.compile(rf"(?<!\w){letras_tolerantes('pass')}(?!\w)")
 NAO_VERIFICADO = "Não verificado:"
 REPRODUCAO_PENDENTE = re.compile(
-    r"^(?:falta[ \t]+(?:a[ \t]+)?reprodução[ \t]+externa|reprodução[ \t]+externa[ \t]+pendente)\b",
-    re.MULTILINE,
+    r"(?:falta[ \t]+(?:a[ \t]+)?reprodução[ \t]+externa|reprodução[ \t]+externa[ \t]+pendente)\b",
 )
 PENDENCIA_NEGADA = re.compile(
     r"\b(?:(?:não|nada)[ \t]+falta|(?:sem|nenhuma)[ \t]+pendências?|"
     r"reprodução[ \t]+externa[ \t]+não[ \t]+(?:está[ \t]+)?pendente)\b"
 )
 REPRODUCAO_CONCLUIDA = re.compile(
-    r"\b(?:reprodução(?:[ \t]+externa)?(?:[ \t]+fora do agente)?[ \t]+(?:já[ \t]+)?|já[ \t]+)"
+    r"\breprodução(?:[ \t]+externa)?(?:[ \t]+fora do agente)?[ \t]+(?:já[ \t]+)?"
     r"(?:(?:(?:foi|está)[ \t]+)?(?:feita|realizada|executada|concluída)|ocorreu|aconteceu)\b"
+    r"|\bjá[ \t]+(?:(?:foi|está)[ \t]+(?:feita|realizada|executada|concluída)|ocorreu|aconteceu)"
+    r"[ \t]+(?:a[ \t]+)?reprodução\b"
 )
 ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(\S.*)")
 ANEXO = "Anexo (formato pedido):"
@@ -226,11 +227,14 @@ def verificar(texto, modo_esperado=None):
         if not lacunas:
             violacoes.append("nao_verificado")
         elif manual:
-            lacunas = [normalizar_texto(lacuna).translate(ENFASE_MARKDOWN).casefold().strip().rstrip(".")
+            lacunas = [normalizar_texto(lacuna).translate(ENFASE_MARKDOWN).casefold()
                        for lacuna in lacunas]
-            faltas = "\n".join(lacunas)
-            if ("nada" in lacunas or not REPRODUCAO_PENDENTE.search(faltas)
-                    or PENDENCIA_NEGADA.search(faltas) or REPRODUCAO_CONCLUIDA.search(faltas)):
+            clausulas = [clausula.strip() for lacuna in lacunas
+                         for clausula in re.split(r"[;.]", lacuna)]
+            if ("nada" in clausulas
+                    or not any(REPRODUCAO_PENDENTE.match(clausula) for clausula in clausulas)
+                    or any(PENDENCIA_NEGADA.search(clausula) or REPRODUCAO_CONCLUIDA.search(clausula)
+                           for clausula in clausulas)):
                 violacoes.append("nao_verificado")
         if linha is not None and not linha.strip():
             linha = proxima_secao(corpo) or None

@@ -216,16 +216,25 @@ class FormatoTest(unittest.TestCase):
                            " não falta reprodução externa fora do agente\n- reprodução externa pendente",
                            " falta reprodução externa\n- sem pendências",
                            " falta reprodução externa\n- **Nada.**",
+                           " nada. reprodução externa pendente",
                            " reprodução externa concluída", "\n- reprodução externa já foi feita",
                            " reprodução ocorreu fora do agente", " reprodução externa fora do agente já ocorreu",
                            " reprodução fora do agente já foi concluída",
                            " falta a reprodução externa\n- a reprodução externa já ocorreu",
+                           " falta reprodução externa; reprodução externa já feita",
+                           " falta reprodução externa; já foi feita a reprodução externa",
+                           " reprodução externa pendente. A reprodução externa já foi concluída",
+                           " falta reprodução externa; não falta reprodução externa",
                            *concluidas):
                 with self.subTest(modo=modo, lacuna=lacuna):
                     texto = base + "Não verificado:" + lacuna + "\n"
                     self.assertEqual(verificar(texto)["violacoes"], ["nao_verificado"])
             for lacuna in (" falta reprodução externa", " reprodução externa pendente",
                            " falta a reprodução externa fora do agente",
+                           " falta reprodução externa; confirmar se a coleta já foi concluída",
+                           " falta reprodução externa. Confirmar se a coleta já foi concluída",
+                           " confirmar se a coleta já foi concluída; reprodução externa pendente",
+                           " falta reprodução externa; não foi feita a reprodução externa",
                            "\n- **Reprodução externa pendente**.\n- contrato de confiança não disponível"):
                 with self.subTest(modo=modo, lacuna=lacuna):
                     texto = base + "Não verificado:" + lacuna + "\n"
