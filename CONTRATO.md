@@ -76,7 +76,7 @@ A lógica fica em módulos sem PyO3; `cargo test --no-default-features` a testa 
 Regras do lado Python: nunca produz, altera ou interpreta veredito além de mapeá-lo para o
 código de saída; nunca usa `json.loads` em dado que entra em decisão (usa `_core.json_estrito`);
 nunca captura exceção de `_core` para seguir como sucesso; nunca escreve "PASS" que `_core`
-não devolveu.
+não devolveu (ver C0-11).
 
 ## 3. CLI (comportamento externo)
 
@@ -109,7 +109,7 @@ não devolveu.
    na integridade): copia os caminhos de `fecho.arquivos` para temporário novo, mede
    `inventario_antes`, roda como em `provar`, mede `inventario_depois` e chama
    `verificar_fecho(..., reproducao)`. Só aqui pode sair PASS.
-   Com `--reproduzir`, PASS exige `--contrato-sha256` informado por fora, `--ancora` e duas reproduções independentes idênticas. A CLI apenas combina os vereditos do núcleo. Sem essas condições, o máximo é UNPROVEN (exit 3).
+   Com `--reproduzir`, PASS exige `--contrato-sha256` informado por fora, `--ancora` e duas reproduções independentes idênticas (ver C0-11). A CLI apenas combina os vereditos do núcleo. Sem essas condições, o máximo é UNPROVEN (exit 3).
 5. Imprime a `Verificacao` em JSON canônico.
 
 **`jim cadeia verificar ARQ [--ancora N:HEX]`**: `verificar_cadeia`; sai 0 se íntegra e
@@ -205,7 +205,7 @@ exigido dos dois lados.
 | C0-8 | 2026-11-27 | §2.7 distingue caminho ausente (J-C4) de erro de acesso em qualquer componente (J-C7). |
 | C0-9 | 2026-11-27 | §2.7 aplica J-C7 também a falhas de acesso (EACCES/EPERM) na raiz ou em seus ancestrais. J-C8 indica ausência de diretório no caminho da raiz. |
 | C0-10 | 2026-12-15 | Reverte o PASS na web do modo B, introduzido pelo [PR #33](https://github.com/XAKCN/Jim/pull/33) (`2167c00`) sem emenda de §8. A mudança contrariava a regra da tabela do §1 de que a decisão do Jim não chama modelo. Só a reprodução pela CLI emite PASS. Evidência web serve à triagem. Regras de LLM em prosa não são verificáveis por máquina, por isso fica congelada a inclusão de novas regras em prosa no `llms.txt`. O método vem do [Gauntlet Loop](https://somethingbig.ai/gauntlet-loop). A emenda restaura a redação de antes de `2167c00` na abertura, no §2, no passo 4 do §3 e no §4. |
-| C0-11 | 2026-12-15 | No passo 4 do §3, «idênticas» exige que as duas reproduções coincidam, incluindo `stdout` e `stderr` completos e excluindo `duracao_s`. Divergência entre as duas reproduções rebaixa o resultado a UNPROVEN (J-N3) quando ambas recebem PASS do núcleo. No §5, «não compara byte a byte» vale só para a comparação entre o fecho e a reprodução. No §2, a CLI pode apenas rebaixar o veredito do núcleo, nunca elevá-lo. |
+| C0-11 | 2026-12-15 | No passo 4 do §3, «idênticas» exige que as duas reproduções coincidam, incluindo `stdout` e `stderr` completos e excluindo `duracao_s`. Divergência entre as duas reproduções rebaixa o resultado a UNPROVEN (J-N3) quando ambas recebem PASS do núcleo. No §5, «não o stdout byte a byte» vale só para a comparação entre o fecho e a reprodução. No §2, a CLI pode apenas rebaixar o veredito do núcleo, nunca elevá-lo. |
 
 Complemento de C0-4. Uma única abertura resolve a raiz e obtém o descritor usado para
 todo o inventário. Renomear um ancestral da raiz depois da abertura não altera a árvore lida.

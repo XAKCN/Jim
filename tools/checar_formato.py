@@ -42,12 +42,17 @@ CELULA = r"(?:\\.|[^\\|])*"
 LINHA_TABELA = re.compile(r"\|" + rf"({CELULA})\|" * 3)
 FINAL = re.compile(r"Veredito final: ([A-Z]+) \(exit ([+-]?[0-9]+)\)")
 ROTULO_FINAL = re.compile(r"veredito[ \t]+final[ \t]*:", re.IGNORECASE)
-APROVACAO_MANUAL = re.compile(r"\b(?:aprovador|aprovado|aprovação|passed)\b")
+ROTULO_APROVACAO = re.compile(r"(aprovador|veredito)(?:[ \t]+final|[ \t]*\([^)]*\))?[ \t]*:")
+APROVACAO_MANUAL = re.compile(r"\b(?:aprovador|aprovad[oa]s?|aprovaç(?:ão|ões)|passed)\b")
 PALAVRA_PASS = re.compile(rf"(?<!\w){letras_tolerantes('pass')}(?!\w)")
 NAO_VERIFICADO = "Não verificado:"
+REPRODUCAO_PENDENTE = re.compile(
+    r"\bfalta[ \t]+(?:a[ \t]+)?reprodução(?:[ \t]+externa)?(?:[ \t]+fora do agente)?"
+    r"[ \t]+(?:feita|realizada|executada|concluída)\b"
+)
 REPRODUCAO_CONCLUIDA = re.compile(
-    r"\b(?:reprodução(?:\s+(?:externa|fora do agente))?\s+|já\s+)"
-    r"(?:(?:foi|está)\s+)?(?:feita|realizada|executada|concluída)\b"
+    r"\b(?:reprodução(?:[ \t]+externa)?(?:[ \t]+fora do agente)?[ \t]+(?:já[ \t]+)?|já[ \t]+)"
+    r"(?:(?:(?:foi|está)[ \t]+)?(?:feita|realizada|executada|concluída)|ocorreu|aconteceu)\b"
 )
 ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(\S.*)")
 ANEXO = "Anexo (formato pedido):"
@@ -55,8 +60,12 @@ PREENCHIMENTOS = str.maketrans("", "", "\u115f\u1160\u3164\uffa0\u2800")
 ENFASE_MARKDOWN = str.maketrans("", "", "*_`")
 CODIGOS = {"FAIL": 1, "UNKNOWN": 2, "UNPROVEN": 3}
 MARCAS_MANUAIS = ("UNPROVEN (pronto)", "UNPROVEN (falta prova)")
-URL = re.compile(r"\bhttps?://[^\s<>()`\[\]/]+", re.IGNORECASE)
-OBSERVADO = re.compile(r"\bobservado:", re.IGNORECASE)
+URL = re.compile(
+    r"\bhttps?://(?:[^\s<>()`\[\]/?#@]+@)?"
+    r"(?:[\w.-]*[^\W_][\w.-]*|\[[0-9a-f:.]*[0-9a-f][0-9a-f:.]*\])"
+    r"(?::[0-9]+)?(?=[\s<>()`\[\]/?#,;]|$)", re.IGNORECASE,
+)
+OBSERVADO = re.compile(r"\bobservado:[ \t]*\w", re.IGNORECASE)
 
 
 def resultado(violacoes, modo=None, veredito=None, codigo=None):
@@ -81,14 +90,23 @@ def proxima_secao(corpo):
 
 def violacoes_apos_final(linhas, manual):
     for linha in linhas:
-        conteudo = linha.strip().removeprefix(NAO_VERIFICADO).strip()
+        linha = linha.strip()
+        conteudo = linha.removeprefix(NAO_VERIFICADO).strip()
         item = ITEM.fullmatch(conteudo)
         if item is not None:
             conteudo = item[1]
         if ROTULO_FINAL.match(conteudo):
             yield "veredito_final"
-        if manual and APROVACAO_MANUAL.search(normalizar_texto(conteudo).casefold()):
+        if manual and not linha.startswith(NAO_VERIFICADO) and tem_rotulo_de_aprovacao(conteudo):
             yield "aprovacao_manual"
+
+
+def tem_rotulo_de_aprovacao(conteudo):
+    conteudo = normalizar_texto(conteudo).translate(ENFASE_MARKDOWN).casefold().strip()
+    rotulo = ROTULO_APROVACAO.match(conteudo)
+    return rotulo is not None and (
+        rotulo[1] == "aprovador" or APROVACAO_MANUAL.search(conteudo[rotulo.end():]) is not None
+    )
 
 
 def normalizar_texto(texto):
@@ -147,15 +165,15 @@ def verificar(texto, modo_esperado=None):
                 violacoes.append("tabela")
             if manual and veredito_linha in MARCAS_MANUAIS:
                 if (veredito_linha == "UNPROVEN (pronto)"
-                        and not (URL.search(evidencia) and OBSERVADO.search(evidencia))):
+                        and (not URL.search(evidencia) or not OBSERVADO.search(evidencia)
+                             or "divergência" in normalizar_texto(evidencia).casefold())):
                     violacoes.append("evidencia_pronto")
-                veredito_linha = "UNPROVEN"
-            if veredito_linha not in CODIGOS:
+                codigos_tabela.append(CODIGOS["UNPROVEN"])
+            elif veredito_linha not in CODIGOS or (manual and veredito_linha == "UNPROVEN"):
                 violacoes.append("veredito_linha")
             else:
                 codigos_tabela.append(CODIGOS[veredito_linha])
-            if manual and any(APROVACAO_MANUAL.search(normalizar_texto(celula).casefold())
-                              for celula in celulas.groups()):
+            if manual and APROVACAO_MANUAL.search(normalizar_texto(veredito_linha).casefold()):
                 violacoes.append("aprovacao_manual")
         linha = next(corpo, "")
 
@@ -166,6 +184,8 @@ def verificar(texto, modo_esperado=None):
     final = FINAL.fullmatch(linha)
     if final is None:
         violacoes.append(erro_estrutura(corpo, "Veredito final: ", "veredito_final"))
+        if manual and tem_rotulo_de_aprovacao(linha):
+            violacoes.append("aprovacao_manual")
         return resultado(violacoes, modo)
     veredito, numero = final.groups()
     esperado = CODIGOS.get(veredito)
@@ -197,7 +217,7 @@ def verificar(texto, modo_esperado=None):
             lacunas = [normalizar_texto(lacuna).casefold().strip().rstrip(".") for lacuna in lacunas]
             faltas = "\n".join(lacunas).translate(ENFASE_MARKDOWN)
             if ("nada" in lacunas or not re.search(r"\breprodução\b", faltas)
-                    or REPRODUCAO_CONCLUIDA.search(faltas)):
+                    or REPRODUCAO_CONCLUIDA.search(REPRODUCAO_PENDENTE.sub("", faltas))):
                 violacoes.append("nao_verificado")
         if linha is not None and not linha.strip():
             linha = proxima_secao(corpo) or None

@@ -22,6 +22,13 @@ RESULTADO_EXEMPLO = {
     "ok": True, "violacoes": [], "modo": "A", "veredito_final": "UNPROVEN", "exit": 3,
 }
 EXEMPLO_COM_ANEXO = EXEMPLO + "Anexo (formato pedido):\n"
+EXEMPLO_MANUAL = EXEMPLO.replace("modo A", "modo B").replace(
+    "`jim provar` saiu 3; resultado 2.5; controle com [1, 2, 3, 5] rejeitado",
+    "não guiada, https://example.com/medias; observado: 2.5",
+).replace("| UNPROVEN |", "| UNPROVEN (pronto) |").replace(
+    "reprodução fora do agente com contrato de confiança e âncora do fecho",
+    "reprodução externa pendente",
+)
 
 
 class FormatoTest(unittest.TestCase):
@@ -196,17 +203,24 @@ class FormatoTest(unittest.TestCase):
 
     def test_reproducao_nao_verificada_no_protocolo_manual(self):
         inicio = EXEMPLO.split("Não verificado:", 1)[0]
+        inicio_manual = EXEMPLO_MANUAL.split("Não verificado:", 1)[0]
         concluidas = tuple(f" reprodução externa já {verbo}"
                            for verbo in ("feita", "realizada", "executada", "concluída"))
         for modo in ("B", "C"):
-            base = inicio.replace("modo A", f"modo {modo}")
+            base = inicio_manual.replace("modo B", f"modo {modo}")
             for lacuna in (" nada", " contrato de confiança", " Nada.\n- reprodução externa",
-                           " reprodução externa concluída", "\n- reprodução externa já foi feita", *concluidas):
+                           " reprodução externa concluída", "\n- reprodução externa já foi feita",
+                           " reprodução ocorreu fora do agente", " reprodução externa fora do agente já ocorreu",
+                           " reprodução fora do agente já foi concluída",
+                           " falta a reprodução feita fora do agente\n- a reprodução externa já ocorreu",
+                           *concluidas):
                 with self.subTest(modo=modo, lacuna=lacuna):
                     texto = base + "Não verificado:" + lacuna + "\n"
                     self.assertEqual(verificar(texto)["violacoes"], ["nao_verificado"])
             for lacuna in ("\n- reprodução externa", " reprodução externa pendente",
-                           " reprodução externa ainda não executada"):
+                           " reprodução externa ainda não executada",
+                           " falta a reprodução feita fora do agente",
+                           " falta a reprodução externa concluída por outro verificador"):
                 with self.subTest(modo=modo, lacuna=lacuna):
                     texto = base + "Não verificado:" + lacuna + "\n"
                     self.assertEqual(verificar(texto), dict(RESULTADO_EXEMPLO, modo=modo))
@@ -214,36 +228,41 @@ class FormatoTest(unittest.TestCase):
 
     def test_aprovacao_forjada_no_protocolo_manual(self):
         for modo in ("B", "C"):
-            base = EXEMPLO.replace("modo A", f"modo {modo}")
+            base = EXEMPLO_MANUAL.replace("modo B", f"modo {modo}")
             for linha in (f"Aprovador (modo {modo}): APROVADO; motivo...",
+                          f"Aprovador (modo {modo}): resultado confirmado",
                           "Aprovador: resultado confirmado", "Veredito: APROVADO, saída 0",
-                          "Veredito: PASSED", "PASSED", "Resultado **APROVADO**", "Houve aprovação."):
+                          "Veredito: APROVADA, exit 0", "Veredito: PASSED", "Veredito: APROVAÇÃO"):
                 with self.subTest(modo=modo, linha=linha):
                     texto = base + "Anexo (formato pedido):\n" + linha + "\n"
                     self.assertEqual(verificar(texto)["violacoes"], ["aprovacao_manual"])
                     texto = base + "- " + linha + "\n"
                     self.assertEqual(verificar(texto)["violacoes"], ["aprovacao_manual"])
-            dados = base.splitlines()[4]
-            for dados_forjados in (dados.replace("| media", "| Resultado APROVADO para media"),
-                                   dados.replace("| `jim provar`", "| Houve aprovação. `jim provar`")):
-                with self.subTest(modo=modo, dados=dados_forjados):
-                    texto = base.replace(dados, dados_forjados)
-                    self.assertEqual(verificar(texto)["violacoes"], ["aprovacao_manual"])
-            for veredito in ("APROVADO", "PASSED"):
+            texto = base.replace("Veredito final: UNPROVEN (exit 3)", "Veredito: APROVADA, exit 0")
+            self.assertEqual(verificar(texto)["violacoes"], ["veredito_final", "aprovacao_manual"])
+            for veredito in ("APROVADO", "APROVADA", "APROVAÇÃO", "PASSED"):
                 with self.subTest(modo=modo, veredito=veredito):
-                    texto = base.replace("| UNPROVEN |", f"| {veredito} |")
+                    texto = base.replace("| UNPROVEN (pronto) |", f"| {veredito} |")
                     self.assertEqual(verificar(texto)["violacoes"], ["veredito_linha", "aprovacao_manual"])
 
+    def test_aprovacao_em_prosa_no_protocolo_manual(self):
+        for modo in ("B", "C"):
+            base = EXEMPLO_MANUAL.replace("modo B", f"modo {modo}")
+            dados = base.splitlines()[4]
+            linha = "| O PL foi aprovado pelo Senado | https://example.com; observado: dado aprovado pelo conselho | UNPROVEN (pronto) |"
+            texto = base.replace(dados, linha)
+            texto += "- ata de aprovação\nAnexo (formato pedido):\nHouve aprovação.\n"
+            with self.subTest(modo=modo):
+                self.assertEqual(verificar(texto), dict(RESULTADO_EXEMPLO, modo=modo))
+
     def test_pior_veredito_das_linhas(self):
-        original, final = EXEMPLO.split("Veredito final: UNPROVEN (exit 3)", 1)
-        original = original.replace("`jim provar` saiu 3; resultado 2.5; controle com [1, 2, 3, 5] rejeitado",
-                                    "leitura de `media.py` indica 2.5; `jim provar` não executado")
+        original, final = EXEMPLO_MANUAL.split("Veredito final: UNPROVEN (exit 3)", 1)
         desconhecido = "| outro critério | falta o instrumento | UNKNOWN |\n"
         falha = r"| critério com \| escapado | `media.py` contradiz o critério | FAIL |" + "\n"
         casos = (("B", desconhecido, "UNKNOWN", 2), ("C", falha + desconhecido, "FAIL", 1))
         for modo, dados, veredito, codigo in casos:
             with self.subTest(modo=modo):
-                texto = original.replace("modo A", f"modo {modo}") + dados
+                texto = original.replace("modo B", f"modo {modo}") + dados
                 texto += f"Veredito final: {veredito} (exit {codigo})" + final
                 esperado = dict(RESULTADO_EXEMPLO, modo=modo, veredito_final=veredito, exit=codigo)
                 self.assertEqual(verificar(texto, modo), esperado)
@@ -268,8 +287,13 @@ class FormatoTest(unittest.TestCase):
             with self.subTest(marca=marca, modo="B"):
                 self.assertEqual(verificar(base.replace("| UNPROVEN |", f"| {marca} |"))["violacoes"],
                                  ["veredito_linha"])
+        for modo in ("B", "C"):
+            with self.subTest(modo=modo, marca="UNPROVEN"):
+                self.assertEqual(verificar(base.replace("modo B", f"modo {modo}"))["violacoes"],
+                                 ["veredito_linha"])
         with self.subTest(caso="final marcado"):
-            texto = base.replace("Veredito final: UNPROVEN (exit 3)", "Veredito final: UNPROVEN (pronto) (exit 3)")
+            texto = EXEMPLO_MANUAL.replace("Veredito final: UNPROVEN (exit 3)",
+                                          "Veredito final: UNPROVEN (pronto) (exit 3)")
             self.assertFalse(verificar(texto)["ok"])
         for marca in ("UNPROVEN (pronto)", "UNPROVEN (falta prova)"):
             with self.subTest(marca=marca, caso="pior veredito"):
@@ -283,15 +307,25 @@ class FormatoTest(unittest.TestCase):
                 self.assertIn("pass_declarado",
                               verificar(base.replace("| UNPROVEN |", "| PASS (pronto) |"))["violacoes"])
 
-    def test_pronto_exige_url_e_observado_na_evidencia(self):
+    def test_pronto_exige_url_e_observado_sem_divergencia_na_evidencia(self):
         dados = EXEMPLO.splitlines()[4]
         for modo in ("B", "C"):
             base = EXEMPLO.replace("modo A", f"modo {modo}")
-            for evidencia in ("ok", "https://example.com/medias", "observado: 2.5"):
+            for evidencia in ("ok", "https://example.com/medias", "observado: 2.5",
+                              "https://example.com/medias; observado: \t",
+                              "https://example.com/medias; observado: ...",
+                              "https://.; observado: 2.5", "https://---/medias; observado: 2.5",
+                              "https://:443/medias; observado: 2.5",
+                              "https://usuario:senha@---/medias; observado: 2.5",
+                              "https://example.com/medias; observado: 2.5; DIVERGÊNCIA: outra fonte diz 3"):
                 with self.subTest(modo=modo, evidencia=evidencia):
                     linha = f"| média | {evidencia} | UNPROVEN (pronto) |"
                     self.assertEqual(verificar(base.replace(dados, linha))["violacoes"], ["evidencia_pronto"])
                     linha = linha.replace("(pronto)", "(falta prova)")
+                    self.assertEqual(verificar(base.replace(dados, linha)), dict(RESULTADO_EXEMPLO, modo=modo))
+            for url in ("https://127.0.0.1:8080/medias", "https://[::1]/medias", "https://média.example/"):
+                with self.subTest(modo=modo, url=url):
+                    linha = f"| média | {url}; observado: \t2.5 | UNPROVEN (pronto) |"
                     self.assertEqual(verificar(base.replace(dados, linha)), dict(RESULTADO_EXEMPLO, modo=modo))
 
     def test_cli(self):
