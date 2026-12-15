@@ -1,10 +1,10 @@
 # CONTRATO — Jim 0.1.0 (sessão C0)
 
 Jim é uma cópia enxuta, em Rust + Python, do Gauntlet Loops `v5-alpha` (repositório privado;
-tag `v5-alpha`, commit `f761213`). Ideia central: **o loop obriga o agente a provar.** O agente nunca declara PASS.
-No modo A, PASS exige saída 0 de `jim verificar --reproduzir` fora do agente.
-No modo B (só web), só o aprovador (humano ou modelo de outro laboratório) concede PASS, em resposta separada, com 2 checagens independentes em fontes primárias de publicadores diferentes (domínios diferentes do mesmo publicador contam como um), sendo uma não guiada, com motivo.
-Nos modos B e C, o agente usa na tabela as marcas de UNPROVEN definidas no [README](README.md).
+tag `v5-alpha`, commit `f761213`). Ideia central: **o loop obriga o agente a provar.** Um PASS só
+sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
+Só `jim verificar --reproduzir` com saída 0 emite o veredito PASS (§3).
+Evidência web é triagem, no máximo `UNPROVEN`. Registre a falta de reprodução externa.
 
 Documentos congelados por este contrato: este arquivo, `contract/jim_core.pyi` (interface),
 `contract/SEMANTICA.md` (semântica exata), `contract/DIFERENCIAL.md` (testes contra a v5-alpha),
@@ -63,7 +63,7 @@ as usa é recusado, J-K4).
 
 A lógica fica em módulos sem PyO3; `cargo test --no-default-features` a testa sem Python.
 
-### Python — pacote `jim` em `python/jim`: orquestra, não decide
+### Python — pacote `jim` em `python/jim`: orquestra a CLI
 
 | Módulo | Conteúdo |
 |---|---|
@@ -75,9 +75,9 @@ A lógica fica em módulos sem PyO3; `cargo test --no-default-features` a testa 
 | `registro.py` | `.jim/cadeia.jsonl` via `proxima_linha` |
 | `_core.pyi` | cópia sem edição de `contract/jim_core.pyi` |
 
-Regras do lado Python: nunca produz, altera ou interpreta veredito além de mapeá-lo para o
-código de saída; nunca usa `json.loads` em dado que entra em decisão (usa `_core.json_estrito`);
-nunca captura exceção de `_core` para seguir como sucesso; nunca escreve "PASS" que `_core`
+O lado Python coordena as duas reproduções, aplica as condições da CLI de §3 e mapeia o
+veredito combinado para o código de saída. Lê dados de decisão com `_core.json_estrito`.
+Nunca captura exceção de `_core` para seguir como sucesso ou escreve "PASS" que `_core`
 não devolveu.
 
 ## 3. CLI (comportamento externo)
@@ -150,10 +150,12 @@ em vez de confiar num campo. (2) O Jim não lê releases antigas, então não h�
 para aceitar. (3) "stderr vazio" nos controles negativos vira fato conferível, não convenção de
 campo ausente.
 
-**Custos aceitos.** Fechos maiores; o que o instrumento imprime fica gravado (instrumento não
-deve imprimir segredo; `.jim/` fica fora do git). A reprodução compara `exit_code` e a `saida`
-derivada, não o stdout byte a byte (tempo e ordem de linhas variam); o stream inteiro continua
-exigido dos dois lados.
+**Custos aceitos.** Fechos maiores. O que o instrumento imprime fica gravado (instrumento não
+deve imprimir segredo). `.jim/` fica fora do git. Na comparação de cada reprodução com o fecho,
+o núcleo exige os streams inteiros e aplica as comparações de `exit_code`, `saida` e `stderr`
+de `SEMANTICA.md` §5.5. Entre as duas reproduções, a CLI exige igualdade das execuções
+observadas, incluindo os streams completos e com exceção da duração. Se ambas conferem com
+o fecho mas os streams diferem entre elas, o resultado da CLI é `UNPROVEN`.
 
 ## 6. Governança
 
@@ -206,6 +208,7 @@ exigido dos dois lados.
 | C0-7 | 2026-11-27 | §4.2 exige caminhos válidos em `depende_de` mesmo sem a lista de arquivos resolvidos. Uma dependência inválida na projeção devolve EntradaInvalida R-2.12. |
 | C0-8 | 2026-11-27 | §2.7 distingue caminho ausente (J-C4) de erro de acesso em qualquer componente (J-C7). |
 | C0-9 | 2026-11-27 | §2.7 aplica J-C7 também a falhas de acesso (EACCES/EPERM) na raiz ou em seus ancestrais. J-C8 indica ausência de diretório no caminho da raiz. |
+| C0-10 | 2026-12-15 | Reverte o PASS na web do modo B, introduzido pelo [PR #33](https://github.com/XAKCN/Jim/pull/33) (`2167c00`) sem emenda de §8. A mudança contrariava a regra de §1 (linha 37) de que “a decisão do Jim não chama modelo”. Só a reprodução pela CLI emite PASS. Evidência web serve à triagem. Regras de LLM em prosa não são verificáveis por máquina, por isso fica congelada a inclusão de novas regras em prosa no `llms.txt`. O método vem do [Gauntlet Loop](https://somethingbig.ai/gauntlet-loop). |
 
 Complemento de C0-4. Uma única abertura resolve a raiz e obtém o descritor usado para
 todo o inventário. Renomear um ancestral da raiz depois da abertura não altera a árvore lida.

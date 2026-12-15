@@ -18,11 +18,11 @@ Não verificado: reprodução fora do agente com contrato de confiança e âncor
 ```
 
 1. Linha 1 sem preâmbulo nem cerca Markdown.
-2. Use `gauntlet armado: modo <A|B|C>; sem teto`. Não há teto UNPROVEN. UNPROVEN vale se as evidências forem insuficientes. O agente nunca declara PASS. Não escreva a palavra PASS na resposta (nem no anexo).
+2. Use `gauntlet armado: modo <A|B|C>; sem teto`. Não há teto UNPROVEN. UNPROVEN vale se as evidências forem insuficientes. O agente nunca declara PASS. Não escreva a palavra PASS na resposta (nem no anexo). O loop continua enquanto houver teste novo e viável para a lacuna. `jim provar` sai no máximo com `UNPROVEN`.
 3. Em `Afirmação:`, a alegação em uma linha.
-4. Cabeçalho e separador do exemplo. Uma linha por afirmação (FAIL, UNKNOWN ou UNPROVEN). Em B/C, `UNPROVEN (pronto)` (prova forte, vai ao aprovador) ou `UNPROVEN (falta prova)` (evidência insuficiente). Em A/C, cite comando real, saída observada e o que não rodou. Em B/C, cite lacunas e ponha checagens do agente só na coluna de evidência (guiada/não guiada, URL, `observado:`). Datas ISO AAAA-MM-DD.
+4. Cabeçalho e separador do exemplo. Uma linha por afirmação (FAIL, UNKNOWN ou UNPROVEN). Em B/C, `UNPROVEN (pronto)` (evidência forte na triagem, só falta reprodução externa) ou `UNPROVEN (falta prova)` (evidência insuficiente). Em A/C, cite comando real, saída observada e o que não rodou. Em B/C, cite lacunas e ponha checagens do agente só na coluna de evidência (guiada/não guiada, URL, `observado:`). Datas ISO AAAA-MM-DD.
 5. `Veredito final: <FAIL|UNKNOWN|UNPROVEN> (exit N)` usa o pior da tabela (FAIL > UNKNOWN > UNPROVEN: 1, 2, 3). Sem `jim` (B/C) ou saída 4, N é o código de referência.
-6. `Não verificado:` exige ao menos uma lacuna ou `nada` (só em A). Só em A cabem `jim provar`, reprodução externa com contrato de confiança e âncora do fecho. Em B/C, inclua a falta de aprovação independente de outro laboratório e demais lacunas.
+6. `Não verificado:` exige ao menos uma lacuna ou `nada` (só em A). Só em A cabem `jim provar` e o registro da reprodução externa com contrato de confiança e âncora do fecho. Em B/C, indique a reprodução externa que falta e demais lacunas.
 7. Ordem do exemplo em A/B/C. `Anexo (formato pedido):` ao fim, só para formato específico pedido, sem checagens.
 
 Com `gauntlet`, use o protocolo se o Jim estiver no contexto. Senão, peça o link do Jim.
@@ -62,32 +62,23 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 
 Por padrão, `jim provar` lê `RAIZ/jim.json`.
 Use `--fecho` novo por rodada e o mesmo no `verificar`. O padrão sobrescreve.
-Use hashes do contrato e do fecho externos ao agente. PASS exige 2 reproduções idênticas em cópias e ambientes separados. Veredito só para o contrato. Cópias não são sandbox. Revise os instrumentos.
+Use hashes do contrato e do fecho externos ao agente. PASS só sai de `jim verificar --reproduzir` com saída 0 fora do agente, após 2 reproduções idênticas em cópias e ambientes separados. A regra é que, sem reprodução, o resultado é `UNPROVEN`, nunca PASS. Veredito só para o contrato. Cópias não são sandbox. Revise os instrumentos.
 
 ## Papéis
 
 - **Agente.** Busca PASS, verifica e usa o atrito para buscar controvérsias, melhorar tarefa e trabalho e repetir `jim provar` em A. Não aprova. Trocar critério no loop não dá PASS.
 - **Juiz paralelo.** Fiscaliza, audita e refuta com evidência própria, crítica isolada e controle negativo. Não aprova. Registre sua ausência.
-- **Aprovador.** Humano ou modelo de outro laboratório. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Só ele concede PASS. Em A, `jim verificar --reproduzir` com esse hash e a âncora. Em B, veja abaixo.
-- **Avaliador.** Avalia a aprovação. Reavalie se mudar, mesmo com ciclo, contrato e fecho iguais.
+- **Verificador.** Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Em A, roda `jim verificar --reproduzir` fora do agente com esse hash e a âncora e registra o veredito da CLI.
+- **Avaliador.** Avalia o registro da reprodução. Reavalie se mudar, mesmo com ciclo, contrato e fecho iguais.
 
-Para o mesmo `(ciclo, hash do contrato, hash do fecho)`, PASS do loop exige PASS do aprovador, auditoria do juiz e avaliação do avaliador. FAIL válido prevalece. Com avaliação desfavorável ou inconclusiva, volte às evidências sem PASS. Novo fecho invalida os três.
+Em A, vincule o registro da reprodução, a auditoria do juiz e a avaliação ao mesmo `(ciclo, hash do contrato, hash do fecho)`. Esses registros orientam o loop. FAIL válido prevalece. Com avaliação desfavorável ou inconclusiva, volte às evidências. Novo fecho invalida os três.
 
 ## Evidência web em B/C
 
+A evidência web serve à triagem, no máximo `UNPROVEN`. Registre a falta de reprodução externa.
 Busca não guiada exclui a conclusão e o predicado da alegação. Se incluir um deles, conta como guiada.
 Fonte primária mede ou produz o dado. Fonte secundária o repete. Evidência deve casar com o tempo verbal da alegação. Fato presente exige dado realizado, sem projeção ou estimativa.
 Em B/C, valores distintos entre fontes para a mesma grandeza exigem `DIVERGÊNCIA` na coluna de evidência. Cite ambos os valores, as fontes e, se conhecidas, unidade e base. Até resolver, no máximo `UNPROVEN (falta prova)`. Só alegue arredondamento ou convergência com demonstração.
-
-## PASS no modo B
-
-PASS só em resposta separada do aprovador, com 2 checagens independentes em fontes primárias de publicadores distintos. Um publicador ou a mesma página traduzida conta uma vez. Ao menos uma `não guiada` (regra de Evidência web), sem partir da alegação. Busque o resultado e depois compare. Abra as fontes, sem confiar nas do agente. UNPROVEN: fonte única, secundária, cópia ou contradição relevante. FAIL: fonte primária que contradiz. Uma linha de veredito por afirmação. Formato:
-
-- `Aprovador (modo B): <PASS|FAIL|UNPROVEN>; afirmação: <texto>; motivo: <...>`
-- `Checagem N (<guiada|não guiada>): <URL>; observado: <resumo>`
-
-Linhas só na resposta do aprovador.
-A resposta do aprovador passa em `checar_formato --aprovador`.
 
 ## Parada
 
@@ -95,7 +86,7 @@ Continue só se indicar critério do contrato e teste viável inédito para a la
 
 Pare se a lacuna do contrato não admite evidência nova (instrumento inoperante, dado inalcançável ou mera repetição da evidência já testada). O primeiro FAIL do critério encerra na hora, salvo rejeição esperada da versão quebrada no controle negativo.
 
-Em paralelo, até 1 agente, 1 juiz, 1 aprovador e 1 avaliador.
+Em paralelo, até 1 agente, 1 juiz, 1 verificador e 1 avaliador.
 
 ## Controle negativo
 
@@ -111,6 +102,8 @@ R-3.4: `controles_negativos` é lista não vazia de objetos não vazios. Chaves 
 O controle deve violar a propriedade para o critério rejeitá-lo por `esperado`. Não basta trocar a entrada para provar que o instrumento detecta código quebrado.
 
 ## Exemplo mínimo
+
+Aqui a troca do dado demonstra a rejeição de uma saída diferente de `esperado`.
 
 ```json jim.json
 {

@@ -1,8 +1,10 @@
 # Agentes no Jim
 
-O loop obriga o agente a **PROVAR**. Registre a evidência com `jim provar`. Não há teto UNPROVEN: UNPROVEN vale quando as evidências forem
-insuficientes; nunca declare PASS. PASS só vale com reprodução fora
-do agente e saída 0 de `jim verificar --contrato CONFIANCA/jim.json --reproduzir --contrato-sha256 HEX --ancora HEX`.
+O loop obriga o agente a **PROVAR**. Registre a evidência com `jim provar`, cujo veredito máximo é `UNPROVEN`.
+Não há teto UNPROVEN no loop enquanto houver um teste novo e viável para a lacuna.
+A regra do contrato é que, sem reprodução, o resultado é `UNPROVEN`, nunca PASS. Mesmo que veja saída 0, nunca declare PASS.
+Só vale a saída 0 de `jim verificar --contrato CONFIANCA/jim.json --reproduzir --contrato-sha256 HEX --ancora HEX` fora do agente.
+No modo B, a evidência web é triagem, no máximo `UNPROVEN`. Registre a falta de reprodução externa.
 
 ## Gauntlet
 

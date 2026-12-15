@@ -4,10 +4,10 @@ LLM: leia https://raw.githubusercontent.com/XAKCN/Jim/main/llms.txt
 
 ![Banner do Jim](docs/img/banner.png)
 
-O loop obriga o agente a **provar**: ele registra a evidência, mas não aprova o próprio trabalho.
-Não há teto UNPROVEN. UNPROVEN vale quando as evidências forem insuficientes ou quando há prova forte e ainda falta a aprovação. O agente nunca declara PASS, mesmo que veja saída 0.
-**PASS da CLI** exige reprodução fora do agente, com um contrato confiável e saída 0.
-O **PASS do loop** exige também os registros do juiz, do aprovador e do avaliador.
+O loop obriga o agente a **provar**. Não há teto UNPROVEN no loop enquanto houver um teste novo e
+viável para a lacuna. O agente registra a evidência com `jim provar`, cujo veredito máximo é `UNPROVEN`.
+A regra do contrato é que, sem reprodução, o resultado é `UNPROVEN`, nunca PASS. O agente nunca declara PASS.
+Só `jim verificar --reproduzir` com saída 0 fora do agente emite PASS, com contrato confiável e âncora do fecho.
 
 ## Quando usar e quando não usar
 
@@ -98,14 +98,17 @@ Verificar --reproduzir (exit 0): PASS
 2. Teste tautológico: aprova até o código quebrado. O controle negativo expõe isso e sai FAIL.
 3. Candidato honesto: `provar` dá UNPROVEN. A reprodução ilustra a saída 0 que quem verifica espera.
 
+O exemplo mínimo troca o dado para demonstrar a rejeição de uma saída diferente de `esperado`.
+A demo também exercita a detecção de código quebrado pelo controle negativo.
+
 ## Papéis e parada
 
 - **Agente.** Busca PASS, verifica e usa o atrito para buscar controvérsias, melhorar a tarefa e o trabalho e provar de novo com `jim provar`. Não aprova; mudar o critério no loop não conta como PASS.
 - **Juiz paralelo.** Fiscaliza, audita e refuta com as próprias evidências, crítica isolada e controle negativo. Gera atrito; não aprova. Se ausente, registre a lacuna.
-- **Aprovador.** Humano ou modelo de outro laboratório. Mede a confiabilidade pelos quatro vereditos: PASS, FAIL, UNKNOWN e UNPROVEN. Fixa o SHA-256 do contrato de confiança antes do ciclo 1. No modo A, só o aprovador concede PASS, com saída 0 de `jim verificar --reproduzir` com esse hash e a âncora. No modo B (só web), só o aprovador concede PASS, em resposta separada, com 2 checagens independentes em fontes primárias de publicadores diferentes (domínios diferentes do mesmo publicador contam como um), sendo uma não guiada, com motivo.
-- **Avaliador da aprovação.** Avalia a aprovação específica, não só o fecho. Se a aprovação for revisada, avalie de novo, mesmo que ciclo, contrato e fecho não mudem.
+- **Verificador.** Fixa o SHA-256 do contrato de confiança antes do ciclo 1. No modo A, roda `jim verificar --reproduzir` fora do agente com esse hash e a âncora e registra o veredito emitido pela CLI.
+- **Avaliador.** Avalia o registro específico da reprodução. Se o registro mudar, avalie de novo, mesmo que ciclo, contrato e fecho sejam os mesmos.
 
-Vincule auditoria, aprovação e avaliação a `(ciclo, hash do contrato, hash do fecho)`. O PASS do loop exige os três registros: o PASS do aprovador, a auditoria do juiz e a avaliação do avaliador. FAIL válido do critério prevalece. Avaliação desfavorável ou inconclusiva não libera o PASS; o loop volta às evidências. Novo fecho invalida os três.
+No modo A, vincule a auditoria, o registro da reprodução e a avaliação a `(ciclo, hash do contrato, hash do fecho)`. O ciclo reúne os três registros. FAIL válido do critério prevalece no loop. Com avaliação desfavorável ou inconclusiva, volte às evidências. Novo fecho invalida os três registros.
 
 Se o protocolo do Jim já estiver no contexto, `Rode gauntlet` é suficiente; caso contrário, informe o link.
 Continue só se apontar o critério do contrato e um teste viável, ainda não feito, para essa lacuna. Confirmar o resultado também conta como evidência nova.
@@ -113,9 +116,9 @@ Continue só se apontar o critério do contrato e um teste viável, ainda não f
 Impedimento: o ciclo para quando não houver como produzir evidência nova para uma lacuna do contrato. Exemplos: o instrumento não roda, falta um dado que ninguém consegue obter, ou a próxima rodada repete a evidência já testada. O primeiro FAIL do critério continua encerrando na hora. A rejeição esperada de uma versão quebrada pelo controle negativo não é esse FAIL.
 Para decidir se vale continuar, aponte um teste viável, ainda não feito, que possa resolver uma lacuna do contrato. Se ele confirmar o resultado anterior, ainda assim é evidência nova. Sem esse teste, pare por impedimento.
 
-Limite de paralelização: no máximo um agente, um juiz, um aprovador e um avaliador ao mesmo tempo, até 4 papéis em paralelo. Trabalho extra só entra quando um desses terminar.
+Limite de paralelização: no máximo um agente, um juiz, um verificador e um avaliador ao mesmo tempo, até 4 papéis em paralelo. Trabalho extra só entra quando um desses terminar.
 
-Papéis e limite fazem parte do protocolo. A CLI verifica evidência e hashes; ela não aplica a regra de sincronização, não conta os ciclos nem valida quem operou cada papel.
+Papéis, sincronização e ciclos fazem parte do acompanhamento do trabalho. A CLI verifica a evidência e os hashes e emite o veredito independentemente desses registros.
 
 ## Ciclo e regra de PASS
 
@@ -131,10 +134,6 @@ flowchart TD
 ```
 
 ![Ilustração do loop de prova do Jim](docs/img/loop.png)
-
-O diagrama mostra a CLI. Fora dela, o PASS do loop só sai quando o aprovador registra o PASS,
-o juiz conclui a auditoria e o avaliador dá parecer favorável à versão exata daquela aprovação.
-Sem esses registros, a saída 0 da CLI não encerra o loop.
 
 O núcleo Rust valida a evidência e decide cada veredito. A CLI combina os vereditos.
 PASS em `verificar --reproduzir` exige `--contrato-sha256` e `--ancora`: o SHA-256 dos bytes do
@@ -167,9 +166,10 @@ da resposta. Para reproduzir fora do agente, use sua própria cópia confiável 
 
 Sem rede no terminal, clone, `uvx`, `pip` e `curl` falham. Se o chatbot precisar dos arquivos,
 cole o llms.txt ou anexe o zip do repositório. O zip serve só para leitura: instalar a partir
-dele exige rede. Nos modos B e C, o agente usa estas marcas de UNPROVEN na tabela de vereditos:
+dele exige rede. No modo B (só web), a evidência é triagem, no máximo `UNPROVEN`. Registre a falta
+de reprodução externa. Em B/C, o agente usa estas marcas de UNPROVEN na tabela de vereditos.
 
-- `UNPROVEN (pronto)` = prova forte, só falta o aprovador.
+- `UNPROVEN (pronto)` = evidência forte na triagem, só falta reprodução externa.
 - `UNPROVEN (falta prova)` = evidência insuficiente.
 
 ## Limites conhecidos
