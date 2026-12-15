@@ -22,7 +22,7 @@ Não verificado: reprodução fora do agente com contrato de confiança e âncor
 3. Em `Afirmação:`, a alegação em uma linha.
 4. Cabeçalho e separador do exemplo. Uma linha por afirmação (FAIL, UNKNOWN ou UNPROVEN). Em B/C, `UNPROVEN (pronto)` (evidência forte na triagem, só falta reprodução externa) ou `UNPROVEN (falta prova)` (evidência insuficiente). Em A/C, cite comando real, saída observada e o que não rodou. Em B/C, cite lacunas e ponha checagens do agente só na coluna de evidência (guiada/não guiada, URL, `observado:`). Datas ISO AAAA-MM-DD.
 5. `Veredito final: <FAIL|UNKNOWN|UNPROVEN> (exit N)` usa o pior da tabela (FAIL > UNKNOWN > UNPROVEN: 1, 2, 3). Sem `jim` (B/C) ou saída 4, N é o código de referência.
-6. `Não verificado:` exige ao menos uma lacuna ou `nada` (só em A). Só em A cabem `jim provar` e o registro da reprodução externa com contrato de confiança e âncora do fecho. Em B/C, indique a reprodução externa que falta e demais lacunas.
+6. `Não verificado:` exige ao menos uma lacuna ou `nada` (só em A). Só em A cabem `jim provar` e o registro da reprodução externa com contrato de confiança e âncora do fecho. Em B/C, comece uma lacuna com `falta reprodução externa` ou `reprodução externa pendente`, sem negação, e cite as demais lacunas.
 7. Ordem do exemplo em A/B/C. `Anexo (formato pedido):` ao fim, só para formato específico pedido, sem checagens.
 
 Com `gauntlet`, use o protocolo se o Jim estiver no contexto. Senão, peça o link do Jim.
@@ -144,9 +144,9 @@ Para `jim provar` e `jim verificar`. Saída 0 de `--help`, `--version` ou `jim c
 | Código | Veredito | Quando |
 |---|---|---|
 | 0 | PASS | Gate aceita evidência íntegra e reprodução externa ao agente confere. |
-| 1 | FAIL | A evidência contradiz um critério ou há divergência. |
+| 1 | FAIL | Evidência contradiz critério, integridade falha ou há divergência entre fecho e reprodução. |
 | 2 | UNKNOWN | Falta informação ou a entrada é malformada. |
-| 3 | UNPROVEN | Gate aceitaria. Reprodução ausente ou sem cobrir o fecho. |
+| 3 | UNPROVEN | Gate aceitaria. Reprodução ausente ou sem cobrir o fecho, ou ambas as reproduções divergem entre si e conferem com o fecho (J-N3). |
 | 4 | Erro sem veredito | Erro de uso, de entrada, de I/O ou falha interna. |
 
 UNKNOWN nunca vira PASS. Sem execução real, nunca diga "feito".

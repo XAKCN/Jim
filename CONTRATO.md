@@ -115,7 +115,7 @@ não devolveu (ver C0-11).
 **`jim cadeia verificar ARQ [--ancora N:HEX]`**: `verificar_cadeia`; sai 0 se íntegra e
 ancorada, 3 se íntegra sem âncora, 1 nos demais. **`jim --version`**: `jim 0.1.0`.
 
-**Códigos de saída**: 0 PASS · 1 FAIL · 2 UNKNOWN · 3 UNPROVEN · 4 erro (uso, I/O,
+**Códigos de saída de `jim provar` e `jim verificar`**: 0 PASS · 1 FAIL · 2 UNKNOWN · 3 UNPROVEN · 4 erro (uso, I/O,
 `EntradaInvalida`, `NaoImplementado`, falha interna). stdout tem só a linha JSON; diagnóstico vai
 para stderr, começando pelo código do requisito. A CLI não imprime variáveis de ambiente.
 
@@ -124,8 +124,8 @@ para stderr, começando pelo código do requisito. A CLI não imprime variáveis
 | Valor | Significa | Quem pode emitir |
 |---|---|---|
 | PASS | gate PASS sobre evidência íntegra **e** reprodução fora do agente igual ao gravado | só `verificar_fecho` com reprodução P7 |
-| UNPROVEN | o gate passaria, mas falta reprodução (ou ela não cobre o fecho) | `montar_fecho`, `verificar_fecho` |
-| FAIL | evidência contradiz o critério, ou algo diverge (hash, contrato, árvore, stream, reprodução) | todas |
+| UNPROVEN | o gate passaria, mas falta reprodução, ela não cobre o fecho ou as duas conferem com o fecho e divergem entre si (J-N3) | `montar_fecho`, `verificar_fecho`, CLI (J-N3) |
+| FAIL | evidência contradiz o critério, há divergência de integridade (hash, contrato, árvore, stream) ou a reprodução diverge do fecho | todas |
 | UNKNOWN | falta informação ou a entrada está malformada | todas |
 
 `gate_43` continua com três valores (PASS/FAIL/UNKNOWN), como na v5-alpha; o PASS dele é
@@ -206,7 +206,7 @@ exigido dos dois lados (ver C0-11).
 | C0-8 | 2026-11-27 | §2.7 distingue caminho ausente (J-C4) de erro de acesso em qualquer componente (J-C7). |
 | C0-9 | 2026-11-27 | §2.7 aplica J-C7 também a falhas de acesso (EACCES/EPERM) na raiz ou em seus ancestrais. J-C8 indica ausência de diretório no caminho da raiz. |
 | C0-10 | 2026-12-15 | Reverte o PASS na web do modo B, introduzido pelo [PR #33](https://github.com/XAKCN/Jim/pull/33) (`2167c00`) sem emenda de §8. A mudança contrariava a regra da tabela do §1 de que a decisão do Jim não chama modelo. Só a reprodução pela CLI emite PASS. Evidência web serve à triagem. Regras de LLM em prosa não são verificáveis por máquina, por isso fica congelada a inclusão de novas regras em prosa no `llms.txt`. O método vem do [Gauntlet Loop](https://somethingbig.ai/gauntlet-loop). A emenda restaura a redação de antes de `2167c00` na abertura, no §2, no passo 4 do §3 e no §4. |
-| C0-11 | 2026-12-15 | No passo 4 do §3, «idênticas» exige que as duas reproduções coincidam, incluindo `stdout` e `stderr` completos e excluindo `duracao_s`. Divergência entre as duas reproduções rebaixa o resultado a UNPROVEN (J-N3) quando ambas recebem PASS do núcleo. No §5, «não o stdout byte a byte» vale só para a comparação entre o fecho e a reprodução. No §2, a CLI pode apenas rebaixar o veredito do núcleo, nunca elevá-lo. A sinopse do §3 e A8 devem ser lidas com `--contrato-sha256 HEX` e `--ancora` para a reprodução que sai com 0. |
+| C0-11 | 2026-12-15 | No passo 4 do §3, «idênticas» exige que as duas reproduções coincidam, incluindo `stdout` e `stderr` completos e excluindo `duracao_s`. No §4, divergência entre o fecho e a reprodução é FAIL. Divergência entre as duas reproduções rebaixa o resultado a UNPROVEN (saída 3, J-N3) quando ambas conferem com o fecho e recebem PASS do núcleo. No §5, «não o stdout byte a byte» vale só para a comparação entre o fecho e a reprodução. No §2, a CLI pode apenas rebaixar o veredito do núcleo, nunca elevá-lo. A sinopse do §3 e A8 devem ser lidas com `--contrato-sha256 HEX` e `--ancora` para a reprodução que sai com 0. Os códigos de veredito do §3 valem para `jim provar` e `jim verificar`. `jim --version` e `jim cadeia verificar` também podem sair com 0 sem emitir PASS. |
 
 Complemento de C0-4. Uma única abertura resolve a raiz e obtém o descritor usado para
 todo o inventário. Renomear um ancestral da raiz depois da abertura não altera a árvore lida.

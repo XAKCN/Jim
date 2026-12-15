@@ -47,6 +47,8 @@ class DocumentacaoLLMTest(unittest.TestCase):
         self.assertIn("Anexo (formato pedido):", resumo)
         primeira_secao = next((linha for linha in linhas if linha.startswith("## ")), None)
         self.assertEqual(primeira_secao, "## Template de resposta obrigatório")
+        self.assertRegex(texto, r"(?m)^\| 1 \| FAIL \| .*divergência entre fecho e reprodução")
+        self.assertRegex(texto, r"(?m)^\| 3 \| UNPROVEN \| .*reproduções divergem.*\(J-N3\)")
 
     def test_modos_classificam_codigo_http(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
@@ -119,6 +121,8 @@ class DocumentacaoLLMTest(unittest.TestCase):
         template = trecho[1].split("\n## ", 1)[0]
         for rotulo in ("Afirmação:", "Veredito final:", "Não verificado:", "Anexo (formato pedido):"):
             self.assertIn(rotulo, template)
+        self.assertRegex(template, r"(?m)^6\. `Não verificado:`.*Em B/C, .+`falta reprodução externa`"
+                                   r" ou `reprodução externa pendente`[^\n]*sem negação")
 
     def test_sem_teto_e_sem_pass_do_agente(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")

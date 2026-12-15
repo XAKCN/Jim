@@ -42,13 +42,17 @@ CELULA = r"(?:\\.|[^\\|])*"
 LINHA_TABELA = re.compile(r"\|" + rf"({CELULA})\|" * 3)
 FINAL = re.compile(r"Veredito final: ([A-Z]+) \(exit ([+-]?[0-9]+)\)")
 ROTULO_FINAL = re.compile(r"veredito[ \t]+final[ \t]*:", re.IGNORECASE)
-ROTULO_APROVACAO = re.compile(r"(aprovador|veredito)(?:[ \t]+final|[ \t]*\([^)]*\))?[ \t]*:")
+ROTULO_APROVACAO = re.compile(r"(aprovador|veredito|resultado)(?:[ \t]+final|[ \t]*\([^)]*\))?[ \t]*:")
 APROVACAO_MANUAL = re.compile(r"\b(?:aprovador|aprovad[oa]s?|aprovaç(?:ão|ões)|passed)\b")
 PALAVRA_PASS = re.compile(rf"(?<!\w){letras_tolerantes('pass')}(?!\w)")
 NAO_VERIFICADO = "Não verificado:"
 REPRODUCAO_PENDENTE = re.compile(
-    r"\bfalta[ \t]+(?:a[ \t]+)?reprodução(?:[ \t]+externa)?(?:[ \t]+fora do agente)?"
-    r"[ \t]+(?:feita|realizada|executada|concluída)\b"
+    r"^(?:falta[ \t]+(?:a[ \t]+)?reprodução[ \t]+externa|reprodução[ \t]+externa[ \t]+pendente)\b",
+    re.MULTILINE,
+)
+PENDENCIA_NEGADA = re.compile(
+    r"\b(?:(?:não|nada)[ \t]+falta|(?:sem|nenhuma)[ \t]+pendências?|"
+    r"reprodução[ \t]+externa[ \t]+não[ \t]+(?:está[ \t]+)?pendente)\b"
 )
 REPRODUCAO_CONCLUIDA = re.compile(
     r"\b(?:reprodução(?:[ \t]+externa)?(?:[ \t]+fora do agente)?[ \t]+(?:já[ \t]+)?|já[ \t]+)"
@@ -88,7 +92,7 @@ def proxima_secao(corpo):
     return next((linha for linha in corpo if linha.strip()), "")
 
 
-def violacoes_apos_final(linhas, manual):
+def violacoes_apos_final(linhas):
     for linha in linhas:
         linha = linha.strip()
         conteudo = linha.removeprefix(NAO_VERIFICADO).strip()
@@ -97,7 +101,7 @@ def violacoes_apos_final(linhas, manual):
             conteudo = item[1]
         if ROTULO_FINAL.match(conteudo):
             yield "veredito_final"
-        if manual and not linha.startswith(NAO_VERIFICADO) and tem_rotulo_de_aprovacao(conteudo):
+        if not linha.startswith(NAO_VERIFICADO) and tem_rotulo_de_aprovacao(conteudo):
             yield "aprovacao_manual"
 
 
@@ -172,7 +176,7 @@ def verificar(texto, modo_esperado=None):
                 violacoes.append("veredito_linha")
             else:
                 codigos_tabela.append(CODIGOS[veredito_linha])
-            if manual and APROVACAO_MANUAL.search(normalizar_texto(veredito_linha).casefold()):
+            if APROVACAO_MANUAL.search(normalizar_texto(veredito_linha).casefold()):
                 violacoes.append("aprovacao_manual")
         linha = next(corpo, "")
 
@@ -183,7 +187,7 @@ def verificar(texto, modo_esperado=None):
     final = FINAL.fullmatch(linha)
     if final is None:
         violacoes.append(erro_estrutura(corpo, "Veredito final: ", "veredito_final"))
-        if manual and tem_rotulo_de_aprovacao(linha):
+        if tem_rotulo_de_aprovacao(linha):
             violacoes.append("aprovacao_manual")
         return resultado(violacoes, modo)
     veredito, numero = final.groups()
@@ -198,7 +202,7 @@ def verificar(texto, modo_esperado=None):
         violacoes.append("exit")
 
     restantes = list(corpo)
-    violacoes.extend(violacoes_apos_final(restantes, manual))
+    violacoes.extend(violacoes_apos_final(restantes))
     corpo = iter(restantes)
     linha = proxima_secao(corpo)
     if not linha.startswith(NAO_VERIFICADO):
@@ -213,10 +217,11 @@ def verificar(texto, modo_esperado=None):
         if not lacunas:
             violacoes.append("nao_verificado")
         elif manual:
-            lacunas = [normalizar_texto(lacuna).casefold().strip().rstrip(".") for lacuna in lacunas]
-            faltas = "\n".join(lacunas).translate(ENFASE_MARKDOWN)
-            if ("nada" in lacunas or not re.search(r"\breprodução\b", faltas)
-                    or REPRODUCAO_CONCLUIDA.search(REPRODUCAO_PENDENTE.sub("", faltas))):
+            lacunas = [normalizar_texto(lacuna).translate(ENFASE_MARKDOWN).casefold().strip().rstrip(".")
+                       for lacuna in lacunas]
+            faltas = "\n".join(lacunas)
+            if ("nada" in lacunas or not REPRODUCAO_PENDENTE.search(faltas)
+                    or PENDENCIA_NEGADA.search(faltas) or REPRODUCAO_CONCLUIDA.search(faltas)):
                 violacoes.append("nao_verificado")
         if linha is not None and not linha.strip():
             linha = proxima_secao(corpo) or None

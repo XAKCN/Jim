@@ -53,7 +53,7 @@ do repositório para leitura. A instalação a partir do zip requer rede.
 
 PASS confirma que o contrato foi reproduzido, não que a afirmação em linguagem natural é verdadeira. Só é confiável com instrumentos revisados por quem verifica.
 
-A CLI não valida quem operou cada papel.
+A CLI não valida quem operou cada papel definido no [llms.txt](llms.txt).
 `_core.verificar_fecho` confia nas observações recebidas; só vale o PASS de `jim verificar --reproduzir` rodado por quem verifica.
 
 Cada critério e cada controle negativo rodam em cópias próprias, com pastas descartáveis para
