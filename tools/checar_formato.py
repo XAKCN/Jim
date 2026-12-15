@@ -48,6 +48,7 @@ ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(\S.*)")
 ANEXO = "Anexo (formato pedido):"
 PREENCHIMENTOS = str.maketrans("", "", "\u115f\u1160\u3164\uffa0\u2800")
 CODIGOS = {"FAIL": 1, "UNKNOWN": 2, "UNPROVEN": 3}
+MARCAS_MANUAIS = ("UNPROVEN (pronto)", "UNPROVEN (falta prova)")
 
 
 def resultado(violacoes, modo=None, veredito=None, codigo=None):
@@ -127,6 +128,8 @@ def verificar(texto, modo_esperado=None):
             afirmacao, evidencia, veredito_linha = (celula.strip() for celula in celulas.groups())
             if not afirmacao or not evidencia:
                 violacoes.append("tabela")
+            if modo in ("B", "C") and veredito_linha in MARCAS_MANUAIS:
+                veredito_linha = "UNPROVEN"
             if veredito_linha not in CODIGOS:
                 violacoes.append("veredito_linha")
             else:
