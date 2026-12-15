@@ -1,8 +1,10 @@
 # CONTRATO — Jim 0.1.0 (sessão C0)
 
 Jim é uma cópia enxuta, em Rust + Python, do Gauntlet Loops `v5-alpha` (repositório privado;
-tag `v5-alpha`, commit `f761213`). Ideia central: **o loop obriga o agente a provar.** Um PASS só
-sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
+tag `v5-alpha`, commit `f761213`). Ideia central: **o loop obriga o agente a provar.** O agente nunca declara PASS.
+No modo A, PASS exige saída 0 de `jim verificar --reproduzir` fora do agente.
+No modo B (só web), só o aprovador (humano ou modelo de outro laboratório) concede PASS, em resposta separada, com 2 checagens independentes em fontes primárias de domínios diferentes, sendo uma não guiada, com motivo.
+Nos modos B e C, o agente usa na tabela as marcas de UNPROVEN definidas no [README](README.md).
 
 Documentos congelados por este contrato: este arquivo, `contract/jim_core.pyi` (interface),
 `contract/SEMANTICA.md` (semântica exata), `contract/DIFERENCIAL.md` (testes contra a v5-alpha),
@@ -47,7 +49,7 @@ as usa é recusado, J-K4).
 
 ## 2. Mapa de módulos
 
-### Rust — crate `jim`, biblioteca `_core`, módulo `jim._core`: tudo que decide PASS/FAIL
+### Rust — crate `jim`, biblioteca `_core`, módulo `jim._core`: tudo que decide PASS/FAIL da CLI
 
 | `src/` | Conteúdo | Origem na v5-alpha |
 |---|---|---|
@@ -108,7 +110,7 @@ não devolveu.
 4. Com `--reproduzir`: só se o passo 3 deu `UNPROVEN` (nunca executa código de fecho que falhou
    na integridade): copia os caminhos de `fecho.arquivos` para temporário novo, mede
    `inventario_antes`, roda como em `provar`, mede `inventario_depois` e chama
-   `verificar_fecho(..., reproducao)`. Só aqui pode sair PASS.
+   `verificar_fecho(..., reproducao)`. Só aqui pode sair o PASS da CLI.
    Com `--reproduzir`, PASS exige `--contrato-sha256` informado por fora, `--ancora` e duas reproduções independentes idênticas. A CLI apenas combina os vereditos do núcleo. Sem essas condições, o máximo é UNPROVEN (exit 3).
 5. Imprime a `Verificacao` em JSON canônico.
 
@@ -119,7 +121,7 @@ ancorada, 3 se íntegra sem âncora, 1 nos demais. **`jim --version`**: `jim 0.1
 `EntradaInvalida`, `NaoImplementado`, falha interna). stdout tem só a linha JSON; diagnóstico vai
 para stderr, começando pelo código do requisito. A CLI não imprime variáveis de ambiente.
 
-## 4. Veredito: quatro valores
+## 4. Veredito da CLI: quatro valores
 
 | Valor | Significa | Quem pode emitir |
 |---|---|---|
