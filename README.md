@@ -51,6 +51,8 @@ do repositório para leitura. A instalação a partir do zip requer rede.
 
 ## Limites
 
+PASS confirma que o contrato foi reproduzido, não que a afirmação em linguagem natural é verdadeira. Só é confiável com instrumentos revisados por quem verifica.
+
 A CLI não valida quem operou cada papel.
 
 Cada critério e cada controle negativo rodam em cópias próprias, com pastas descartáveis para

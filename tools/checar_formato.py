@@ -42,14 +42,21 @@ CELULA = r"(?:\\.|[^\\|])*"
 LINHA_TABELA = re.compile(r"\|" + rf"({CELULA})\|" * 3)
 FINAL = re.compile(r"Veredito final: ([A-Z]+) \(exit ([+-]?[0-9]+)\)")
 ROTULO_FINAL = re.compile(r"veredito[ \t]+final[ \t]*:", re.IGNORECASE)
-APROVACAO_MANUAL = re.compile(r"aprovador\b|(?:veredito[ \t]*:[ \t]*)?(?:aprovado|passed)\b")
+APROVACAO_MANUAL = re.compile(r"\b(?:aprovador|aprovado|aprovação|passed)\b")
 PALAVRA_PASS = re.compile(rf"(?<!\w){letras_tolerantes('pass')}(?!\w)")
 NAO_VERIFICADO = "Não verificado:"
+REPRODUCAO_CONCLUIDA = re.compile(
+    r"\b(?:reprodução(?:\s+(?:externa|fora do agente))?\s+|já\s+)"
+    r"(?:(?:foi|está)\s+)?(?:feita|realizada|executada|concluída)\b"
+)
 ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(\S.*)")
 ANEXO = "Anexo (formato pedido):"
 PREENCHIMENTOS = str.maketrans("", "", "\u115f\u1160\u3164\uffa0\u2800")
+ENFASE_MARKDOWN = str.maketrans("", "", "*_`")
 CODIGOS = {"FAIL": 1, "UNKNOWN": 2, "UNPROVEN": 3}
 MARCAS_MANUAIS = ("UNPROVEN (pronto)", "UNPROVEN (falta prova)")
+URL = re.compile(r"\bhttps?://[^\s<>()`\[\]/]+", re.IGNORECASE)
+OBSERVADO = re.compile(r"\bobservado:", re.IGNORECASE)
 
 
 def resultado(violacoes, modo=None, veredito=None, codigo=None):
@@ -80,7 +87,7 @@ def violacoes_apos_final(linhas, manual):
             conteudo = item[1]
         if ROTULO_FINAL.match(conteudo):
             yield "veredito_final"
-        if manual and APROVACAO_MANUAL.match(normalizar_texto(conteudo).casefold()):
+        if manual and APROVACAO_MANUAL.search(normalizar_texto(conteudo).casefold()):
             yield "aprovacao_manual"
 
 
@@ -98,7 +105,9 @@ def verificar(texto, modo_esperado=None):
         caractere for caractere in unicodedata.normalize("NFD", normalizado.casefold())
         if not unicodedata.category(caractere).startswith("M")
     )
-    violacoes = ["pass_declarado"] if PALAVRA_PASS.search(sem_acentos) else []
+    violacoes = []
+    if PALAVRA_PASS.search(sem_acentos.translate(ENFASE_MARKDOWN)) or PALAVRA_PASS.search(sem_acentos):
+        violacoes.append("pass_declarado")
     if linhas and not linhas[-1].strip():
         linhas.pop()
     if (len(linhas) > 1 and linhas[0].lstrip().startswith("```")
@@ -137,11 +146,17 @@ def verificar(texto, modo_esperado=None):
             if not afirmacao or not evidencia:
                 violacoes.append("tabela")
             if manual and veredito_linha in MARCAS_MANUAIS:
+                if (veredito_linha == "UNPROVEN (pronto)"
+                        and not (URL.search(evidencia) and OBSERVADO.search(evidencia))):
+                    violacoes.append("evidencia_pronto")
                 veredito_linha = "UNPROVEN"
             if veredito_linha not in CODIGOS:
                 violacoes.append("veredito_linha")
             else:
                 codigos_tabela.append(CODIGOS[veredito_linha])
+            if manual and any(APROVACAO_MANUAL.search(normalizar_texto(celula).casefold())
+                              for celula in celulas.groups()):
+                violacoes.append("aprovacao_manual")
         linha = next(corpo, "")
 
     if not linha.strip():
@@ -180,7 +195,9 @@ def verificar(texto, modo_esperado=None):
             violacoes.append("nao_verificado")
         elif manual:
             lacunas = [normalizar_texto(lacuna).casefold().strip().rstrip(".") for lacuna in lacunas]
-            if "nada" in lacunas or not re.search(r"\breprodução\b", "\n".join(lacunas)):
+            faltas = "\n".join(lacunas).translate(ENFASE_MARKDOWN)
+            if ("nada" in lacunas or not re.search(r"\breprodução\b", faltas)
+                    or REPRODUCAO_CONCLUIDA.search(faltas)):
                 violacoes.append("nao_verificado")
         if linha is not None and not linha.strip():
             linha = proxima_secao(corpo) or None

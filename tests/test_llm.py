@@ -33,6 +33,8 @@ class DocumentacaoLLMTest(unittest.TestCase):
             "gauntlet armado: modo A; sem teto", "UNPROVEN",
             "Modo A", "Modo B", "Modo C", "uvx --from git+https://github.com/XAKCN/Jim",
             SONDA_HTTP,
+            "| 0 | PASS |", "| 1 | FAIL |", "| 2 | UNKNOWN |", "| 3 | UNPROVEN |",
+            "| 4 | Erro sem veredito |",
             f"[contrato]: {RAW}CONTRATO.md",
         ):
             with self.subTest(trecho=trecho):
@@ -60,7 +62,19 @@ class DocumentacaoLLMTest(unittest.TestCase):
 
     def test_llms_explica_r34_e_rejeicao(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
-        self.assertIn(f"R-3.4 em [SEMANTICA.md §4.1]({RAW}contract/SEMANTICA.md)", texto)
+        regra = re.search(r"R-3\.4[^\n]*(?:\n(?!\s*\n)[^\n]*)*", texto)
+        self.assertIsNotNone(regra, "Falta explicar R-3.4")
+        trecho = regra[0]
+        for requisito in (
+            r"controles_negativos",
+            r"lista não vazia de objetos não vazios",
+            r"\bchaves?\b.*\bdepende_de\b",
+            r"(?:sem|não|proibid).*\.py|\.py.*(?:proibid|vedad)",
+            r"(?:texto|string)\s+(?:ou|e)\s+`?(?:nulo|null)",
+            r"Texto ou nulo substitui ou remove o arquivo, respectivamente",
+        ):
+            with self.subTest(requisito=requisito):
+                self.assertRegex(trecho, "(?is)" + requisito)
         self.assertRegex(texto, r"(?im)(?:critério[^.\n]*rejeit|viol[ae][^.\n]*propriedade)")
         self.assertRegex(texto, r"(?im)(?:não basta|insuficiente|não é suficiente)[^.\n]*(?:mudar|alterar|trocar)")
 
@@ -94,6 +108,9 @@ class DocumentacaoLLMTest(unittest.TestCase):
         passos = texto.split("## Passos do modo A", 1)[-1].split("\n## ", 1)[0]
         self.assertNotRegex(passos, r"(?im)^.*\bREADME(?:\.md)?\b.*(?:instala|\bdemo\b)")
         self.assertNotRegex(passos, r"(?im)^.*(?:instala|\bdemo\b).*\bREADME(?:\.md)?\b")
+        self.assertRegex(passos, r"(?:2|duas) reproduções idênticas em cópias e ambientes separados")
+        minimo = texto.split("## Exemplo mínimo", 1)[-1].split("\n## ", 1)[0]
+        self.assertRegex(minimo, r"demo/rodar\.py[^\n]*controle negativo[^\n]*rejeitar[^\n]*tautológico")
 
     def test_rotulos_do_template(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
