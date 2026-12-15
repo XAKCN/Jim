@@ -47,8 +47,9 @@ class DocumentacaoLLMTest(unittest.TestCase):
         self.assertIn("Anexo (formato pedido):", resumo)
         primeira_secao = next((linha for linha in linhas if linha.startswith("## ")), None)
         self.assertEqual(primeira_secao, "## Template de resposta obrigatório")
-        self.assertRegex(texto, r"(?m)^\| 1 \| FAIL \| .*divergência entre fecho e reprodução")
-        self.assertRegex(texto, r"(?m)^\| 3 \| UNPROVEN \| .*reproduções divergem.*\(J-N3\)")
+        self.assertRegex(texto, r"(?m)^\| 1 \| FAIL \| .*reprodução que cobre o fecho.*resultado ou controle negativo")
+        self.assertRegex(texto, r"(?m)^\| 3 \| UNPROVEN \| .*incompleta ou sem cobrir o fecho \(J-P2/J-P3\)")
+        self.assertRegex(texto, r"(?m)^\| 3 \| UNPROVEN \| .*reproduções aceitas pelo núcleo divergem entre si \(J-N3\)")
 
     def test_modos_classificam_codigo_http(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")

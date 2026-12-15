@@ -76,8 +76,8 @@ Em A, vincule o registro da reprodução, a auditoria do juiz e a avaliação ao
 ## Evidência web em B/C
 
 Evidência web é triagem, no máximo `UNPROVEN`. Nomeie em `Não verificado:` a reprodução externa que falta.
-Busca não guiada exclui a conclusão e o predicado da alegação. Se incluir um deles, conta como guiada.
-Fonte primária mede ou produz o dado. Fonte secundária o repete. Evidência deve casar com o tempo verbal da alegação. Fato presente exige dado realizado, sem projeção ou estimativa.
+Busca não guiada exclui a conclusão e o predicado da alegação. Com qualquer um, é guiada.
+Fonte primária mede ou produz o dado. A secundária o repete. Evidência deve casar com o tempo verbal da alegação. Fato presente exige dado realizado, sem projeção ou estimativa.
 Em B/C, valores distintos entre fontes para a mesma grandeza exigem `DIVERGÊNCIA` na coluna de evidência. Cite ambos os valores, as fontes e, se conhecidas, unidade e base. Até resolver, no máximo `UNPROVEN (falta prova)`. Só alegue arredondamento ou convergência com demonstração.
 
 ## Parada
@@ -103,7 +103,7 @@ O controle deve violar a propriedade para o critério rejeitá-lo por `esperado`
 
 ## Exemplo mínimo
 
-Aqui a troca do dado demonstra a rejeição de uma saída diferente de `esperado`.
+Trocar o dado demonstra a rejeição de saída diferente de `esperado`.
 Em `demo/rodar.py`, o controle negativo faz o Jim rejeitar o instrumento tautológico.
 
 ```json jim.json
@@ -144,9 +144,9 @@ Para `jim provar` e `jim verificar`. Saída 0 de `--help`, `--version` ou `jim c
 | Código | Veredito | Quando |
 |---|---|---|
 | 0 | PASS | Gate aceita evidência íntegra e reprodução externa ao agente confere. |
-| 1 | FAIL | Evidência contradiz critério, integridade falha ou há divergência entre fecho e reprodução. |
+| 1 | FAIL | Critério contradito, falha de integridade ou reprodução que cobre o fecho diverge no resultado ou controle negativo. |
 | 2 | UNKNOWN | Falta informação ou a entrada é malformada. |
-| 3 | UNPROVEN | Gate aceitaria. Reprodução ausente ou sem cobrir o fecho, ou ambas as reproduções divergem entre si e conferem com o fecho (J-N3). |
+| 3 | UNPROVEN | Gate aceitaria. Reprodução ausente, incompleta ou sem cobrir o fecho (J-P2/J-P3), ou duas reproduções aceitas pelo núcleo divergem entre si (J-N3). |
 | 4 | Erro sem veredito | Erro de uso, de entrada, de I/O ou falha interna. |
 
 UNKNOWN nunca vira PASS. Sem execução real, nunca diga "feito".

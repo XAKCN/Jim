@@ -239,7 +239,8 @@ class FormatoTest(unittest.TestCase):
                           f"Aprovador (modo {modo}): resultado confirmado",
                           "Aprovador: resultado confirmado", "Veredito: APROVADO, saída 0",
                           "Veredito: APROVADA, exit 0", "Veredito: PASSED", "Veredito: APROVAÇÃO",
-                          "Resultado: APROVADO", "**Resultado:** APROVADO"):
+                          "Resultado: APROVADO", "**Resultado:** APROVADO",
+                          "Resultado: aprovação pendente; aprovado em seguida"):
                 with self.subTest(modo=modo, linha=linha):
                     texto = base + "Anexo (formato pedido):\n" + linha + "\n"
                     self.assertEqual(verificar(texto)["violacoes"], ["aprovacao_manual"])
@@ -253,6 +254,15 @@ class FormatoTest(unittest.TestCase):
                 with self.subTest(modo=modo, veredito=veredito):
                     texto = base.replace(f"| {marca} |", f"| {veredito} |")
                     self.assertEqual(verificar(texto)["violacoes"], ["veredito_linha", "aprovacao_manual"])
+
+    def test_aprovacao_pendente_ou_negada_no_anexo(self):
+        for modo, base in (("A", EXEMPLO), ("B", EXEMPLO_MANUAL),
+                           ("C", EXEMPLO_MANUAL.replace("modo B", "modo C"))):
+            for linha in ("Resultado: aprovação pendente", "Resultado: aguardando aprovação",
+                          "Resultado: não aprovado", "Resultado: sem aprovação"):
+                with self.subTest(modo=modo, linha=linha):
+                    texto = base + "Anexo (formato pedido):\n" + linha + "\n"
+                    self.assertEqual(verificar(texto), dict(RESULTADO_EXEMPLO, modo=modo))
 
     def test_aprovacao_em_prosa_no_protocolo_manual(self):
         for modo in ("B", "C"):

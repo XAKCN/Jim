@@ -43,7 +43,11 @@ LINHA_TABELA = re.compile(r"\|" + rf"({CELULA})\|" * 3)
 FINAL = re.compile(r"Veredito final: ([A-Z]+) \(exit ([+-]?[0-9]+)\)")
 ROTULO_FINAL = re.compile(r"veredito[ \t]+final[ \t]*:", re.IGNORECASE)
 ROTULO_APROVACAO = re.compile(r"(aprovador|veredito|resultado)(?:[ \t]+final|[ \t]*\([^)]*\))?[ \t]*:")
-APROVACAO_MANUAL = re.compile(r"\b(?:aprovador|aprovad[oa]s?|aprovaç(?:ão|ões)|passed)\b")
+APROVACAO_MANUAL = re.compile(
+    r"(?P<negacao>\b(?:não(?:[ \t]+(?:foi|está))?|sem|aguardando)[ \t]+)?"
+    r"\b(?:aprovador|aprovad[oa]s?|aprovaç(?:ão|ões)|passed)\b"
+    r"(?P<pendencia>[ \t]+(?:ainda[ \t]+)?pendentes?\b)?"
+)
 PALAVRA_PASS = re.compile(rf"(?<!\w){letras_tolerantes('pass')}(?!\w)")
 NAO_VERIFICADO = "Não verificado:"
 REPRODUCAO_PENDENTE = re.compile(
@@ -105,11 +109,16 @@ def violacoes_apos_final(linhas):
             yield "aprovacao_manual"
 
 
+def tem_aprovacao_manual(conteudo):
+    return any(not (marca["negacao"] or marca["pendencia"])
+               for marca in APROVACAO_MANUAL.finditer(conteudo))
+
+
 def tem_rotulo_de_aprovacao(conteudo):
     conteudo = normalizar_texto(conteudo).translate(ENFASE_MARKDOWN).casefold().strip()
     rotulo = ROTULO_APROVACAO.match(conteudo)
     return rotulo is not None and (
-        rotulo[1] == "aprovador" or APROVACAO_MANUAL.search(conteudo[rotulo.end():]) is not None
+        rotulo[1] == "aprovador" or tem_aprovacao_manual(conteudo[rotulo.end():])
     )
 
 
@@ -176,7 +185,7 @@ def verificar(texto, modo_esperado=None):
                 violacoes.append("veredito_linha")
             else:
                 codigos_tabela.append(CODIGOS[veredito_linha])
-            if APROVACAO_MANUAL.search(normalizar_texto(veredito_linha).casefold()):
+            if tem_aprovacao_manual(normalizar_texto(veredito_linha).casefold()):
                 violacoes.append("aprovacao_manual")
         linha = next(corpo, "")
 
