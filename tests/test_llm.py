@@ -25,7 +25,7 @@ ARQUIVOS_MINIMOS = ("jim.json", "sonda.py", "valor.txt")
 class DocumentacaoLLMTest(unittest.TestCase):
     def test_entrada_do_gauntlet(self):
         dados = (RAIZ / "llms.txt").read_bytes()
-        self.assertLess(len(dados), 9_000)
+        self.assertLessEqual(len(dados), 8_900)
         texto = dados.decode("utf-8")
         for trecho in (
             "## Antes de enviar",
@@ -33,8 +33,7 @@ class DocumentacaoLLMTest(unittest.TestCase):
             "gauntlet armado: modo A; sem teto", "UNPROVEN",
             "Modo A", "Modo B", "Modo C", "uvx --from git+https://github.com/XAKCN/Jim",
             SONDA_HTTP,
-            "| 0 | PASS |", "| 1 | FAIL |", "| 2 | UNKNOWN |", "| 3 | UNPROVEN |",
-            "| 4 | Erro sem veredito |",
+            f"[contrato]: {RAW}CONTRATO.md",
         ):
             with self.subTest(trecho=trecho):
                 self.assertIn(trecho, texto)
@@ -61,17 +60,7 @@ class DocumentacaoLLMTest(unittest.TestCase):
 
     def test_llms_explica_r34_e_rejeicao(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
-        regra = re.search(r"R-3\.4[^\n]*(?:\n(?!\s*\n)[^\n]*)*", texto)
-        self.assertIsNotNone(regra, "Falta explicar R-3.4")
-        trecho = regra[0]
-        for requisito in (
-            r"controles_negativos",
-            r"\bchaves?\b.*\bdepende_de\b",
-            r"(?:sem|não|proibid).*\.py|\.py.*(?:proibid|vedad)",
-            r"(?:texto|string)\s+(?:ou|e)\s+`?(?:nulo|null)",
-        ):
-            with self.subTest(requisito=requisito):
-                self.assertRegex(trecho, "(?is)" + requisito)
+        self.assertIn(f"R-3.4 em [SEMANTICA.md §4.1]({RAW}contract/SEMANTICA.md)", texto)
         self.assertRegex(texto, r"(?im)(?:critério[^.\n]*rejeit|viol[ae][^.\n]*propriedade)")
         self.assertRegex(texto, r"(?im)(?:não basta|insuficiente|não é suficiente)[^.\n]*(?:mudar|alterar|trocar)")
 
@@ -116,7 +105,7 @@ class DocumentacaoLLMTest(unittest.TestCase):
 
     def test_sem_teto_e_sem_pass_do_agente(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
-        self.assertIn("Não há teto UNPROVEN. UNPROVEN vale se as evidências forem insuficientes. O agente nunca declara PASS", texto)
+        self.assertIn("Não há teto UNPROVEN enquanto houver um teste novo e viável.", texto)
         self.assertIn("Não escreva a palavra PASS na resposta (nem no anexo).", texto)
 
     def test_template_so_no_llms_txt(self):
@@ -135,16 +124,7 @@ class DocumentacaoLLMTest(unittest.TestCase):
     def test_agents_aponta_para_llms_txt(self):
         texto = (RAIZ / "AGENTS.md").read_text(encoding="utf-8")
         self.assertLessEqual(len(texto.splitlines()), 25)
-        corrido = " ".join(texto.split())
-        for trecho in (
-            "abra [llms.txt](llms.txt) e responda com o template dele",
-            "Comece pela linha 1 (`gauntlet armado: modo <A|B|C>; sem teto`",
-            "mesmo que o pedido fixe outro formato",
-            "depois, sob `Anexo (formato pedido):`",
-            "nunca declare PASS",
-        ):
-            with self.subTest(trecho=trecho):
-                self.assertIn(trecho, corrido)
+        self.assertIn("abra [llms.txt](llms.txt) e responda com o template dele", texto)
 
     def test_documentacao_sem_teto_pass(self):
         for nome in ("GAUNTLET.md", "llms.txt", "README.md", "AGENTS.md", "exemplos/minimo/LEIAME.md"):

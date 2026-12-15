@@ -18,7 +18,7 @@ Não verificado: reprodução fora do agente com contrato de confiança e âncor
 ```
 
 1. Linha 1 sem preâmbulo nem cerca Markdown.
-2. Use `gauntlet armado: modo <A|B|C>; sem teto`. Não há teto UNPROVEN. UNPROVEN vale se as evidências forem insuficientes. O agente nunca declara PASS. Não escreva a palavra PASS na resposta (nem no anexo). O loop continua enquanto houver teste novo e viável para a lacuna. `jim provar` sai no máximo com `UNPROVEN`.
+2. Use `gauntlet armado: modo <A|B|C>; sem teto`. Siga a regra de parada abaixo. Não escreva a palavra PASS na resposta (nem no anexo).
 3. Em `Afirmação:`, a alegação em uma linha.
 4. Cabeçalho e separador do exemplo. Uma linha por afirmação (FAIL, UNKNOWN ou UNPROVEN). Em B/C, `UNPROVEN (pronto)` (evidência forte na triagem, só falta reprodução externa) ou `UNPROVEN (falta prova)` (evidência insuficiente). Em A/C, cite comando real, saída observada e o que não rodou. Em B/C, cite lacunas e ponha checagens do agente só na coluna de evidência (guiada/não guiada, URL, `observado:`). Datas ISO AAAA-MM-DD.
 5. `Veredito final: <FAIL|UNKNOWN|UNPROVEN> (exit N)` usa o pior da tabela (FAIL > UNKNOWN > UNPROVEN: 1, 2, 3). Sem `jim` (B/C) ou saída 4, N é o código de referência.
@@ -60,9 +60,7 @@ Entregue fecho de `.jim/`, versão dos arquivos e comandos. Verificador roda em 
 jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir --contrato-sha256 "$hash_contrato" --ancora "$ancora_fecho"
 ```
 
-Por padrão, `jim provar` lê `RAIZ/jim.json`.
-Use `--fecho` novo por rodada e o mesmo no `verificar`. O padrão sobrescreve.
-Use hashes do contrato e do fecho externos ao agente. PASS só sai de `jim verificar --reproduzir` com saída 0 fora do agente, após 2 reproduções idênticas em cópias e ambientes separados. A regra é que, sem reprodução, o resultado é `UNPROVEN`, nunca PASS. Veredito só para o contrato. Cópias não são sandbox. Revise os instrumentos.
+Use `--fecho` novo por rodada e o mesmo no `verificar`. O padrão sobrescreve. Confira por fora os hashes do contrato e do fecho. Os caminhos padrão e as condições da reprodução estão no [contrato (§§3 e 5)][contrato]. O veredito vale para o contrato. Revise os instrumentos e os [limites do isolamento](https://raw.githubusercontent.com/XAKCN/Jim/main/README.md).
 
 ## Papéis
 
@@ -75,14 +73,14 @@ Em A, vincule o registro da reprodução, a auditoria do juiz e a avaliação ao
 
 ## Evidência web em B/C
 
-A evidência web serve à triagem, no máximo `UNPROVEN`. Registre a falta de reprodução externa.
+A regra de triagem está no [contrato].
 Busca não guiada exclui a conclusão e o predicado da alegação. Se incluir um deles, conta como guiada.
 Fonte primária mede ou produz o dado. Fonte secundária o repete. Evidência deve casar com o tempo verbal da alegação. Fato presente exige dado realizado, sem projeção ou estimativa.
 Em B/C, valores distintos entre fontes para a mesma grandeza exigem `DIVERGÊNCIA` na coluna de evidência. Cite ambos os valores, as fontes e, se conhecidas, unidade e base. Até resolver, no máximo `UNPROVEN (falta prova)`. Só alegue arredondamento ou convergência com demonstração.
 
 ## Parada
 
-Continue só se indicar critério do contrato e teste viável inédito para a lacuna. Confirmar resultado também é evidência nova.
+Não há teto UNPROVEN enquanto houver um teste novo e viável. Indique o critério do contrato e a lacuna. Confirmar resultado também é evidência nova.
 
 Pare se a lacuna do contrato não admite evidência nova (instrumento inoperante, dado inalcançável ou mera repetição da evidência já testada). O primeiro FAIL do critério encerra na hora, salvo rejeição esperada da versão quebrada no controle negativo.
 
@@ -90,7 +88,7 @@ Em paralelo, até 1 agente, 1 juiz, 1 verificador e 1 avaliador.
 
 ## Controle negativo
 
-R-3.4: `controles_negativos` é lista não vazia de objetos não vazios. Chaves em `depende_de`, sem final `.py`. Texto ou nulo substitui ou remove o arquivo, respectivamente.
+Consulte R-3.4 em [SEMANTICA.md §4.1](https://raw.githubusercontent.com/XAKCN/Jim/main/contract/SEMANTICA.md) e a aplicação dos controles no [contrato (§3)][contrato].
 
 ```json
 {
@@ -138,15 +136,7 @@ print(json.dumps({"dobro": valor * 2}))
 
 ## Vereditos e códigos de saída
 
-Para `jim provar` e `jim verificar`. Saída 0 de `--help`, `--version` ou `jim cadeia verificar` (mesmo sem reprodução) nunca dá PASS.
-
-| Código | Veredito | Quando |
-|---|---|---|
-| 0 | PASS | Gate aceita evidência íntegra e reprodução externa ao agente confere. |
-| 1 | FAIL | A evidência contradiz um critério ou há divergência. |
-| 2 | UNKNOWN | Falta informação ou a entrada é malformada. |
-| 3 | UNPROVEN | Gate aceitaria. Reprodução ausente ou sem cobrir o fecho. |
-| 4 | Erro sem veredito | Erro de uso, de entrada, de I/O ou falha interna. |
+Use as seções 3 e 4 do [contrato] para interpretar a saída de `jim provar` e `jim verificar`. Saída 0 de `--help`, `--version` ou `jim cadeia verificar` nunca dá PASS.
 
 UNKNOWN nunca vira PASS. Sem execução real, nunca diga "feito".
 
@@ -165,6 +155,8 @@ UNKNOWN nunca vira PASS. Sem execução real, nunca diga "feito".
 
 ## Links raw
 
-- [CONTRATO.md](https://raw.githubusercontent.com/XAKCN/Jim/main/CONTRATO.md): semântica e CLI (§3).
+- [CONTRATO.md][contrato]: semântica e CLI (§3).
 - [AGENTS.md](https://raw.githubusercontent.com/XAKCN/Jim/main/AGENTS.md): edição de código.
 - [Exemplo mínimo](https://raw.githubusercontent.com/XAKCN/Jim/main/exemplos/minimo/LEIAME.md): comandos e códigos.
+
+[contrato]: https://raw.githubusercontent.com/XAKCN/Jim/main/CONTRATO.md
