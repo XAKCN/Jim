@@ -145,7 +145,7 @@ Valem para `jim provar` e `jim verificar`. Saída 0 de `--help`, `--version` ou 
 | 3 | UNPROVEN | O gate aceitaria, mas falta reprodução ou ela não cobre o fecho. |
 | 4 | Erro sem veredito | Erro de uso, de entrada, de I/O ou falha interna. |
 
-UNKNOWN nunca vira PASS. Sem execução real, nunca diga "pronto".
+UNKNOWN nunca vira PASS. Sem execução real, nunca diga "feito".
 
 ## Cinco passos, em qualquer modo
 
