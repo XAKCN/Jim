@@ -98,7 +98,10 @@ MUTANTES = {
         '    if resultados[1]["veredito"] == "FAIL":\n'
         '        resultados[1] = resultados[0]\n' + PIOR,
     ),
-    "herdar-semente": Mutante("fluxo.py", '    ambiente.pop("PYTHONHASHSEED", None)\n', ''),
+    "herdar-semente": Mutante(
+        "fluxo.py", 'executar_criterios(copia, antes, documento, ambiente={})',
+        'executar_criterios(copia, antes, documento, ambiente=None)',
+    ),
     "herdar-diretorios": Mutante("executor.py", PASTAS, ''),
     "reusar-ambiente": Mutante(
         "executor.py", PASTAS,
@@ -108,9 +111,9 @@ MUTANTES = {
         '                ambiente[nome] = _compartilhadas[nome].name\n',
         outras_trocas=(('_PASTAS = ', '_compartilhadas = {}\n_PASTAS = '),),
     ),
-    # O executor também define a variável, antes de iniciar cada instrumento.
+    # O executor define a variável antes de iniciar cada instrumento.
     "sem-variavel-bytecode-no-fluxo": Mutante(
-        "fluxo.py", 'dict(os.environ, PYTHONDONTWRITEBYTECODE="1")', 'dict(os.environ)', bloqueante=False,
+        "executor.py", ', PYTHONDONTWRITEBYTECODE="1")', ')', bloqueante=False,
     ),
     "j-n3-retorna-pior": Mutante(
         "fluxo.py", 'return preliminar, "J-N3: resultados canônicos', 'return pior, "J-N3: resultados canônicos',

@@ -1,6 +1,5 @@
 """Coordena a preparação, o fecho e a reprodução."""
 
-import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -191,9 +190,7 @@ def observar_atuais(raiz, dados):
 
 
 def reproduzir_em(copia, antes, documento):
-    ambiente = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    ambiente.pop("PYTHONHASHSEED", None)
-    execucoes, depois = executar_criterios(copia, antes, documento, ambiente=ambiente)
+    execucoes, depois = executar_criterios(copia, antes, documento, ambiente={})
     return {
         "inventario_antes": antes,
         "execucoes": execucoes,

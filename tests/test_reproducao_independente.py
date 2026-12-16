@@ -419,6 +419,20 @@ class ReproducaoIndependenteTest(unittest.TestCase):
         self.assertFalse(segunda["pai_anterior_existe"])
         self.assertNotEqual(primeira["token"], segunda["token"])
 
+    def test_b5_3_verificar_nao_herda_variavel_de_ambiente(self):
+        self.definir_contrato({"variavel": None})
+        self.sonda.write_text(dedent('''\
+            import json
+            import os
+
+            print(json.dumps({"variavel": os.getenv("JIM_TESTE_VAR")}))
+            '''), encoding="utf-8")
+        self.ambiente.pop("JIM_TESTE_VAR", None)
+        self.provar()
+
+        self.ambiente["JIM_TESTE_VAR"] = "valor"
+        self.codigo(self.verificar(), 0)
+
     def test_ambientes_isolados(self):
         self.sonda.write_text(dedent(f'''\
             import json
