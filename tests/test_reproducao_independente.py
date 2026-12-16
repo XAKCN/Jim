@@ -135,6 +135,19 @@ class ReproducaoIndependenteTest(unittest.TestCase):
     def ler_rastro(self):
         return [_core.json_estrito(linha) for linha in self.rastro.read_bytes().splitlines()]
 
+    def test_b5_1_sigchld_ignorado_preserva_exit_code_da_sonda(self):
+        self.sonda.write_text(CAPTURA + "\nraise SystemExit(7)\n", encoding="utf-8")
+        prova = chamar("provar", "--raiz", str(self.raiz), ignorar_sigchld=True)
+        with self.subTest(etapa="provar"):
+            self.assertEqual(prova.returncode, 1, prova.stderr)
+            self.assertEqual(_core.json_estrito(prova.stdout.encode())["veredito"], "FAIL")
+        with self.subTest(etapa="fecho"):
+            fecho = _core.json_estrito(self.fecho.read_bytes())
+            self.assertEqual(fecho["execucoes"][0]["exit_code"], 7)
+        with self.subTest(etapa="verificar"):
+            verificacao = chamar(*self.argumentos_verificar(), ignorar_sigchld=True)
+            self.assertEqual(verificacao.returncode, 1, verificacao.stderr)
+
     def test_contrato_reproduzido(self):
         self.provar_candidato_coberto()
         processo = self.verificar()

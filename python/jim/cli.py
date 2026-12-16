@@ -5,6 +5,7 @@ from contextlib import suppress
 import os
 import re
 import select
+import signal
 import sys
 from pathlib import Path
 
@@ -278,6 +279,9 @@ def diagnosticar(mensagem):
 
 def main(argv=None) -> int:
     try:
+        # SIG_IGN faz o sistema descartar o status de saída dos filhos.
+        if hasattr(signal, "SIGCHLD"):
+            signal.signal(signal.SIGCHLD, signal.SIG_DFL)
         args = parser_cli().parse_args(argv)
         resultado, codigo, motivo = executar(args)
         linha = _core.json_canonico(resultado) + b"\n" if resultado is not None else None

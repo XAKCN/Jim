@@ -15,7 +15,7 @@ from jim import _core, cli
 from tests.candidato import CONTRATO, preparar
 
 
-def chamar(*args, raiz=None, relogio_fixo=False):
+def chamar(*args, raiz=None, relogio_fixo=False, ignorar_sigchld=False):
     if relogio_fixo:
         # A duração é informativa. Fixá-la estabiliza o hash do caso da vigia.
         inicio = [
@@ -25,6 +25,12 @@ def chamar(*args, raiz=None, relogio_fixo=False):
         ]
     else:
         inicio = ["-m", "jim.cli"]
+    if ignorar_sigchld:
+        inicio = [
+            "-c", "import os, signal, sys; signal.signal(signal.SIGCHLD, signal.SIG_IGN); "
+            "os.execv(sys.argv[1], sys.argv[1:])",
+            sys.executable, "-B", *inicio,
+        ]
     return subprocess.run(
         [sys.executable, "-B", *inicio, *args],
         cwd=raiz,

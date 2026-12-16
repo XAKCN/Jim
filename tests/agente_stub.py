@@ -31,6 +31,8 @@ if len(sys.argv) == 2:
     else:
         assert "FAKE_SECRET" not in os.environ and Path(os.environ["HOME"]).is_dir()
         assert not (Path(os.environ["HOME"]) / ".jim-teste").exists()
+    if modo == "exit_1":
+        sys.exit(1)
     if modo == "falha":
         Path("valor.txt").write_text("8\n" if rodada == 1 else "2\n")
     if modo == "gate_unknown" and rodada > 1:

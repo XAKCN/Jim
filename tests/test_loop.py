@@ -1,4 +1,5 @@
 from copy import deepcopy
+from functools import partial
 import os
 from pathlib import Path
 import subprocess
@@ -58,6 +59,11 @@ class LoopTest(unittest.TestCase):
         self.assertNotIn(b"/home/stub", dados)
         eventos = _core.eventos_cadeia(dados, resultado["ancora_cadeia"])
         return resultado, eventos, dados
+
+    def test_b5_1_sigchld_ignorado_preserva_falha_do_construtor(self):
+        with patch(f"{__name__}.chamar", partial(chamar, ignorar_sigchld=True)):
+            processo = self.rodar("exit_1", codigo=4)
+        self.assertIn("J-L3: falha ao executar o construtor", processo.stderr)
 
     def test_falha_devolve_e_reprova_com_contrato_fixado(self):
         fim, (_, falha, revisao, fecho, ultima), _ = self.rodar("falha", n=3, codigo=3)
