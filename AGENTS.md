@@ -11,4 +11,4 @@ Sem `gauntlet` no pedido, o template não se aplica.
 - Para a divisão entre Python e Rust e o tratamento dos dados de decisão, siga as seções 2 e 5 do contrato.
 - Com o Jim instalado, rode `PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -v`.
 - Antes de mudar o Jim, leia o [§8 do contrato](CONTRATO.md#8-emendas) e registre decisões ali por emenda.
-- Toda mudança passa por revisão de juízes cegos, separados do construtor, contra a suíte, `tests/diferencial` e o CI.
+- Toda mudança passa por revisão de juízes cegos (papel Juiz do [llms.txt](llms.txt)), que não elevam veredito, separados do construtor, contra a suíte, `tests/diferencial` e o CI.

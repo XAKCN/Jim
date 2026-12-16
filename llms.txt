@@ -66,9 +66,9 @@ sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
 
 ## Papéis
 
-- **Agente.** Busca prova, verifica e usa o atrito para achar controvérsias e melhorar tarefa e trabalho. Divide o objetivo em afirmações mínimas julgáveis à parte. Repete `jim provar` em A. Não aprova. Mudar critério no loop não dá PASS.
-- **Juiz paralelo.** Novo, cego e separado do agente, com persona específica. Recebe só afirmação, contrato e artefato real (fecho, arquivos, comandos), sem autoria, histórico ou resumo. Audita e refuta com rigor, evidência própria e controle negativo. Aponta local exato, motivo e correção. Não aprova nem eleva a PASS. Anote ausências.
-- **Verificador.** Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Em A, roda o comando acima em outro ambiente, fora do agente. Registra o veredito da CLI.
+- **Agente.** Busca prova e checa. Atrito revela disputas e melhora tarefa e trabalho. Divide em afirmações mínimas julgáveis à parte. Repete `jim provar` (A). Não aprova. Mudar critério não dá PASS.
+- **Juiz paralelo.** Novo a cada fecho, cego e separado do agente. Persona específica. Só vê afirmação, contrato e artefato real (fecho, arquivos, comandos; em B, as fontes), sem autor, histórico ou resumo. Audita e refuta com rigor, prova própria e controle negativo. Local exato, motivo e correção. Não aprova nem eleva veredito. Registre sua ausência.
+- **Verificador.** Fixa SHA-256 do contrato de confiança antes do ciclo 1. Em A, roda `jim verificar --reproduzir` com esse hash e a âncora em outro ambiente, fora do agente. Anota veredito.
 - **Avaliador.** Avalia o registro da reprodução. Reavalie se mudar, mesmo com ciclo, contrato e fecho iguais.
 
 Em A, vincule reprodução, auditorias e avaliação ao mesmo `(ciclo, hash do contrato, hash do fecho)`. Os registros guiam o loop e caducam com novo fecho. FAIL válido prevalece. Avaliação desfavorável ou inconclusiva exige rever evidências.

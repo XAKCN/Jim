@@ -43,7 +43,7 @@ class DocumentacaoLLMTest(unittest.TestCase):
         self.assertEqual(linhas[0], "# Jim")
         juiz = next(linha for linha in linhas if linha.startswith("- **Juiz paralelo.**")).casefold()
         self.assertIn("cego", juiz)
-        self.assertIn("não aprova", juiz)
+        self.assertIn("não aprova nem eleva veredito", juiz)
         resumo = next(linha for linha in linhas[1:] if linha.strip())
         self.assertTrue(resumo.startswith("> "))
         self.assertIn("você DEVE começar pela linha 1", resumo)
