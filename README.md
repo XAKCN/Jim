@@ -36,6 +36,23 @@ O objeto tem `escolha` (A, B ou empate), `veredito` (null ou UNKNOWN) e `critica
 Cada crítica tem `lado`, `criterio`, `local` (arquivo e linha ou ponteiro na régua), `porque`,
 `bloqueante` e `tamanho` (1 a 3). O Jim descarta stdout e stderr dos agentes.
 
+Adaptador mínimo de juiz, com `"argv": ["/usr/bin/python3", "/opt/jim/juiz.py", "{entrada}", "{saida}"]`.
+Troque a resposta fixa pela do modelo. Como está, o empate limita o veredito a UNKNOWN.
+
+```python
+import json, sys
+from pathlib import Path
+
+entrada, saida = map(Path, sys.argv[1:])
+regua = json.loads((entrada / "regua.json").read_text(encoding="utf-8"))
+lados = {lado: [p for p in (entrada / lado).rglob("*") if p.is_file()] for lado in ("A", "B")}
+# Envie regua e o conteúdo de lados ao modelo e monte a resposta com estes campos.
+critica = {"lado": "A", "criterio": regua["criterios"][0]["id"],
+           "local": {"arquivo": lados["A"][0].relative_to(entrada / "A").as_posix(), "linha": 1},
+           "porque": "Maior lacuna e motivo.", "bloqueante": False, "tamanho": 1}
+saida.write_text(json.dumps({"escolha": "empate", "veredito": None, "criticas": [critica]}), encoding="utf-8")
+```
+
 Mantenha o contrato e a configuração de agentes fora dos globs. Cada juiz roda em processo
 novo com HOME privado por padrão. A allowlist `env` passa valores do Jim por nome. Se incluir
 HOME, o adaptador deve abrir sessão nova, por exemplo com `codex exec` sem retomada ou
@@ -43,11 +60,20 @@ HOME, o adaptador deve abrir sessão nova, por exemplo com `codex exec` sem reto
 Cópias não são sandbox e caminhos compartilhados continuam acessíveis. No Linux, o loop
 bloqueia a leitura do ambiente do Jim em `/proc/<ppid>/environ` por agentes sem privilégio de
 root. Ao fim de cada agente e da prova, mata e recolhe os descendentes restantes, inclusive os
-de outra sessão.
+de outra sessão, e poupa os filhos do Jim anteriores ao loop.
+Outros processos do mesmo usuário, como o shell que lança o Jim, seguem legíveis em `/proc`.
+Lance o loop de um processo sem segredos. `env -u SEGREDO jim loop ...` limpa só o ambiente do
+Jim. Se o shell já nasceu com o segredo, abra uma sessão sem ele.
 A cadeia e os fechos ficam em `--saida` ou `.jim/loop/<id>`. Dentro da raiz, `--saida` deve
 ficar em `.jim/`. Use `jim cadeia verificar ARQ --loop` para exigir uma cadeia de loop completa.
-A reprodução externa usa o fecho, a árvore da rodada e o contrato de confiança.
 
+`jim loop` sai só com 1 (FAIL), 2 (UNKNOWN), 3 (UNPROVEN) ou 4 (erro ou ajuda), nunca com 0.
+Para a reprodução externa, fora do agente, use `saida`, `rodada` (N) e `fecho_sha256` da linha JSON final.
+
+```sh
+jim verificar --raiz <saida>/rodadas/<N>/artefato --contrato <contrato de confiança> \
+  --contrato-sha256 HEX --fecho <saida>/rodadas/<N>/fecho.json --ancora <fecho_sha256> --reproduzir
+```
 
 ## Instalação
 

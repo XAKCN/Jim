@@ -9,6 +9,7 @@ from . import _core, agentes, registro
 from .arquivos import (
     ErroArquivos,
     PadraoSemArquivos,
+    caminho_regular,
     gravar_atomico,
     inventariar_restantes,
     resolver_arquivos,
@@ -82,6 +83,17 @@ def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None,
     return {**evento, "ancora_cadeia": ancora}
 
 
+def conferir_publicados(saida, rodada, contrato, fecho_sha256):
+    pasta = f"rodadas/{rodada}"
+    fecho = caminho_regular(saida, f"{pasta}/fecho.json")
+    dados = fecho.read_bytes() if fecho is not None else b""
+    if _core.sha256_hex(dados) != fecho_sha256:
+        raise ErroArquivos("J-L2: fecho publicado diverge de fecho_sha256")
+    artefato = saida / pasta / "artefato"
+    if agentes.medir(artefato, resolver_arquivos(artefato, contrato)) != _core.json_estrito(dados)["arquivos"]:
+        raise ErroArquivos("J-L4: artefato publicado diverge do fecho")
+
+
 def loop(args, raiz):
     agentes.proteger_loop()
     config = agentes.ler_config(args.agentes)
@@ -147,6 +159,7 @@ def loop(args, raiz):
             pass
         progresso = revisao["progresso"]
         if not progresso["continua"]:
+            conferir_publicados(saida, rodada, contrato, prova["fecho_sha256"])
             return {"saida": str(saida), "rodada": rodada, "motivo": progresso["motivo"],
                     "veredito": revisao["veredito_combinado"], "fecho_sha256": prova["fecho_sha256"],
                     "ancora_cadeia": ancora}

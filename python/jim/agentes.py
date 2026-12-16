@@ -19,9 +19,20 @@ from .arquivos import ErroArquivos, caminho_regular
 LIMITE = 65536
 PR_SET_DUMPABLE = 4
 PR_SET_CHILD_SUBREAPER = 36
+_preexistentes = frozenset()
+
+
+def listar_filhos():
+    try:
+        # WNOWAIT consulta sem recolher o estado de saída.
+        os.waitid(os.P_ALL, 0, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+    except ChildProcessError:
+        return frozenset()
+    return frozenset(map(int, Path("/proc/thread-self/children").read_bytes().split()))
 
 
 def proteger_loop():
+    global _preexistentes
     if sys.platform != "linux":
         return
     prctl = CDLL(None, use_errno=True).prctl
@@ -29,21 +40,15 @@ def proteger_loop():
         if prctl(opcao, c_ulong(valor), c_ulong(0), c_ulong(0), c_ulong(0)) != 0:
             erro = get_errno()
             raise OSError(erro, os.strerror(erro))
+    _preexistentes = listar_filhos()
 
 
 def recolher_descendentes():
     if sys.platform != "linux":
         return
-    filhos = Path("/proc/thread-self/children")
-    while True:
-        try:
-            pid, _ = os.waitpid(-1, os.WNOHANG)
-        except ChildProcessError:
-            return
-        if pid:
-            continue
-        # Ao morrerem, os filhos ainda vivos entregam seus próprios órfãos ao Jim.
-        adotados = [int(pid) for pid in filhos.read_bytes().split()]
+    # Ao morrerem, os filhos ainda vivos entregam seus próprios órfãos ao Jim.
+    # Sem recolher os preexistentes, seus PIDs não são reutilizados.
+    while adotados := listar_filhos() - _preexistentes:
         for pid in adotados:
             with suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGKILL)
@@ -88,7 +93,7 @@ def ler_config(caminho):
                 and all(isinstance(a, str) and "\0" not in a for a in argv)
                 and Path(argv[0]).is_absolute()
                 and all(a in marcadores or not ("{" in a or "}" in a) for a in argv)
-                and (not i or "{saida}" in argv)
+                and marcadores <= set(argv)
                 and isinstance(env, list)
                 and all(isinstance(n, str) and re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", n) for n in env)):
             raise erro

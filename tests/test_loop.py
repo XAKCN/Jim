@@ -141,7 +141,23 @@ class LoopTest(unittest.TestCase):
             fim, _, _ = self.rodar(saida=externa, codigo=3)
             self.assertEqual(fim["saida"], externa)
 
-    def test_regua_trata_texto_dos_lados_como_dado(self):
+    def test_argv_exige_entrada_e_saida(self):
+        for funcao, argv in (("construtor", ["/stub"]), ("juiz", ["/stub", "{entrada}"]),
+                             ("juiz", ["/stub", "{saida}"])):
+            with self.subTest(funcao=funcao, argv=argv):
+                self.assertIn("J-L3: perfil, papel, argv",
+                              self.rodar(campo_perfil=(funcao, "argv", argv), codigo=4).stderr)
+
+    def test_ultimo_juiz_nao_adultera_publicados(self):
+        for alvo, erro in (("fecho", "J-L2: fecho publicado"), ("artefato", "J-L4: artefato publicado"),
+                           ("extra", "J-L4: artefato publicado")):
+            with self.subTest(alvo=alvo):
+                processo = self.rodar(juiz=f"adultera_{alvo}", codigo=4,
+                                      campo_perfil=("juiz", "env", ["JIM_MODO_JUIZ", "JIM_SAIDA"]))
+                self.assertIn(erro, processo.stderr)
+                self.assertEqual(processo.stdout, "")
+
+    def test_regua_severa_trata_texto_dos_lados_como_dado(self):
         _, eventos, _ = self.rodar(juiz="regua", codigo=3)
         self.assertIsNone(eventos[-1]["juizes"][0]["erro"])
 
@@ -226,6 +242,34 @@ class LoopTest(unittest.TestCase):
                 pid = sinal.with_suffix(".pid").read_text()
                 self.assertFalse(Path("/proc", pid).exists(), "descendente ainda vivo ou zumbi")
                 self.assertFalse(sinal.exists())
+
+    @unittest.skipUnless(sys.platform == "linux" and Path("/proc/thread-self/children").is_file(),
+                         "exige lista de filhos do /proc no Linux")
+    def test_recolhimento_poupa_filhos_anteriores_ao_loop(self):
+        codigo = """
+from subprocess import PIPE, Popen
+import sys
+from jim import cli
+vivo = Popen([sys.executable, "-c", "input()"], stdin=PIPE)
+findo = Popen([sys.executable, "-c", "raise SystemExit(7)"])
+codigo = cli.main()
+assert vivo.poll() is None, "filho anterior morto"
+vivo.communicate(b"\\n")
+assert (vivo.returncode, findo.wait()) == (0, 7), "estado de saída perdido"
+sys.exit(codigo)
+"""
+
+        def chamar_com_filhos(*args, raiz):
+            return subprocess.run([sys.executable, "-B", "-c", codigo, *args], cwd=raiz,
+                                  capture_output=True, encoding="utf-8", timeout=15)
+
+        with TemporaryDirectory() as pasta:
+            sinal = Path(pasta) / "escreveu"
+            with patch.dict(os.environ, {"JIM_SINAL": str(sinal)}), \
+                    patch(f"{__name__}.chamar", chamar_com_filhos):
+                self.rodar("setsid", env=("JIM_SINAL",), codigo=3)
+            self.assertFalse(Path("/proc", sinal.with_suffix(".pid").read_text()).exists())
+            self.assertFalse(sinal.exists())
 
     @unittest.skipUnless(sys.platform == "linux" and Path("/proc/thread-self/children").is_file(),
                          "exige lista de filhos do /proc no Linux")

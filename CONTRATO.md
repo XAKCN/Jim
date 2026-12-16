@@ -238,7 +238,9 @@ e respeitar o limite de participantes por papel em paralelo.
 A prova do loop e seus controles partem de ambiente vazio. O hash do contrato no fecho usa os
 bytes fixados na gênese. As cópias não dão sandbox. No Linux, o loop desabilita o acesso dos
 agentes sem privilégio de root ao ambiente do Jim por `/proc/<ppid>/environ` e mata e recolhe os
-descendentes adotados ao fim de cada agente e da prova. O frescor do juiz vem de processo novo e HOME privado por padrão.
+descendentes adotados ao fim de cada agente e da prova. Poupa os filhos anteriores ao loop. Antes
+de devolver o resultado, confere o fecho e o artefato da última rodada. Divergência é erro (4).
+A régua pede um juiz duro. O `argv` exige `{entrada}` e, no juiz, também `{saida}`. O frescor do juiz vem de processo novo e HOME privado por padrão.
 Se a allowlist passar HOME, o adaptador deve abrir sessão nova, conforme o protocolo do README.
 
 Complemento de C0-4. Uma única abertura resolve a raiz e obtém o descritor usado para
