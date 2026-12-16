@@ -1,16 +1,18 @@
+from contextlib import suppress
 from copy import deepcopy
 from functools import partial
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
-from time import sleep
+from time import monotonic, sleep
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from jim import _core, agentes
-from tests.candidato import CONTRATO, preparar
+from tests.candidato import CONTRATO, SONDA, preparar
 from tests.test_cli import chamar
 
 
@@ -285,6 +287,66 @@ sys.exit(codigo)
                 _, eventos, _ = self.rodar("setsid_sonda", "setsid_sonda", env=("JIM_SINAL",), prazo=30,
                                            campo_perfil=("juiz", "env", ["JIM_MODO_JUIZ", "JIM_SINAL"]), codigo=3)
             self.assertIsNone(eventos[-1]["juizes"][0]["erro"])
+
+    def conferir_recolhimento(self, pids, sinal=None):
+        restantes = [pid for pid in pids if Path("/proc", str(pid)).exists()]
+        try:
+            if sinal is not None:
+                sleep(1.5)
+            self.assertEqual((restantes, sinal is not None and sinal.exists()), ([], False))
+        finally:
+            for pid in restantes:
+                with suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGKILL)
+
+    @unittest.skipUnless(sys.platform == "linux" and Path("/proc/thread-self/children").is_file(),
+                         "exige lista de filhos do /proc no Linux")
+    def test_b5_2_sonda_nao_utf8_recolhe_descendente(self):
+        with TemporaryDirectory() as pasta:
+            pid = Path(pasta) / "sonda.pid"
+            sonda = SONDA + f"""
+import subprocess, sys
+if valor == 2:
+    filho = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+    Path({str(pid)!r}).write_text(str(filho.pid))
+    sys.stdout.buffer.write(b"\\xff")
+"""
+            with patch(f"{__name__}.preparar", partial(preparar, sonda=sonda)):
+                processo = self.rodar(codigo=4)
+            self.conferir_recolhimento([int(pid.read_text())])
+            self.assertIn("R-5.16: UTF-8 inválido", processo.stderr)
+
+    @unittest.skipUnless(sys.platform == "linux" and Path("/proc/thread-self/children").is_file(),
+                         "exige lista de filhos do /proc no Linux")
+    def test_b5_2_sigterm_e_sighup_recolhem_descendentes_do_construtor(self):
+        for interrupcao in (signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(sinal=interrupcao.name), TemporaryDirectory() as pasta:
+                sinal = Path(pasta) / "escreveu"
+                arquivo_pids = sinal.with_suffix(".pid")
+
+                def interromper(*args, raiz):
+                    with subprocess.Popen([sys.executable, "-B", "-m", "jim.cli", *args], cwd=raiz,
+                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                          encoding="utf-8") as processo:
+                        try:
+                            limite = monotonic() + 5
+                            while not arquivo_pids.exists() and processo.poll() is None and monotonic() < limite:
+                                sleep(0.01)
+                            self.assertTrue(arquivo_pids.exists(), "stub não iniciou seus processos")
+                            pids = list(map(int, arquivo_pids.read_text().split()))
+                            processo.send_signal(interrupcao)
+                            stdout, stderr = processo.communicate(timeout=5)
+                        finally:
+                            if processo.poll() is None:
+                                processo.kill()
+                    self.conferir_recolhimento(pids, sinal)
+                    return subprocess.CompletedProcess(processo.args, processo.returncode, stdout, stderr)
+
+                with patch.dict(os.environ, {"JIM_SINAL": str(sinal)}), \
+                        patch(f"{__name__}.chamar", interromper):
+                    self.rodar("descendente", env=("JIM_SINAL",), prazo=30, codigo=4)
 
     def test_cadeia_verificar_loop_exige_genese_e_revisao_terminal(self):
         fim, (inicio, *_), dados = self.rodar("melhora", "melhora", codigo=3)

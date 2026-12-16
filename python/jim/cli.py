@@ -248,7 +248,7 @@ def executar(args):
     if not raiz.is_dir():
         raise ErroUso(f"J-CLI: --raiz não é um diretório: {str(raiz)!r}")
     if args.comando == "loop":
-        resultado = fluxo.loop(args, raiz)
+        resultado = executar_loop(args, raiz)
         return resultado, _SEM_REPRODUCAO[resultado["veredito"]], None
     # A releitura das entradas deve observar também uma troca de symlink.
     contrato = (args.contrato or raiz / "jim.json").absolute()
@@ -269,6 +269,31 @@ def executar(args):
         return None, _SEM_REPRODUCAO["UNPROVEN"], motivo
     codigos = _COM_REPRODUCAO if args.reproduzir and resultado["reproducao"] is not None else _SEM_REPRODUCAO
     return resultado, codigos[resultado["veredito"]], motivo
+
+
+def executar_loop(args, raiz):
+    interrompido = False
+
+    def interromper(_sinal, _quadro):
+        nonlocal interrompido
+        # Um segundo sinal não deve interromper o recolhimento em curso.
+        if not interrompido:
+            interrompido = True
+            raise KeyboardInterrupt
+
+    sinais = (getattr(signal, nome) for nome in ("SIGTERM", "SIGHUP") if hasattr(signal, nome))
+    anteriores = {sinal: signal.getsignal(sinal) for sinal in sinais}
+    try:
+        for sinal in anteriores:
+            signal.signal(sinal, interromper)
+        return fluxo.loop(args, raiz)
+    except KeyboardInterrupt:
+        if interrompido:
+            raise SystemExit(_ERRO) from None
+        raise
+    finally:
+        for sinal, anterior in anteriores.items():
+            signal.signal(sinal, anterior)
 
 
 def diagnosticar(mensagem):

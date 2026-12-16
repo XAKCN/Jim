@@ -96,6 +96,14 @@ def conferir_publicados(saida, rodada, contrato, fecho_sha256):
 
 def loop(args, raiz):
     agentes.proteger_loop()
+    try:
+        return _rodar_loop(args, raiz)
+    finally:
+        # Uma interrupção pode chegar durante o recolhimento de uma etapa.
+        agentes.recolher_descendentes()
+
+
+def _rodar_loop(args, raiz):
     config = agentes.ler_config(args.agentes)
     try:
         meta = args.meta.read_bytes().decode("utf-8")
@@ -144,10 +152,12 @@ def loop(args, raiz):
                     pass
         fixado = artefato / ".jim/contrato.json"
         gravar_atomico(fixado, dados)
-        prova = provar(artefato, fixado, pasta / "fecho.json", cadeia, ancora=ancora, contrato_fixado=dados,
-                       loop={"rodada": rodada, "contrato_sha256": hc, "arquivos": inventario, "construtor": autor})
-        # O construtor edita os instrumentos, que também podem deixar descendentes.
-        agentes.recolher_descendentes()
+        try:
+            prova = provar(artefato, fixado, pasta / "fecho.json", cadeia, ancora=ancora, contrato_fixado=dados,
+                           loop={"rodada": rodada, "contrato_sha256": hc, "arquivos": inventario, "construtor": autor})
+        finally:
+            # O construtor edita os instrumentos, que também podem deixar descendentes.
+            agentes.recolher_descendentes()
         observados = []
         if prova["veredito"] == "UNPROVEN":
             with copiar(artefato, inventario) as (variante, _):

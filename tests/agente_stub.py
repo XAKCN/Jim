@@ -92,9 +92,13 @@ with open({os.environ["JIM_SINAL"]!r}, "a") as pids:
     print(filho.pid, file=pids)
 """)
     if modo == "descendente":
-        subprocess.Popen([sys.executable, "-c",
-                          "import time; from pathlib import Path; import sys; "
-                          "time.sleep(1.4); Path(sys.argv[1]).touch()", os.environ["JIM_SINAL"]])
+        sinal = Path(os.environ["JIM_SINAL"])
+        filho = subprocess.Popen([sys.executable, "-c",
+                                  "import time; from pathlib import Path; import sys; "
+                                  "time.sleep(1.4); Path(sys.argv[1]).touch()", str(sinal)])
+        pids = sinal.with_suffix(".tmp")
+        pids.write_text(f"{os.getpid()} {filho.pid}\n")
+        pids.replace(sinal.with_suffix(".pid"))
         time.sleep(4)
     sys.exit(0)
 
