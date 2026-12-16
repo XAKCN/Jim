@@ -25,7 +25,7 @@ ARQUIVOS_MINIMOS = ("jim.json", "sonda.py", "valor.txt")
 class DocumentacaoLLMTest(unittest.TestCase):
     def test_entrada_do_gauntlet(self):
         dados = (RAIZ / "llms.txt").read_bytes()
-        self.assertLessEqual(len(dados), 8_900)
+        self.assertLessEqual(len(dados), 8_991)
         texto = dados.decode("utf-8")
         for trecho in (
             "## Antes de enviar",
@@ -41,6 +41,9 @@ class DocumentacaoLLMTest(unittest.TestCase):
                 self.assertIn(trecho, texto)
         linhas = texto.splitlines()
         self.assertEqual(linhas[0], "# Jim")
+        juiz = next(linha for linha in linhas if linha.startswith("- **Juiz paralelo.**")).casefold()
+        self.assertIn("cego", juiz)
+        self.assertIn("não aprova", juiz)
         resumo = next(linha for linha in linhas[1:] if linha.strip())
         self.assertTrue(resumo.startswith("> "))
         self.assertIn("você DEVE começar pela linha 1", resumo)

@@ -53,7 +53,7 @@ python3 -m venv .venv && .venv/bin/pip install git+https://github.com/XAKCN/Jim
 
 Com rede e sem `rustc >= 1.85`, maturin baixa Rust.
 
-Entregue fecho de `.jim/`, versão dos arquivos e comandos. Verificador roda em outro ambiente.
+Entregue fecho de `.jim/`, versão dos arquivos e comandos.
 
 ```sh
 jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir --contrato-sha256 "$hash_contrato" --ancora "$ancora_fecho"
@@ -66,12 +66,12 @@ sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
 
 ## Papéis
 
-- **Agente.** Busca prova, verifica e usa o atrito para buscar controvérsias, melhorar tarefa e trabalho e repetir `jim provar` em A. Não aprova. Trocar critério no loop não dá PASS.
-- **Juiz paralelo.** Fiscaliza, audita e refuta com evidência própria, crítica isolada e controle negativo. Não aprova. Registre sua ausência.
-- **Verificador.** Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Em A, roda `jim verificar --reproduzir` fora do agente com esse hash e a âncora e registra o veredito da CLI.
+- **Agente.** Busca prova, verifica e usa o atrito para achar controvérsias e melhorar tarefa e trabalho. Divide o objetivo em afirmações mínimas julgáveis à parte. Repete `jim provar` em A. Não aprova. Mudar critério no loop não dá PASS.
+- **Juiz paralelo.** Novo, cego e separado do agente, com persona específica. Recebe só afirmação, contrato e artefato real (fecho, arquivos, comandos), sem autoria, histórico ou resumo. Audita e refuta com rigor, evidência própria e controle negativo. Aponta local exato, motivo e correção. Não aprova nem eleva a PASS. Anote ausências.
+- **Verificador.** Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Em A, roda o comando acima em outro ambiente, fora do agente. Registra o veredito da CLI.
 - **Avaliador.** Avalia o registro da reprodução. Reavalie se mudar, mesmo com ciclo, contrato e fecho iguais.
 
-Em A, vincule o registro da reprodução, a auditoria do juiz e a avaliação ao mesmo `(ciclo, hash do contrato, hash do fecho)`. Esses registros orientam o loop. FAIL válido prevalece. Com avaliação desfavorável ou inconclusiva, volte às evidências. Novo fecho invalida os três.
+Em A, vincule reprodução, auditorias e avaliação ao mesmo `(ciclo, hash do contrato, hash do fecho)`. Os registros guiam o loop e caducam com novo fecho. FAIL válido prevalece. Avaliação desfavorável ou inconclusiva exige rever evidências.
 
 ## Evidência web em B
 
@@ -84,9 +84,9 @@ Em B, valores distintos entre fontes para a mesma grandeza exigem `DIVERGÊNCIA`
 
 Só inicie outra rodada se indicar qual teste inédito e viável pode trazer evidência nova, para qual critério do contrato e qual lacuna. Confirmar resultado com esse teste também é evidência nova.
 
-Pare se a lacuna do contrato não admite evidência nova (instrumento inoperante, dado inalcançável ou mera repetição da evidência já testada). O primeiro FAIL do critério encerra na hora, salvo rejeição esperada da versão quebrada no controle negativo.
+Pare se a lacuna não admite evidência nova (instrumento inoperante, dado inalcançável ou repetição). O primeiro FAIL do critério encerra na hora, salvo a rejeição esperada da versão quebrada no controle negativo.
 
-Em paralelo, até 1 agente, 1 juiz, 1 verificador e 1 avaliador.
+Em paralelo, até 1 agente, 3 juízes com personas distintas, 1 verificador e 1 avaliador.
 
 ## Controle negativo
 
@@ -139,7 +139,7 @@ print(json.dumps({"dobro": valor * 2}))
 
 ## Vereditos e códigos de saída
 
-Para `jim provar` e `jim verificar`. Saída 0 de `--help`, `--version` ou `jim cadeia verificar` (mesmo sem reprodução) nunca dá PASS.
+Para `jim provar` e `jim verificar`. Saída 0 de `--help`, `--version` ou `jim cadeia verificar` nunca dá PASS.
 
 | Código | Veredito | Quando |
 |---|---|---|
