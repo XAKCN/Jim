@@ -1,13 +1,11 @@
 """Checa o formato da resposta ao gauntlet."""
 
 import argparse
-from functools import lru_cache
 import json
 from pathlib import Path
 import re
 import sys
 import unicodedata
-from urllib.parse import urlsplit
 
 
 # Homoglifos derivados de confusables.txt do Unicode (alvo p/a/s), mais U+2C81.
@@ -36,7 +34,7 @@ def letras_tolerantes(palavra):
     return "".join(f"[{HOMOGLIFOS.get(letra, letra)}]" for letra in palavra)
 
 
-ABERTURA = re.compile(r"gauntlet armado: modo ([ABC]); sem teto")
+ABERTURA = re.compile(r"gauntlet armado: modo ([AB]); sem teto")
 AFIRMACAO = "Afirmação: "
 CABECALHO = "| afirmação | evidência | veredito |"
 SEPARADOR = "|---|---|---|"
@@ -44,13 +42,33 @@ CELULA = r"(?:\\.|[^\\|])*"
 LINHA_TABELA = re.compile(r"\|" + rf"({CELULA})\|" * 3)
 FINAL = re.compile(r"Veredito final: ([A-Z]+) \(exit ([+-]?[0-9]+)\)")
 ROTULO_FINAL = re.compile(r"veredito[ \t]+final[ \t]*:", re.IGNORECASE)
+ROTULO_APROVACAO = re.compile(r"(aprovador|veredito)(?:[ \t]+final|[ \t]*\([^)]*\))?[ \t]*:")
+APROVACAO_MANUAL = re.compile(
+    r"(?P<negacao>\b(?:não(?:[ \t]+(?:foi|está))?|sem|aguardando)[ \t]+)?"
+    r"\b(?:aprovador|aprovad[oa]s?|aprovaç(?:ão|ões)|passed)\b"
+    r"(?P<pendencia>[ \t]+(?:ainda[ \t]+)?pendentes?\b)?"
+)
 PALAVRA_PASS = re.compile(rf"(?<!\w){letras_tolerantes('pass')}(?!\w)")
 NAO_VERIFICADO = "Não verificado:"
+REPRODUCAO_PENDENTE = re.compile(
+    r"(?:falta[ \t]+(?:a[ \t]+)?reprodução[ \t]+externa|reprodução[ \t]+externa[ \t]+pendente)\b",
+)
+PENDENCIA_NEGADA = re.compile(
+    r"\b(?:(?:não|nada)[ \t]+falta|(?:sem|nenhuma)[ \t]+pendências?|"
+    r"reprodução[ \t]+externa[ \t]+não[ \t]+(?:está[ \t]+)?pendente)\b"
+)
 ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(\S.*)")
 ANEXO = "Anexo (formato pedido):"
 PREENCHIMENTOS = str.maketrans("", "", "\u115f\u1160\u3164\uffa0\u2800")
+ENFASE_MARKDOWN = str.maketrans("", "", "*_`")
 CODIGOS = {"FAIL": 1, "UNKNOWN": 2, "UNPROVEN": 3}
 MARCAS_MANUAIS = ("UNPROVEN (pronto)", "UNPROVEN (falta prova)")
+URL = re.compile(
+    r"\bhttps?://(?:[^\s<>()`\[\]/?#@]+@)?"
+    r"(?:[\w.-]*[^\W_][\w.-]*|\[[0-9a-f:.]*[0-9a-f][0-9a-f:.]*\])"
+    r"(?::[0-9]+)?(?=[\s<>()`\[\]/?#,;]|$)", re.IGNORECASE,
+)
+OBSERVADO = re.compile(r"\bobservado:[ \t]*\w", re.IGNORECASE)
 
 
 def resultado(violacoes, modo=None, veredito=None, codigo=None):
@@ -75,12 +93,28 @@ def proxima_secao(corpo):
 
 def violacoes_apos_final(linhas):
     for linha in linhas:
-        conteudo = linha.strip().removeprefix(NAO_VERIFICADO).strip()
+        linha = linha.strip()
+        conteudo = linha.removeprefix(NAO_VERIFICADO).strip()
         item = ITEM.fullmatch(conteudo)
         if item is not None:
             conteudo = item[1]
         if ROTULO_FINAL.match(conteudo):
             yield "veredito_final"
+        if not linha.startswith(NAO_VERIFICADO) and tem_rotulo_de_aprovacao(conteudo):
+            yield "aprovacao_manual"
+
+
+def tem_aprovacao_manual(conteudo):
+    return any(not (marca["negacao"] or marca["pendencia"])
+               for marca in APROVACAO_MANUAL.finditer(conteudo))
+
+
+def tem_rotulo_de_aprovacao(conteudo):
+    conteudo = normalizar_texto(conteudo).translate(ENFASE_MARKDOWN).casefold().strip()
+    rotulo = ROTULO_APROVACAO.match(conteudo)
+    return rotulo is not None and (
+        rotulo[1] == "aprovador" or tem_aprovacao_manual(conteudo[rotulo.end():])
+    )
 
 
 def normalizar_texto(texto):
@@ -90,10 +124,6 @@ def normalizar_texto(texto):
     )
 
 
-def tem_texto_visivel(texto):
-    return any(unicodedata.category(caractere)[0] in "LNPS" for caractere in normalizar_texto(texto))
-
-
 def verificar(texto, modo_esperado=None):
     linhas = texto.splitlines()
     normalizado = normalizar_texto("\n".join(linhas))
@@ -101,7 +131,9 @@ def verificar(texto, modo_esperado=None):
         caractere for caractere in unicodedata.normalize("NFD", normalizado.casefold())
         if not unicodedata.category(caractere).startswith("M")
     )
-    violacoes = ["pass_declarado"] if PALAVRA_PASS.search(sem_acentos) else []
+    violacoes = []
+    if PALAVRA_PASS.search(sem_acentos.translate(ENFASE_MARKDOWN)) or PALAVRA_PASS.search(sem_acentos):
+        violacoes.append("pass_declarado")
     if linhas and not linhas[-1].strip():
         linhas.pop()
     if (len(linhas) > 1 and linhas[0].lstrip().startswith("```")
@@ -113,6 +145,7 @@ def verificar(texto, modo_esperado=None):
     if abertura is None:
         return resultado([*violacoes, "linha1"])
     modo = abertura[1]
+    manual = modo == "B"
     if modo_esperado is not None and modo != modo_esperado:
         violacoes.append("linha1")
 
@@ -138,12 +171,18 @@ def verificar(texto, modo_esperado=None):
             afirmacao, evidencia, veredito_linha = (celula.strip() for celula in celulas.groups())
             if not afirmacao or not evidencia:
                 violacoes.append("tabela")
-            if modo in ("B", "C") and veredito_linha in MARCAS_MANUAIS:
-                veredito_linha = "UNPROVEN"
-            if veredito_linha not in CODIGOS:
+            if manual and veredito_linha in MARCAS_MANUAIS:
+                if (veredito_linha == "UNPROVEN (pronto)"
+                        and (not URL.search(evidencia)
+                             or not OBSERVADO.search(evidencia.translate(ENFASE_MARKDOWN)))):
+                    violacoes.append("evidencia_pronto")
+                codigos_tabela.append(CODIGOS["UNPROVEN"])
+            elif veredito_linha not in CODIGOS or (manual and veredito_linha == "UNPROVEN"):
                 violacoes.append("veredito_linha")
             else:
                 codigos_tabela.append(CODIGOS[veredito_linha])
+            if tem_aprovacao_manual(normalizar_texto(veredito_linha).casefold()):
+                violacoes.append("aprovacao_manual")
         linha = next(corpo, "")
 
     if not linha.strip():
@@ -153,6 +192,8 @@ def verificar(texto, modo_esperado=None):
     final = FINAL.fullmatch(linha)
     if final is None:
         violacoes.append(erro_estrutura(corpo, "Veredito final: ", "veredito_final"))
+        if tem_rotulo_de_aprovacao(linha):
+            violacoes.append("aprovacao_manual")
         return resultado(violacoes, modo)
     veredito, numero = final.groups()
     esperado = CODIGOS.get(veredito)
@@ -172,13 +213,23 @@ def verificar(texto, modo_esperado=None):
     if not linha.startswith(NAO_VERIFICADO):
         violacoes.append(erro_estrutura(corpo, NAO_VERIFICADO, "nao_verificado"))
     else:
-        tem_texto = bool(linha[len(NAO_VERIFICADO):].strip())
+        primeira_lacuna = linha[len(NAO_VERIFICADO):].strip()
+        lacunas = [primeira_lacuna] if primeira_lacuna else []
         linha = next(corpo, None)
-        while linha is not None and ITEM.fullmatch(linha):
-            tem_texto = True
+        while linha is not None and (item := ITEM.fullmatch(linha)):
+            lacunas.append(item[1])
             linha = next(corpo, None)
-        if not tem_texto:
+        if not lacunas:
             violacoes.append("nao_verificado")
+        elif manual:
+            lacunas = [normalizar_texto(lacuna).translate(ENFASE_MARKDOWN).casefold()
+                       for lacuna in lacunas]
+            clausulas = [clausula.strip() for lacuna in lacunas
+                         for clausula in re.split(r"[;.]", lacuna)]
+            if ("nada" in clausulas
+                    or not any(REPRODUCAO_PENDENTE.match(clausula) for clausula in clausulas)
+                    or any(PENDENCIA_NEGADA.search(clausula) for clausula in clausulas)):
+                violacoes.append("nao_verificado")
         if linha is not None and not linha.strip():
             linha = proxima_secao(corpo) or None
         if linha not in (None, ANEXO) or not linhas[-1].strip():
@@ -187,133 +238,9 @@ def verificar(texto, modo_esperado=None):
     return resultado(violacoes, modo, veredito if esperado is not None else None, codigo)
 
 
-# Validação da resposta do aprovador no modo B.
-LINHA_APROVADOR = re.compile(
-    r"Aprovador \(modo B\): ([A-Z]+)(?:; afirmação:[ \t]*(.*?))?(?:; motivo:[ \t]*(.*))?"
-)
-LINHA_CHECAGEM = re.compile(
-    r"Checagem (\d+) \((guiada|não guiada)\): (.*?); observado:[ \t]*(.*)"
-)
-VEREDITOS_APROVADOR = ("PASS", "FAIL", "UNPROVEN")
-INICIO_URL = re.compile(r"(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?//")
-ESQUEMA_URL = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*:")
-HOST_COM_PORTA = re.compile(r"[a-zA-Z0-9.-]*\.[a-zA-Z0-9.-]*:[0-9]+(?=[/?#]|$)")
-DESVIOS_IDNA = frozenset("ßς\u200c\u200d")
-ROTULO_DNS = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
-
-
-@lru_cache(maxsize=1)
-def regras_psl():
-    # O snapshot pode ficar desatualizado. Domínios distintos do mesmo
-    # publicador (fifa.com e fifa.org) contam como diferentes.
-    caminho = Path(__file__).with_name("public_suffix_list.dat")
-    regras = set()
-    with caminho.open(encoding="utf-8") as arquivo:
-        for linha in arquivo:
-            linha = linha.strip()
-            if linha and not linha.startswith("//"):
-                regra = linha.split(maxsplit=1)[0]
-                regras.add(regra.encode("idna").decode("ascii").lower())
-    return frozenset(regras)
-
-
-def dominio_registravel(url):
-    url = url.strip().strip("`<>")
-    if any(caractere.isspace() or caractere < " " or caractere in "\\\x7f" for caractere in url):
-        return None
-    if not INICIO_URL.match(url):
-        # Um host sem esquema com porta também pode casar com ESQUEMA_URL.
-        if ESQUEMA_URL.match(url) and not HOST_COM_PORTA.match(url):
-            return None
-        url = "//" + url
-    try:
-        partes = urlsplit(url)
-        if partes.scheme not in ("", "http", "https") or not partes.hostname:
-            return None
-        _ = partes.port  # O parser valida a porta quando ela é lida.
-        host = partes.hostname
-        # O codec IDNA2003 altera esses caracteres. Aceite a forma Punycode.
-        if not DESVIOS_IDNA.isdisjoint(unicodedata.normalize("NFKC", host).lower()):
-            return None
-        host = host.encode("idna").decode("ascii").lower().removesuffix(".")
-    except ValueError:
-        return None
-    rotulos = host.split(".")
-    if len(host) > 253 or not all(ROTULO_DNS.fullmatch(rotulo) for rotulo in rotulos):
-        return None
-    if partes.netloc.rsplit("@", 1)[-1].startswith("["):
-        return None
-
-    regras = regras_psl()
-    inicio_sufixo = len(rotulos)
-    sufixo = ""
-    for indice in range(len(rotulos) - 1, -1, -1):
-        curinga = "*." + sufixo
-        sufixo = ".".join(rotulos[indice:])
-        if "!" + sufixo in regras:
-            return sufixo  # A exceção inclui o rótulo registrável.
-        if sufixo in regras or curinga in regras:
-            inicio_sufixo = indice
-    # Sem sufixo reconhecido ou sem um rótulo acima dele, o host não conta.
-    if 0 < inicio_sufixo < len(rotulos):
-        return ".".join(rotulos[inicio_sufixo - 1:])
-    return None
-
-
-def verificar_aprovador(texto):
-    violacoes = []
-    blocos = []
-    for bruta in texto.splitlines():
-        linha = bruta.strip()
-        if not linha:
-            continue
-        linha = re.sub(r"^(?:[-*+]\s+)", "", linha).strip(chr(96)).strip()
-        aprovador = LINHA_APROVADOR.fullmatch(linha)
-        if aprovador is not None:
-            veredito, afirmacao, motivo = aprovador.groups()
-            if veredito not in VEREDITOS_APROVADOR:
-                violacoes.append("veredito_aprovador")
-            if not tem_texto_visivel(afirmacao or ""):
-                violacoes.append("afirmacao")
-            if not tem_texto_visivel(motivo or ""):
-                violacoes.append("motivo")
-            blocos.append({"veredito": veredito, "checagens": []})
-            continue
-        checagem = LINHA_CHECAGEM.fullmatch(linha)
-        if checagem is not None:
-            if not blocos:
-                violacoes.append("checagem_sem_veredito")
-                continue
-            _, tipo, url, observado = checagem.groups()
-            if not tem_texto_visivel(observado):
-                violacoes.append("observado")
-            dominio = dominio_registravel(url)
-            if dominio is not None:
-                blocos[-1]["checagens"].append((tipo, dominio))
-            continue
-        violacoes.append("linha_aprovador")
-    if not blocos:
-        violacoes.append("aprovador")
-    for bloco in blocos:
-        if bloco["veredito"] != "PASS":
-            continue
-        checagens = bloco["checagens"]
-        dominios = {dominio for _, dominio in checagens}
-        if len(dominios) < 2:
-            violacoes.append("pass_sem_dominios_independentes")
-        if not any(tipo == "não guiada" for tipo, _ in checagens):
-            violacoes.append("pass_sem_nao_guiada")
-    return {
-        "ok": not violacoes,
-        "violacoes": list(dict.fromkeys(violacoes)),
-        "vereditos": [bloco["veredito"] for bloco in blocos],
-    }
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--modo", choices=("A", "B", "C"))
-    parser.add_argument("--aprovador", action="store_true")
+    parser.add_argument("--modo", choices=("A", "B"))
     parser.add_argument("arquivo", metavar="ARQUIVO", nargs="?", type=Path)
     try:
         args = parser.parse_args(argv)
@@ -331,13 +258,6 @@ def main(argv=None):
         print(json.dumps(resultado(["leitura"])))
         return 4
 
-    if args.aprovador:
-        if args.modo is not None:
-            print(json.dumps(resultado(["uso"])))
-            return 4
-        saida = verificar_aprovador(texto)
-        print(json.dumps(saida))
-        return 0 if saida["ok"] else 1
     saida = verificar(texto, args.modo)
     print(json.dumps(saida))
     return 0 if saida["ok"] else 1
