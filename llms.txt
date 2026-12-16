@@ -66,12 +66,12 @@ sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
 
 ## Papéis
 
-- **Agente.** Busca prova e checa. Atrito revela disputas e melhora tarefa e trabalho. Divide em afirmações mínimas julgáveis à parte. Repete `jim provar` (A). Não aprova. Mudar critério não dá PASS.
-- **Juiz paralelo.** Novo a cada fecho, cego e separado do agente. Persona específica. Só vê afirmação, contrato e artefato real (fecho, arquivos, comandos; em B, as fontes), sem autor, histórico ou resumo. Audita e refuta com rigor, prova própria e controle negativo. Local exato, motivo e correção. Não aprova nem eleva veredito. Registre sua ausência.
-- **Verificador.** Fixa SHA-256 do contrato de confiança antes do ciclo 1. Em A, roda `jim verificar --reproduzir` com esse hash e a âncora em outro ambiente, fora do agente. Anota veredito.
+- **Agente.** Busca prova, checa. Atrito expõe disputas, melhora tarefa e trabalho. Separa afirmações mínimas julgáveis à parte. Repete `jim provar` (A). Não aprova. Mudar critério não dá PASS.
+- **Juiz paralelo.** Novo a cada revisão, cego, separado do agente. Persona específica. Só vê afirmação, contrato, artefato real (fecho, arquivos, comandos; B: fontes), sem autor, histórico, resumo. Audita e refuta com rigor, prova própria, controle negativo. Maior lacuna 1º (local exato, motivo, correção). Não aprova nem eleva veredito. Registre a ausência.
+- **Verificador.** Fixa SHA-256 do contrato de confiança pré-ciclo 1. `jim verificar --reproduzir` (A) com hash e âncora fora do ambiente do agente. Anota veredito CLI.
 - **Avaliador.** Avalia o registro da reprodução. Reavalie se mudar, mesmo com ciclo, contrato e fecho iguais.
 
-Em A, vincule reprodução, auditorias e avaliação ao mesmo `(ciclo, hash do contrato, hash do fecho)`. Os registros guiam o loop e caducam com novo fecho. FAIL válido prevalece. Avaliação desfavorável ou inconclusiva exige rever evidências.
+Em A, una reprodução, auditorias e avaliação no `(ciclo, hash do contrato, hash do fecho)`. Registros por fecho guiam o loop, mostram progresso da rodada e caducam no próximo. FAIL válido prevalece. Reveja evidências após avaliação adversa ou inconclusiva.
 
 ## Evidência web em B
 
