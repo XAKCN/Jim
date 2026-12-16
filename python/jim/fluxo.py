@@ -10,10 +10,9 @@ from .arquivos import (
     PadraoSemArquivos,
     caminho_regular,
     gravar_atomico,
-    inventariar_restantes,
     resolver_arquivos,
 )
-from .executor import aplicar_controle, copiar, executar_criterios
+from .executor import copiar, executar_criterios
 
 _ORDEM_VEREDITOS = ("PASS", "UNPROVEN", "UNKNOWN", "FAIL")
 
@@ -144,7 +143,7 @@ def _rodar_loop(args, raiz):
         pasta = saida / "rodadas" / str(rodada)
         with TemporaryDirectory(prefix="jim-construtor-") as temporario:
             entrada = Path(temporario) / "entrada"
-            with copiar(artefato, inventario, entrada / "artefato") as (editavel, _):
+            with copiar(artefato, inventario, entrada / "artefato", privado=True) as (editavel, _):
                 autor = agentes.construir(construtor, entrada, editavel, inicio, rodada, inventario, feedback)
                 inventario = agentes.medir(editavel, resolver_arquivos(editavel, contrato))
                 with copiar(editavel, inventario, pasta / "artefato") as (artefato, _):
@@ -159,10 +158,11 @@ def _rodar_loop(args, raiz):
             agentes.recolher_descendentes()
         observados = []
         if prova["veredito"] == "UNPROVEN":
-            with copiar(artefato, inventario) as (variante, _):
-                if aplicar_controle(variante, controles[indice - 1]):
-                    hashes = inventariar_restantes(variante, inventario)
-                    observados = [agentes.julgar(j, inicio, artefato, inventario, variante, hashes) for j in juizes]
+            for juiz in juizes:
+                observado = agentes.julgar(juiz, inicio, artefato, inventario, controles[indice - 1])
+                if observado is None:
+                    break
+                observados.append(observado)
         revisao = _core.preparar_revisao(registro.ler(cadeia), observados)
         with registro.preparar_evento(cadeia, revisao, prova["ancora_cadeia"]) as ancora:
             pass

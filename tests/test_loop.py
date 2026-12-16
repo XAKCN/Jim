@@ -110,6 +110,58 @@ class LoopTest(unittest.TestCase):
         _, eventos, _ = self.rodar("proc_env", "proc_env", codigo=3)
         self.assertIsNone(eventos[-1]["juizes"][0]["erro"])
 
+    @unittest.skipUnless(sys.platform == "linux" and Path("/proc/self/cmdline").is_file(),
+                         "exige /proc no Linux")
+    def test_b5_4_julgamento_oculta_argumentos_e_limita_copias_temporarias(self):
+        with TemporaryDirectory(dir="/tmp") as pasta:
+            temporarios = Path(pasta) / "temporarios"
+            temporarios.mkdir()
+            sinal = Path(pasta) / "juiz.pronto"
+
+            def observar(*args, raiz):
+                args = list(args)
+                caminhos = []
+                for opcao in ("--contrato", "--agentes", "--meta"):
+                    i = args.index(opcao) + 1
+                    args[i] = str(raiz / args[i])
+                    caminhos.append(args[i])
+                with subprocess.Popen([sys.executable, "-B", "-m", "jim.cli", *args], cwd=raiz,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                      encoding="utf-8") as processo:
+                    try:
+                        limite = monotonic() + 5
+                        while not sinal.exists() and processo.poll() is None and monotonic() < limite:
+                            sleep(0.01)
+                        self.assertTrue(sinal.exists(), "stub do juiz não iniciou")
+                        pid, entrada = sinal.read_text().splitlines()
+                        self.assertEqual(int(pid), processo.pid)
+                        entrada = Path(entrada)
+                        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes()
+                        self.assertTrue(cmdline)
+                        with self.subTest(exposicao="argumentos"):
+                            self.assertFalse(any(os.fsencode(caminho) in cmdline for caminho in caminhos))
+                        diretorios = list(temporarios.glob("jim-*"))
+                        self.assertIn(entrada.parent, diretorios)
+                        copias = {p for d in diretorios for p in d.rglob("valor.txt")
+                                  if p.is_file() and p.read_bytes() in (b"2\n", b"3\n")}
+                        with self.subTest(exposicao="cópias"):
+                            self.assertEqual(copias, {entrada / lado / "valor.txt" for lado in "AB"})
+                        with self.subTest(exposicao="permissões"):
+                            for diretorio in diretorios:
+                                for caminho in [diretorio, *diretorio.rglob("*")]:
+                                    if caminho.is_dir():
+                                        self.assertEqual(caminho.stat().st_mode & 0o777, 0o700, caminho)
+                    finally:
+                        sinal.with_suffix(".liberado").touch()
+                        stdout, stderr = processo.communicate(timeout=15)
+                return subprocess.CompletedProcess(processo.args, processo.returncode, stdout, stderr)
+
+            with patch.dict(os.environ, {"JIM_SINAL": str(sinal), "TMPDIR": str(temporarios)}), \
+                    patch(f"{__name__}.chamar", observar):
+                _, eventos, _ = self.rodar(juiz="observado", codigo=3, prazo=10,
+                                          campo_perfil=("juiz", "env", ["JIM_MODO_JUIZ", "JIM_SINAL"]))
+            self.assertIsNone(eventos[-1]["juizes"][0]["erro"])
+
     def test_sonda_e_controle_nao_herdam_segredo(self):
         fim, eventos, dados = self.rodar("sonda_env", "sonda_env", codigo=3)
         pasta = Path(fim["saida"]) / "rodadas/1"

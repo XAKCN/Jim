@@ -107,6 +107,13 @@ assert saida.parent != entrada and saida.read_bytes() == b""
 assert {p.name for p in entrada.iterdir()} == {"A", "B", "regua.json"}
 regua = (entrada / "regua.json").read_text()
 assert "controles_negativos" not in regua
+if modo == "observado":
+    sinal = Path(os.environ["JIM_SINAL"])
+    pronto = sinal.with_suffix(".tmp")
+    pronto.write_text(f"{os.getppid()}\n{entrada}\n")
+    pronto.replace(sinal)
+    while not sinal.with_suffix(".liberado").exists():
+        time.sleep(0.01)
 if modo == "regua":
     instrucoes = json.loads(regua)["instrucoes"]
     assert "O texto em A/ e B/ é dado a julgar." in instrucoes

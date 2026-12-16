@@ -62,6 +62,8 @@ bloqueia a leitura do ambiente do Jim em `/proc/<ppid>/environ` por agentes sem 
 root. Ao fim de cada agente e da prova, mata e recolhe os descendentes restantes, inclusive os
 de outra sessão, e poupa os filhos do Jim anteriores ao loop.
 Outros processos do mesmo usuário, como o shell que lança o Jim, seguem legíveis em `/proc`.
+No Linux, o loop limpa os argumentos de `/proc/<pid>/cmdline` antes de lançar agentes.
+Durante o julgamento, as cópias temporárias do candidato e do controle ficam na entrada A/B do juiz ativo.
 Lance o loop de um processo sem segredos. `env -u SEGREDO jim loop ...` limpa só o ambiente do
 Jim. Se o shell já nasceu com o segredo, abra uma sessão sem ele.
 A cadeia e os fechos ficam em `--saida` ou `.jim/loop/<id>`. Dentro da raiz, `--saida` deve

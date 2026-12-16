@@ -14,21 +14,33 @@ from .arquivos import ErroArquivos, caminho_regular, inventariar_restantes
 _PASTAS = ("TMPDIR", "HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME")
 
 
+def _criar_pastas(pasta, modo):
+    novas = []
+    for caminho in (pasta, *pasta.parents):
+        if caminho.is_dir():
+            break
+        novas.append(caminho)
+    for caminho in reversed(novas):
+        caminho.mkdir(mode=modo, exist_ok=True)
+
+
 @contextmanager
-def copiar(raiz, inventario, destino=None):
+def copiar(raiz, inventario, destino=None, *, privado=False):
     """Materializa e confere o candidato em uma árvore descartável."""
     contexto = TemporaryDirectory(prefix="jim-") if destino is None else nullcontext()
     with contexto as temporario:
         # Até três níveis acima da cópia ainda pertencem à árvore descartável.
         copia = destino if destino is not None else Path(temporario) / "execucao/pastas/candidato"
-        copia.mkdir(parents=True)
+        modo = 0o700 if privado or temporario is not None else 0o777
+        _criar_pastas(copia.parent, modo)
+        copia.mkdir(mode=modo)
         caminhos = list(inventario)
         for relativo in caminhos:
             origem = caminho_regular(raiz, relativo)
             if origem is None:
                 raise ErroArquivos(f"R-3.13: arquivo indisponível para cópia: {relativo!r}")
             destino = copia / relativo
-            destino.parent.mkdir(parents=True, exist_ok=True)
+            _criar_pastas(destino.parent, modo)
             destino.write_bytes(origem.read_bytes())
         copiados = _core.inventariar(str(copia), caminhos)
         if copiados != inventario:

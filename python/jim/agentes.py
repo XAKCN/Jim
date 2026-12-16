@@ -2,7 +2,7 @@
 
 import os
 from contextlib import suppress
-from ctypes import CDLL, c_ulong, get_errno
+from ctypes import CDLL, c_ulong, get_errno, memset, string_at
 from pathlib import Path
 import re
 from secrets import choice
@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from . import _core, executor
-from .arquivos import ErroArquivos, caminho_regular
+from .arquivos import ErroArquivos, caminho_regular, inventariar_restantes
 
 LIMITE = 65536
 PR_SET_DUMPABLE = 4
@@ -40,6 +40,14 @@ def proteger_loop():
         if prctl(opcao, c_ulong(valor), c_ulong(0), c_ulong(0), c_ulong(0)) != 0:
             erro = get_errno()
             raise OSError(erro, os.strerror(erro))
+    # Os campos 48 e 49 do stat delimitam os bytes que o kernel lê em cmdline.
+    campos = Path("/proc/self/stat").read_bytes().rsplit(b") ", 1)[1].split()
+    inicio, fim = map(int, campos[45:47])
+    if not 0 < inicio < fim:
+        raise ErroArquivos("J-L3: não foi possível ocultar os argumentos do loop")
+    # Preserve argv[0] quando estiver terminado por NUL.
+    argumentos = inicio + string_at(inicio, fim - inicio).find(b"\0") + 1
+    memset(argumentos, 0, fim - argumentos)
     _preexistentes = listar_filhos()
 
 
@@ -230,7 +238,7 @@ def resposta_valida(valor, lados, criterios):
     return True
 
 
-def julgar(perfil, inicio, artefato, inventario, controle, hashes):
+def julgar(perfil, inicio, artefato, inventario, alteracoes):
     with TemporaryDirectory(prefix="jim-juiz-") as pasta:
         entrada, saida = Path(pasta) / "entrada", Path(pasta) / "saida.json"
         identificador, real = uuid4().hex, choice(("A", "B"))
@@ -238,13 +246,23 @@ def julgar(perfil, inicio, artefato, inventario, controle, hashes):
         papel = perfil["papel"]
         regua = _core.regua_revisao(inicio, papel)
         criterios = {c["id"]: c for c in _core.json_estrito(regua)["criterios"]}
-        lados = {real: (artefato, inventario), outro: (controle, hashes)}
-        with executor.copiar(*lados["A"], entrada / "A"), executor.copiar(*lados["B"], entrada / "B"):
+        with executor.copiar(artefato, inventario, entrada / "A", privado=True), \
+                executor.copiar(artefato, inventario, entrada / "B", privado=True):
+            controle = entrada / outro
+            if not executor.aplicar_controle(controle, alteracoes):
+                return None
+            hashes = inventariar_restantes(controle, inventario)
+            lados = {real: (entrada / real, inventario), outro: (controle, hashes)}
             (entrada / "regua.json").write_bytes(regua)
             manifesto = medir(entrada, ["regua.json", *(f"{real}/{p}" for p in inventario),
                                        *(f"{outro}/{p}" for p in hashes)])
-            for caminho in [*sorted(entrada.rglob("*")), entrada]:
-                caminho.chmod(0o555 if caminho.is_dir() else 0o444)
+            for caminho in [*sorted(entrada.rglob("*"), reverse=True), entrada]:
+                if caminho.is_file():
+                    caminho.chmod(0o444)
+                elif caminho.is_relative_to(controle) and caminho != controle and not any(caminho.iterdir()):
+                    # Uma remoção do controle pode deixar diretórios vazios fora do manifesto.
+                    caminho.rmdir()
+                    continue
                 os.utime(caminho, (0, 0))
             saida.touch(mode=0o600)
             erro = lancar(perfil, entrada, entrada, saida)
@@ -255,7 +273,8 @@ def julgar(perfil, inicio, artefato, inventario, controle, hashes):
                     if stat.S_ISREG(os.fstat(fd).st_mode):
                         dados = arquivo.read(LIMITE + 1)
                 resposta = _core.json_estrito(dados) if not erro and len(dados) <= LIMITE else None
-                if not resposta_valida(resposta, lados, criterios):
+                # As críticas por linha se referem aos bytes do manifesto entregue ao juiz.
+                if not resposta_valida(resposta, lados, criterios) or medir(entrada, manifesto) != manifesto:
                     erro = erro or "protocolo"
             except (OSError, UnicodeError, _core.EntradaInvalida):
                 erro = erro or "protocolo"
