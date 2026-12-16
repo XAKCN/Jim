@@ -609,6 +609,15 @@ mod ligacao {
         py_de(py, &protegido(|| crate::cadeia::preparar_revisao(&d, &o))?)
     }
 
+    #[pyfunction]
+    #[pyo3(text_signature = "(inicio, papel)")]
+    fn regua_revisao<'py>(py: Python<'py>, inicio: &Bound<'_, PyAny>, papel: &Bound<'_, PyAny>) -> PyResult<Bound<'py, PyBytes>> {
+        let inicio = json_arg(inicio)?;
+        let papel = str_arg(papel, "papel")?;
+        let dados = protegido(|| crate::cadeia::regua_revisao(&inicio, &papel))?;
+        Ok(PyBytes::new(py, &dados))
+    }
+
     // ---------------------------------------------------------------- módulo
 
     #[pymodule]
@@ -645,6 +654,7 @@ mod ligacao {
         m.add_function(wrap_pyfunction!(eventos_cadeia, m)?)?;
         m.add_function(wrap_pyfunction!(proxima_linha, m)?)?;
         m.add_function(wrap_pyfunction!(preparar_revisao, m)?)?;
+        m.add_function(wrap_pyfunction!(regua_revisao, m)?)?;
         Ok(())
     }
 }

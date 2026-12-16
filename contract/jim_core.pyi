@@ -290,7 +290,14 @@ def eventos_cadeia(dados: bytes, ancora: Json) -> List[Dict[str, Json]]:
 def proxima_linha(dados: bytes, evento: Json, ancora: Optional[Json] = None) -> LinhaCadeia:
     """cadeia.acrescentar sem I/O (§6.4): devolve a linha a gravar e a nova
     âncora; recusa (EntradaInvalida) cadeia quebrada ou que não confere com
-    a âncora dada. Quem chama grava `linha` com append atômico."""
+    a âncora dada. No loop (§6.5), a âncora é obrigatória. Quem chama grava
+    `linha` com append atômico."""
+
+
 def preparar_revisao(dados: bytes, observado: Json) -> Dict[str, Json]:
     """Deriva a revisão de um prefixo até o fecho e da lista de juízes observados (§6.5)."""
     ...
+
+
+def regua_revisao(inicio: Json, papel: str) -> bytes:
+    """Projeta a régua da gênese para o papel dado, em JSON canônico com LF (§6.5)."""

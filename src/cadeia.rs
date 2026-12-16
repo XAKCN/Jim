@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use crate::fecho::Veredito;
 use crate::hash::{hash_fecho, sha256_hex, validar_inventario};
-use crate::json::{carregar, e_hex64, id_valido, iguais, json_canonico, objeto, repr_py, Objeto, Valor};
+use crate::json::{carregar, e_hex64, id_valido, iguais, json_canonico, objeto, repr_py, strip, Objeto, Valor};
 
 pub const GENESE: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -147,6 +147,8 @@ pub fn proxima_linha(dados: &[u8], evento: &Valor, ancora: &AncoraEntrada) -> Re
     }
     let (mut eventos, n, cabeca) = ler(dados)
         .map_err(|e| format!("R-5.16: cadeia quebrada, nada foi acrescentado: {e}"))?;
+    exigir(!inicio_loop(eventos.first().unwrap_or(evento)) || !matches!(ancora, AncoraEntrada::Nenhuma),
+        "R-5.16: cadeia de loop exige a âncora anterior")?;
     let v = verificar_lido(Ok((n, cabeca)), ancora);
     if !matches!(ancora, AncoraEntrada::Nenhuma) && v.ancorada != Some(true) {
         let e = v.erro.map(|e| e.to_string()).unwrap_or_else(|| "None".into());
@@ -192,9 +194,12 @@ fn exigir(ok: bool, erro: &'static str) -> Result<(), String> {
     if ok { Ok(()) } else { Err(erro.into()) }
 }
 fn hash_json(v: &Valor, lf: bool) -> String {
+    sha256_hex(&if lf { json_linha(v) } else { json_canonico(v) })
+}
+fn json_linha(v: &Valor) -> Vec<u8> {
     let mut dados = json_canonico(v);
-    if lf { dados.push(b'\n'); }
-    sha256_hex(&dados)
+    dados.push(b'\n');
+    dados
 }
 fn inventario(v: &Valor) -> Result<BTreeMap<String, String>, String> {
     let pares = v.como_objeto().ok_or(L4)?.iter()
@@ -211,6 +216,43 @@ fn contrato_loop(inicio: &Valor) -> Result<Valor, String> {
     let contrato = crate::json::json_estrito(dados).map_err(|_| L2)?;
     crate::registros::validar_contrato_com(&contrato, None).map_err(|_| L2)?;
     Ok(contrato)
+}
+
+fn inicio_loop(inicio: &Valor) -> bool {
+    texto(inicio, "tipo") == "loop" && texto(inicio, "esquema") == "jim-loop/1"
+}
+
+fn nome_perfil(nome: &str) -> bool {
+    !nome.is_empty() && nome == strip(nome)
+}
+
+fn regua(inicio: &Valor, criterios: &Valor, papel: &str) -> Result<Valor, String> {
+    let criterios = criterios.como_objeto().ok_or(L2)?.iter().map(|(id, c)| {
+        let mut campos = Objeto::novo();
+        campos.inserir("id", Valor::texto(id));
+        for chave in ["reprova", "regra", "esperado", "comando", "severidade"] {
+            if let Some(v) = c.como_objeto().and_then(|o| o.bruto(chave)) {
+                campos.inserir(chave, v.clone());
+            }
+        }
+        Valor::Objeto(campos)
+    }).collect();
+    Ok(objeto(vec![
+        ("meta", campo(inicio, "meta").clone()), ("papel", Valor::texto(papel)),
+        ("criterios", Valor::Lista(criterios)),
+        ("instrucoes", Valor::texto(concat!(
+            "Compare A e B. Escreva em {saida} um JSON com escolha (A, B ou empate), ",
+            "veredito (null ou UNKNOWN) e criticas (até 32). Cada crítica tem lado, criterio, local ",
+            "(arquivo e linha a partir de 1 ou ponteiro /criterios/<id>), porque, bloqueante e tamanho (1 a 3)."
+        ))),
+    ]))
+}
+
+pub fn regua_revisao(inicio: &Valor, papel: &str) -> Result<Vec<u8>, String> {
+    exigir(inicio_loop(inicio) && campo(inicio, "meta").como_texto().is_some(), L1)?;
+    exigir(nome_perfil(papel) && campo(campo(campo(inicio, "perfis"), "juizes"), papel).como_texto().is_some(), L3)?;
+    let contrato = contrato_loop(inicio)?;
+    Ok(json_linha(&regua(inicio, campo(&contrato, "criterios"), papel)?))
 }
 
 fn controle<'a>(inicio: &Valor, criterios: &'a Valor) -> Result<&'a Objeto, String> {
@@ -237,11 +279,31 @@ fn sintetica(criterio: &str, porque: &str, papel: &str) -> Valor {
         ("tamanho", Valor::Int(3)), ("indice", Valor::Int(0)),
     ])
 }
+fn escapar_ponteiro(chave: &str) -> String {
+    chave.replace('~', "~0").replace('/', "~1")
+}
 fn ponteiro(criterio: &str) -> String {
-    format!("/criterios/{}", criterio.replace('~', "~0").replace('/', "~1"))
+    format!("/criterios/{}", escapar_ponteiro(criterio))
+}
+fn ponteiro_existe(criterio: &Valor, referencia: &str) -> bool {
+    let Some(sufixo) = referencia.strip_prefix(&ponteiro(texto(criterio, "id"))) else { return false; };
+    if sufixo.is_empty() { return true; }
+    let Some(partes) = sufixo.strip_prefix('/') else { return false; };
+    let mut atual = criterio;
+    for parte in partes.split('/') {
+        let proximo = match atual {
+            Valor::Objeto(o) => o.iter().find(|(k, _)| escapar_ponteiro(k) == parte).map(|(_, v)| v),
+            Valor::Lista(l) => parte.parse::<usize>().ok()
+                .filter(|i| i.to_string() == parte).and_then(|i| l.get(i)),
+            _ => None,
+        };
+        let Some(v) = proximo else { return false; };
+        atual = v;
+    }
+    true
 }
 
-fn revisar_juiz(j: &mut Valor, criterios: &Valor, nome: &str, fecho: Veredito,
+fn revisar_juiz(j: &mut Valor, regua: &Valor, nome: &str, fecho: Veredito,
                 arquivos: &BTreeMap<String, String>, variante: &BTreeMap<String, String>,
                 criticas: &mut Vec<Valor>) -> Result<bool, String> {
     let (real, outro) = match texto(j, "gabarito") {
@@ -249,7 +311,8 @@ fn revisar_juiz(j: &mut Valor, criterios: &Valor, nome: &str, fecho: Veredito,
     };
     let entrada = campo(j, "entrada");
     let manifesto = inventario(entrada)?;
-    exigir(e_hex64(texto(entrada, "regua.json")) && manifesto.len() == 1 + arquivos.len() + variante.len()
+    exigir(texto(entrada, "regua.json") == hash_json(regua, true)
+        && manifesto.len() == 1 + arquivos.len() + variante.len()
         && hash_json(entrada, false) == texto(j, "entrada_sha256"), L4)?;
     for (lado, inventario) in [(real, arquivos), (outro, variante)] {
         exigir(inventario.iter().all(|(p, h)| texto(entrada, &format!("{lado}/{p}")) == h), L4)?;
@@ -269,22 +332,20 @@ fn revisar_juiz(j: &mut Valor, criterios: &Valor, nome: &str, fecho: Veredito,
         let papel = texto(j, "papel");
         if veto { criticas.push(sintetica(nome, "Juiz não distinguiu o candidato do controle.", papel)); }
         let lista = campo(resposta, "criticas").como_lista().filter(|l| l.len() <= 32).ok_or(L5)?;
+        let criterios = campo(regua, "criterios").como_lista().ok_or(L4)?;
         for (i, critica) in lista.iter().enumerate() {
             let (lado, inventario) = match texto(critica, "lado") {
                 l if l == real => ("real", arquivos), l if l == outro => ("controle", variante),
                 _ => return Err(L6.into()),
             };
             let criterio = texto(critica, "criterio");
+            let projecao = criterios.iter().find(|c| texto(c, "id") == criterio).ok_or(L6)?;
             let local = campo(critica, "local");
-            let ptr = ponteiro(criterio);
-            let referencia = texto(local, "ponteiro");
             let bloqueante = campo(critica, "bloqueante");
             exigir(chaves(critica, &["lado", "criterio", "local", "porque", "bloqueante", "tamanho"])
-                && campo(criterios, criterio).como_objeto().is_some()
                 && ((chaves(local, &["arquivo", "linha"]) && inteiro(local, "linha") > 0
                     && inventario.contains_key(texto(local, "arquivo")))
-                    || (chaves(local, &["ponteiro"]) && (referencia == ptr
-                        || referencia.strip_prefix(&ptr).is_some_and(|s| s.starts_with('/')))))
+                    || (chaves(local, &["ponteiro"]) && ponteiro_existe(projecao, texto(local, "ponteiro"))))
                 && id_valido(Some(campo(critica, "porque"))) && texto(critica, "porque").len() <= 1000
                 && matches!(bloqueante, Valor::Bool(_)) && (1..=3).contains(&inteiro(critica, "tamanho")), L6)?;
             rebaixa |= lado == "real" && matches!(bloqueante, Valor::Bool(true));
@@ -320,14 +381,17 @@ fn derivar(eventos: &[Valor], criterios: &Valor, juizes: &Valor) -> Result<Valor
     let nome = texto(campo(inicio, "controle"), "criterio");
     let mut criticas = Vec::new();
     let reprovados = campo(contexto, "reprovados").como_lista().ok_or(L6)?;
+    exigir(reprovados.is_empty() == (vf != Veredito::Fail), L6)?;
     let mut unicos = HashSet::new();
-    for c in reprovados {
-        let c = c.como_texto().ok_or(L6)?;
-        exigir(vf == Veredito::Fail && campo(criterios, c).como_objeto().is_some() && unicos.insert(c), L6)?;
-        criticas.push(sintetica(c, "O fecho reprovou o critério.", ""));
-    }
-    if vf == Veredito::Fail && criticas.is_empty() {
-        criticas.push(sintetica(nome, "O fecho reprovou a integração.", ""));
+    for item in reprovados {
+        let [criterio, motivo] = item.como_lista().ok_or(L6)?.as_slice() else { return Err(L6.into()); };
+        let c = match criterio {
+            Valor::Nulo if reprovados.len() == 1 => nome,
+            _ => criterio.como_texto().ok_or(L6)?,
+        };
+        let motivo = motivo.como_texto().filter(|m| !strip(m).is_empty()).ok_or(L6)?;
+        exigir(campo(criterios, c).como_objeto().is_some() && unicos.insert(c), L6)?;
+        criticas.push(sintetica(c, motivo, ""));
     }
     let mut papeis = HashSet::new();
     let mut inconclusiva = identico && vf != Veredito::Fail;
@@ -336,7 +400,7 @@ fn derivar(eventos: &[Valor], criterios: &Valor, juizes: &Valor) -> Result<Valor
         let papel = texto(j, "papel");
         exigir(perfis.get(papel).is_some_and(|p| p.e_texto(texto(j, "perfil")))
             && papeis.insert(papel.to_owned()), L3)?;
-        inconclusiva |= revisar_juiz(j, criterios, nome, vf, &arquivos, &variante, &mut criticas)?;
+        inconclusiva |= revisar_juiz(j, &regua(inicio, criterios, papel)?, nome, vf, &arquivos, &variante, &mut criticas)?;
         rebaixa |= texto(j, "veredito") == "UNKNOWN";
     }
     let combinado = if rebaixa && vf == Veredito::Unproven { Veredito::Unknown } else { vf };
@@ -359,7 +423,9 @@ fn derivar(eventos: &[Valor], criterios: &Valor, juizes: &Valor) -> Result<Valor
         let anterior = inteiro(campo(anteriores.last().ok_or(L1)?, "progresso"), "saldo");
         Valor::Int(if repetido { 0 } else { (anterior - saldo).max(0) })
     };
-    let motivo = if saldo == 0 { "sem_bloqueio" } else if ganho.como_int() == Some(0) { "sem_ganho" }
+    let sem_revisao = inconclusiva && juizes.iter().all(|j| !matches!(campo(j, "erro"), Valor::Nulo));
+    let motivo = if sem_revisao { "revisao_inconclusiva" }
+        else if saldo == 0 { "sem_bloqueio" } else if ganho.como_int() == Some(0) { "sem_ganho" }
         else if campo(inicio, "orcamento_rodadas").como_int().is_some_and(|n| rodada >= n) { "orcamento" }
         else if inconclusiva { "revisao_inconclusiva" } else { "" };
     let devolucao = objeto(vec![("rodada", Valor::Int(rodada)), ("fecho_sha256", campo(fecho, "fecho_sha256").clone()),
@@ -379,15 +445,11 @@ fn derivar(eventos: &[Valor], criterios: &Valor, juizes: &Valor) -> Result<Valor
     Ok(Valor::Objeto(revisao))
 }
 
-/// Confere eventos reservados do loop. A escrita também aceita prefixos em andamento.
+/// Confere cadeias com gênese jim-loop/1. A escrita aceita prefixos em andamento.
 pub fn validar_revisoes(eventos: &[Valor], exigir_terminal: bool) -> Result<(), String> {
-    let Some(inicio) = eventos.first() else { return Ok(()); };
-    if texto(inicio, "tipo") != "loop" {
-        return exigir(!eventos.iter().any(|e| matches!(texto(e, "tipo"), "loop" | "revisao")
-            || (texto(e, "tipo") == "fecho" && e.como_objeto().is_some_and(|o| o.contem("loop")))), L1);
-    }
+    let Some(inicio) = eventos.first().filter(|e| inicio_loop(e)) else { return Ok(()); };
     exigir(chaves(inicio, &["tipo", "esquema", "id", "meta", "contrato_utf8", "contrato_sha256",
-        "controle", "perfis", "orcamento_rodadas", "semente"]) && texto(inicio, "esquema") == "jim-loop/1"
+        "controle", "perfis", "orcamento_rodadas", "semente"])
         && id_valido(Some(campo(inicio, "id"))) && campo(inicio, "meta").como_texto().is_some()
         && (matches!(campo(inicio, "orcamento_rodadas"), Valor::Nulo) || inteiro(inicio, "orcamento_rodadas") > 0), L1)?;
     let contrato = contrato_loop(inicio)?;
@@ -396,9 +458,11 @@ pub fn validar_revisoes(eventos: &[Valor], exigir_terminal: bool) -> Result<(), 
     let perfis = campo(inicio, "perfis");
     let papeis = campo(perfis, "juizes").como_objeto().ok_or(L3)?;
     let mut nomes = HashSet::from([texto(perfis, "construtor")]);
-    exigir(chaves(perfis, &["construtor", "juizes"]) && id_valido(Some(campo(perfis, "construtor")))
-        && (1..=3).contains(&papeis.len()) && papeis.iter().all(|(k, v)| !crate::json::strip(k).is_empty()
-            && id_valido(Some(v)) && nomes.insert(v.como_texto().unwrap_or(""))), L3)?;
+    exigir(chaves(perfis, &["construtor", "juizes"]) && nome_perfil(texto(perfis, "construtor"))
+        && (1..=3).contains(&papeis.len()) && papeis.iter().all(|(k, v)| {
+            let perfil = v.como_texto().unwrap_or("");
+            nome_perfil(k) && nome_perfil(perfil) && nomes.insert(perfil)
+        }), L3)?;
     let mut ids = HashSet::new();
     let mut registrar = |a: &Valor| exigir(id_valido(Some(campo(a, "id"))) && ids.insert(texto(a, "id").to_owned()), L3);
     let mut fonte = campo(inicio, "semente");
@@ -453,7 +517,7 @@ pub fn validar_revisoes(eventos: &[Valor], exigir_terminal: bool) -> Result<(), 
 
 pub fn preparar_revisao(dados: &[u8], observado: &Valor) -> Result<Valor, String> {
     let (eventos, _, _) = ler(dados)?;
-    exigir(eventos.len() >= 2 && eventos.len() % 2 == 0 && texto(&eventos[0], "tipo") == "loop", L1)?;
+    exigir(eventos.len() >= 2 && eventos.len() % 2 == 0 && inicio_loop(&eventos[0]), L1)?;
     validar_revisoes(&eventos, false)?;
     let contrato = contrato_loop(&eventos[0])?;
     derivar(&eventos, campo(&contrato, "criterios"), observado)
@@ -565,19 +629,114 @@ mod testes {
     }
 
     #[test]
-    fn loop_reserva_eventos_e_recusa_cadeias_fora_de_ordem() {
-        let inicio = j(r#"{"tipo":"loop","esquema":"jim-loop/1","id":"l","meta":"x",
-            "contrato_utf8":"","contrato_sha256":"","controle":null,"perfis":null,
-            "orcamento_rodadas":null,"semente":{}}"#);
-        assert!(proxima_linha(b"", &inicio, &AncoraEntrada::Nenhuma).unwrap_err().starts_with("J-L2"));
-        for reservado in [j(r#"{"tipo":"revisao"}"#), j(r#"{"tipo":"fecho","loop":null}"#)] {
-            assert!(proxima_linha(b"", &reservado, &AncoraEntrada::Nenhuma).unwrap_err().starts_with("J-L1"));
+    fn cadeia_legada_aceita_qualquer_objeto() {
+        for primeiro in [j(r#"{"tipo":"revisao"}"#), j(r#"{"tipo":"fecho","loop":null}"#), j(r#"{"tipo":"loop","esquema":"outro"}"#)] {
+            let (l1, _, _) = proxima_linha(b"", &primeiro, &AncoraEntrada::Nenhuma).unwrap();
+            let segundo = j(r#"{"tipo":"loop","esquema":"jim-loop/1"}"#);
+            let (l2, n, cabeca) = proxima_linha(&l1, &segundo, &AncoraEntrada::Nenhuma).unwrap();
+            let dados = [l1, l2].concat();
+            assert!(verificar_cadeia(&dados, &AncoraEntrada::Nenhuma).integra);
+            assert!(iguais(&Valor::Lista(eventos_cadeia(&dados, &anc(n, &cabeca)).unwrap()),
+                &Valor::Lista(vec![primeiro, segundo])));
         }
-        let (mut dados, _) = cadeia2();
-        assert!(proxima_linha(&dados, &inicio, &AncoraEntrada::Nenhuma).unwrap_err().starts_with("J-L1"));
-        dados.clear();
-        dados.extend_from_slice(format!("{{\"seq\":1,\"anterior\":\"{GENESE}\",\"evento\":{{\"tipo\":\"revisao\"}}}}\n").as_bytes());
-        assert!(erro(&dados).starts_with("J-L1"));
+    }
+
+    fn inicio_teste() -> Valor {
+        let contrato = include_str!("../demo/jim.json");
+        objeto(vec![
+            ("tipo", Valor::texto("loop")), ("esquema", Valor::texto("jim-loop/1")),
+            ("id", Valor::texto("loop")), ("meta", Valor::texto("Dobrar.")),
+            ("contrato_utf8", Valor::texto(contrato)),
+            ("contrato_sha256", Valor::texto(&sha256_hex(contrato.as_bytes()))),
+            ("controle", j(r#"{"criterio":"dobro","indice":1}"#)),
+            ("perfis", j(r#"{"construtor":"autor","juizes":{"cego":"juiz"}}"#)),
+            ("orcamento_rodadas", Valor::Nulo),
+            ("semente", objeto(vec![("sonda.py", Valor::texto(GENESE)),
+                ("valor.txt", Valor::texto(&sha256_hex(b"2\n")))])),
+        ])
+    }
+
+    #[test]
+    fn loop_exige_ancora_e_ordem() {
+        let inicio = inicio_teste();
+        let genesis = anc(0, GENESE);
+        assert!(proxima_linha(b"", &inicio, &AncoraEntrada::Nenhuma).unwrap_err().contains("âncora anterior"));
+        let (linha, n, cabeca) = proxima_linha(b"", &inicio, &genesis).unwrap();
+        assert!(erro(&linha).starts_with("J-L1"));
+        let fora_de_ordem = j(r#"{"tipo":"revisao"}"#);
+        assert!(proxima_linha(&linha, &fora_de_ordem, &anc(n, &cabeca)).unwrap_err().starts_with("J-L1"));
+    }
+
+    #[test]
+    fn loop_recusa_perfis_e_papeis_com_espaco() {
+        for perfis in [
+            r#"{"construtor":" autor","juizes":{"cego":"juiz"}}"#,
+            r#"{"construtor":"autor","juizes":{"cego":"juiz "}}"#,
+            r#"{"construtor":"autor","juizes":{"cego\t":"juiz"}}"#,
+        ] {
+            let mut inicio = inicio_teste().como_objeto().unwrap().clone();
+            inicio.inserir("perfis", j(perfis));
+            assert!(proxima_linha(b"", &Valor::Objeto(inicio), &anc(0, GENESE)).unwrap_err().starts_with("J-L3"));
+        }
+    }
+
+    #[test]
+    fn loop_recusa_cadeia_reencadeada_com_regua_trocada() {
+        let inicio = inicio_teste();
+        let (l1, n, c1) = proxima_linha(b"", &inicio, &anc(0, GENESE)).unwrap();
+        let arquivos = campo(&inicio, "semente");
+        let valor = campo(arquivos, "valor.txt");
+        let hc = campo(&inicio, "contrato_sha256");
+        let entrada = objeto(vec![
+            ("artefato/sonda.py", Valor::texto(GENESE)), ("artefato/valor.txt", valor.clone()),
+            ("entrada.json", Valor::texto(&hash_json(&j(r#"{"meta":"Dobrar.","rodada":1}"#), true))),
+            ("contrato.json", hc.clone()),
+        ]);
+        let fecho = objeto(vec![
+            ("tipo", Valor::texto("fecho")), ("veredito", Valor::texto("UNPROVEN")),
+            ("candidato", Valor::texto(&arvore_loop(&inventario(arquivos).unwrap()).unwrap())),
+            ("fecho_sha256", Valor::texto(GENESE)),
+            ("loop", objeto(vec![
+                ("rodada", Valor::Int(1)), ("contrato_sha256", hc.clone()),
+                ("arquivos", arquivos.clone()), ("reprovados", j("[]")),
+                ("construtor", objeto(vec![
+                    ("id", Valor::texto("c")), ("perfil", Valor::texto("autor")),
+                    ("entrada_sha256", Valor::texto(&hash_json(&entrada, false))),
+                    ("criticas_recebidas_sha256", Valor::Nulo),
+                ])),
+            ])),
+        ]);
+        assert!(proxima_linha(&l1, &fecho, &AncoraEntrada::Nenhuma).unwrap_err().contains("âncora anterior"));
+        let (l2, n, c2) = proxima_linha(&l1, &fecho, &anc(n, &c1)).unwrap();
+        let prefixo = [l1, l2].concat();
+        let juiz = |hash: &str| {
+            let entrada = objeto(vec![
+                ("A/sonda.py", Valor::texto(GENESE)), ("A/valor.txt", valor.clone()),
+                ("B/sonda.py", Valor::texto(GENESE)), ("B/valor.txt", Valor::texto(&sha256_hex(b"3\n"))),
+                ("regua.json", Valor::texto(hash)),
+            ]);
+            objeto(vec![
+                ("id", Valor::texto("j")), ("perfil", Valor::texto("juiz")), ("papel", Valor::texto("cego")),
+                ("entrada_sha256", Valor::texto(&hash_json(&entrada, false))), ("entrada", entrada),
+                ("gabarito", Valor::texto("A")), ("erro", Valor::Nulo),
+                ("resposta", j(r#"{"escolha":"A","veredito":null,"criticas":[]}"#)),
+                ("veredito", Valor::texto("UNPROVEN")),
+            ])
+        };
+        let hash_correto = sha256_hex(&regua_revisao(&inicio, "cego").unwrap());
+        let revisao = preparar_revisao(&prefixo, &Valor::Lista(vec![juiz(&hash_correto)])).unwrap();
+        let (linha, _, _) = proxima_linha(&prefixo, &revisao, &anc(n, &c2)).unwrap();
+        assert!(verificar_cadeia(&[prefixo.clone(), linha].concat(), &AncoraEntrada::Nenhuma).integra);
+        for hash in [sha256_hex(b"resumo do construtor"), GENESE.to_owned()] {
+            let mut forjada = revisao.como_objeto().unwrap().clone();
+            forjada.inserir("juizes", Valor::Lista(vec![juiz(&hash)]));
+            let linha = json_linha(&objeto(vec![("seq", Valor::Int(n + 1)), ("anterior", Valor::texto(&c2)),
+                ("evento", Valor::Objeto(forjada))]));
+            let ancora = anc(n + 1, &sha256_hex(&linha[..linha.len() - 1]));
+            let dados = [prefixo.clone(), linha].concat();
+            let v = verificar_cadeia(&dados, &ancora);
+            assert!(!v.integra && v.erro.unwrap().starts_with("J-L4"));
+        }
     }
 
     #[test]

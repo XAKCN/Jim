@@ -42,6 +42,8 @@ class DocumentacaoLLMTest(unittest.TestCase):
         linhas = texto.splitlines()
         self.assertEqual(linhas[0], "# Jim")
         self.assertIn("Verificador roda em outro ambiente.", texto)
+        self.assertIn("Não aprova. Registre sua ausência.", texto)
+        self.assertIn("(ciclo, hash do contrato, hash do fecho)`. Se o fecho mudar, ambas caducam.", texto)
         for papel in ("Agente", "Juiz paralelo"):
             self.assertRegex(texto, rf"(?m)^- \*\*{papel}\.\*\*.*`jim loop`")
         resumo = next(linha for linha in linhas[1:] if linha.strip())
@@ -138,6 +140,9 @@ class DocumentacaoLLMTest(unittest.TestCase):
         self.assertIn("Nomeie em `Não verificado:` a reprodução externa que falta.", texto)
         self.assertNotIn("Não há teto UNPROVEN", texto)
         self.assertIn("Não declare aprovação nem escreva a palavra PASS na resposta (nem no anexo).", texto)
+        self.assertIn("Saída 0 de `--help`, `--version` ou `jim cadeia verificar` nunca dá PASS.", texto)
+        self.assertIn("O agente não declara PASS, mesmo que veja saída 0; só vale a reprodução rodada fora dele.",
+                      (RAIZ / "AGENTS.md").read_text(encoding="utf-8"))
 
     def test_template_so_no_llms_txt(self):
         for nome in ("GAUNTLET.md", "README.md", "AGENTS.md", "exemplos/minimo/LEIAME.md"):

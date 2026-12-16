@@ -55,7 +55,7 @@ def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None,
     if loop is not None and inventario != loop["arquivos"]:
         raise ErroArquivos("J-L2: árvore selada diverge da prova")
     with copiar(raiz, inventario) as (copia, executados):
-        execucoes, depois = executar_criterios(copia, executados, documento)
+        execucoes, depois = executar_criterios(copia, executados, documento, ambiente={} if loop is not None else None)
     montado = _core.montar_fecho(
         dados, relativo, execucoes, executados, depois,
         _core.sha256_hex(ler_contrato(contrato)), {},
@@ -67,10 +67,12 @@ def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None,
     }
     evento_cadeia = {"tipo": "fecho", **evento}
     if loop is not None:
-        gate = montado["fecho"]["gate"]["criterios"]
-        evento_cadeia["loop"] = {**loop, "reprovados": [
-            nome for nome, criterio in gate.items() if criterio["resultado"] == "FAIL"
-        ] if montado["veredito"] == "FAIL" else []}
+        reprovados = []
+        if montado["veredito"] == "FAIL":
+            gate = montado["fecho"]["gate"]
+            reprovados = [[nome, criterio["motivo"]] for nome, criterio in gate["criterios"].items()
+                          if criterio["resultado"] == "FAIL"] or [[None, gate["integracao"]["motivo"]]]
+        evento_cadeia["loop"] = {**loop, "reprovados": reprovados}
     with registro.preparar_evento(cadeia, evento_cadeia, ancora) as ancora:
         gravar_atomico(fecho, montado["dados"])
     if ao_concluir is not None:
@@ -90,6 +92,9 @@ def loop(args, raiz):
         raise ErroArquivos("J-N2: SHA-256 do contrato difere de --contrato-sha256")
     contrato = _core.json_estrito(dados)
     caminhos = resolver_arquivos(raiz, contrato)
+    for opcao, arquivo in (("--contrato", args.contrato), ("--agentes", args.agentes)):
+        if any((raiz / p).samefile(arquivo) for p in caminhos):
+            raise ErroArquivos(f"J-L4: globs do contrato incluem o arquivo de {opcao}")
     _core.validar_contrato(contrato, caminhos)
     criterios = contrato["criterios"]
     controle = args.controle or next(((k, 1) for k, c in criterios.items() if c.get("controles_negativos")), None)
@@ -129,7 +134,7 @@ def loop(args, raiz):
             with copiar(artefato, inventario) as (variante, _):
                 if aplicar_controle(variante, controles[indice - 1]):
                     hashes = inventariar_restantes(variante, inventario)
-                    observados = [agentes.julgar(j, inicio, contrato, artefato, inventario, variante, hashes) for j in juizes]
+                    observados = [agentes.julgar(j, inicio, artefato, inventario, variante, hashes) for j in juizes]
         revisao = _core.preparar_revisao(registro.ler(cadeia), observados)
         with registro.preparar_evento(cadeia, revisao, prova["ancora_cadeia"]) as ancora:
             pass

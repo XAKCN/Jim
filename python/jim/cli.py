@@ -55,7 +55,9 @@ def ler_sha256(texto):
 
 class AjudaLoop(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
-        parser.print_help()
+        with open(sys.stdout.fileno(), "w", encoding=sys.stdout.encoding,
+                  errors=sys.stdout.errors, closefd=False) as saida:
+            parser.print_help(saida)
         parser.exit(_ERRO)
 
 

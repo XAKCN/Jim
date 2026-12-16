@@ -67,11 +67,11 @@ Um PASS só sai com evidência reproduzida fora do agente; sem reprodução, o r
 ## Papéis
 
 - **Agente.** Em A, constrói e recebe críticas via `jim loop`.
-- **Juiz paralelo.** Em A, revisa às cegas via `jim loop`. Em B, audita à parte.
+- **Juiz paralelo.** Em A, revisa às cegas via `jim loop`. Em B, audita à parte. Não aprova. Registre sua ausência.
 - **Verificador.** Verificador roda em outro ambiente. Fixa SHA-256 do contrato de confiança antes do ciclo 1. Em A, roda `jim verificar --reproduzir` fora do agente com hash e âncora. Anota o veredito da CLI.
 - **Avaliador.** Avalia o registro da reprodução. Reavalie se mudar, mesmo com ciclo, contrato e fecho iguais.
 
-Em A, consulte as críticas na cadeia de `jim loop` pelo hash do fecho.
+Em A, vincule a reprodução externa e a avaliação a `(ciclo, hash do contrato, hash do fecho)`. Se o fecho mudar, ambas caducam. Consulte as críticas na cadeia de `jim loop` pelo hash do fecho.
 
 ## Evidência web em B
 
@@ -138,7 +138,7 @@ print(json.dumps({"dobro": valor * 2}))
 
 ## Vereditos e códigos de saída
 
-Para `jim provar` e `jim verificar`. Saída 0 de comandos auxiliares indica sucesso do comando.
+Para `jim provar` e `jim verificar`. Saída 0 de `--help`, `--version` ou `jim cadeia verificar` nunca dá PASS.
 
 | Código | Veredito | Quando |
 |---|---|---|

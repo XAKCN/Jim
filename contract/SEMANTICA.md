@@ -496,18 +496,26 @@ evento dá 65 na linha → recusa). Devolve `linha = texto + b"\n"` e
 
 ### §6.5 Loop (C0-13)
 
-`jim-loop/1` registra `loop (fecho revisao)+`. Append aceita prefixos em andamento, sob a âncora
-anterior. A leitura pública exige revisão terminal. Cadeias legadas mantêm §§6.1–6.4.
+`jim-loop/1` registra `loop (fecho revisao)+`. As regras valem quando o primeiro evento tem
+`tipo: "loop"` e `esquema: "jim-loop/1"`. As demais cadeias mantêm §§6.1–6.4.
+Append aceita prefixos em andamento e exige a âncora anterior, inclusive a âncora da gênese vazia.
+A leitura pública exige revisão terminal.
 J-L1 indica ordem, esquema ou incompletude, J-L2 vínculo de rodada/fecho/contrato, J-L3 identidade
 ou papel, J-L4 manifesto/gabarito, J-L5 resposta ou veredito, J-L6 críticas/devolução e J-L7 progresso.
-A prova usa os bytes fixados. Por juiz, os manifestos A/B vinculam o fecho e o controle selecionado.
+A prova usa os bytes fixados. Por juiz, os manifestos A/B vinculam o fecho e o controle selecionado,
+e o hash de `regua.json` deve corresponder aos bytes de `regua_revisao(inicio, papel)`. A régua
+contém meta, papel, instruções fixas e critérios na ordem do contrato, projetados em `id`, `reprova`,
+`regra`/`esperado`, `comando` e `severidade`. O ponteiro começa em `/criterios/<id>` e só admite
+subcaminhos presentes no critério projetado. O fecho grava em `loop.reprovados` os pares
+`[criterio, motivo_do_gate]` para FAIL, com critério nulo quando a falha é só de integração.
 Uma resposta inválida, escolha do controle, empate, pedido de UNKNOWN ou crítica bloqueante no real
 limita o veredito a UNKNOWN. Controle idêntico também limita. FAIL continua sujeito à parada.
 Ordene críticas do real antes das do controle por bloqueio e tamanho decrescentes, critério, local
 canônico, papel e índice. O saldo soma o maior tamanho bloqueante por critério do real.
 Ganho é nulo na estreia e depois vale a queda positiva de saldo em árvore inédita, zero no restante.
-Pare na primeira condição aplicável: saldo zero, ganho zero, orçamento, revisão inválida ou controle
-idêntico. O hash da devolução cobre JSON canônico com LF e vincula as rodadas consecutivas.
+Pare na primeira condição aplicável: todos os juízes inválidos ou controle idêntico em revisão
+(`revisao_inconclusiva`), saldo zero, ganho zero, orçamento ou erro de parte dos juízes.
+O hash da devolução cobre JSON canônico com LF e vincula as rodadas consecutivas.
 Os casos do loop são exercitados fora do corpus diferencial congelado.
 
 ## §7 Casos-limite obrigatórios (viram casos em tests/diferencial)

@@ -33,13 +33,20 @@ if len(sys.argv) == 2:
         n = len(tamanhos) // 3
         assert tamanhos == ([3] if modo == "falha" else [3] * n + [1] * n + [2] * n)
         assert all(c["lado"] in ("real", "controle") for c in feedback["criticas"])
+        if modo == "falha":
+            assert feedback["criticas"][0]["porque"].startswith("R-")
     if modo in ("inédito", "melhora", "falha"):
         with Path("sonda.py").open("a") as arquivo:
             arquivo.write(f"\n# rodada {rodada}\n")
     if modo == "env":
+        assert not Path("jim.json").exists()
         Path("jim.json").write_text("{}")
         (entrada / "contrato.json").chmod(0o600)
         (entrada / "contrato.json").write_text("{}")
+    if modo == "sonda_env":
+        sonda = Path("sonda.py")
+        sonda.write_text("from os import getenv\n"
+                         "print('FAKE_SECRET=' + getenv('FAKE_SECRET', 'ausente'))\n" + sonda.read_text())
     if modo == "link":
         Path("fora.txt").symlink_to(entrada / "contrato.json")
     if modo == "descendente":
@@ -59,6 +66,17 @@ if modo == "misto":
 real = next(l for l in "AB" if (entrada / l / "valor.txt").exists() and (entrada / l / "valor.txt").read_text() == "2\n")
 controle = "B" if real == "A" else "A"
 resposta = {"escolha": real, "veredito": None, "criticas": []}
+if modo == "sonda_env":
+    assert all(b"segredo-de-teste" not in p.read_bytes() for p in entrada.rglob("*") if p.is_file())
+locais = {
+    "arquivo_reservado": {"arquivo": ".jim/contrato.json", "linha": 1},
+    "arquivo_travessia": {"arquivo": "../regua.json", "linha": 1},
+    "ponteiro": {"ponteiro": "/criterios/dobro/esperado/dobro"},
+    "ponteiro_ausente": {"ponteiro": "/criterios/dobro/controles_negativos/0"},
+}
+if modo in locais:
+    resposta["criticas"].append({"lado": real, "criterio": "dobro", "local": locais[modo],
+                                 "porque": "Crítica do stub.", "bloqueante": False, "tamanho": 1})
 if modo == "bloqueio" or modo == "melhora" and "# rodada 2" not in (entrada / real / "sonda.py").read_text():
     for lado, tamanho in ((controle, 2), (real, 1), (real, 3)):
         resposta["criticas"].append({"lado": lado, "criterio": "dobro", "local": {"arquivo": "sonda.py", "linha": 1},

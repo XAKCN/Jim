@@ -28,11 +28,19 @@ Exemplo de `jim-agentes.json` com adaptadores locais de sessão nova para Codex,
 }
 ```
 
-Os executáveis de confiança recebem os caminhos do protocolo. O construtor trabalha em
-`artefato/` e sinaliza a conclusão com exit 0. Os juízes leem `A/`, `B/` e `regua.json` e escrevem
-a resposta em `{saida}`. O Jim descarta stdout e stderr dos agentes. A lista `env` permite os
-valores reais por nome, por exemplo para login. HOME, TMPDIR e XDG são privados por padrão.
-Cópias não são sandbox. Adaptadores e instrumentos podem acessar caminhos compartilhados.
+Cada adaptador recebe `{entrada}` como caminho absoluto de `entrada/`.
+O construtor lê `entrada.json`, `contrato.json` e, após a estreia, `criticas.json`. Edita `artefato/` e sai com 0.
+O juiz lê `A/`, `B/` e `regua.json` e grava um único objeto JSON UTF-8 de até 64 KiB em `{saida}`.
+O objeto tem `escolha` (A, B ou empate), `veredito` (null ou UNKNOWN) e `criticas` (até 32).
+Cada crítica tem `lado`, `criterio`, `local` (arquivo e linha ou ponteiro na régua), `porque`,
+`bloqueante` e `tamanho` (1 a 3). O Jim descarta stdout e stderr dos agentes.
+
+Mantenha o contrato e a configuração de agentes fora dos globs. Cada juiz roda em processo
+novo com HOME privado por padrão. A allowlist `env` passa valores do Jim por nome. Se incluir
+HOME, o adaptador deve abrir sessão nova, por exemplo com `codex exec` sem retomada ou
+`claude -p` sem `--continue` ou `--resume`.
+Cópias não são sandbox. Adaptadores e instrumentos podem acessar caminhos compartilhados e,
+onde o sistema permite, ler o ambiente do Jim em `/proc/<ppid>/environ`.
 A cadeia e os fechos ficam em `--saida` ou `.jim/loop/<id>`. A reprodução externa usa o fecho,
 a árvore da rodada e o contrato de confiança.
 

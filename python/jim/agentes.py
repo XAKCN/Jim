@@ -29,6 +29,10 @@ def texto(valor):
     return isinstance(valor, str) and bool(valor.strip())
 
 
+def nome_perfil(valor):
+    return texto(valor) and valor == valor.strip()
+
+
 def ler_config(caminho):
     config = _core.json_estrito(caminho.read_bytes())
     if not (chaves(config, "esquema construtor juizes") and config["esquema"] == "jim-agentes/1"
@@ -43,7 +47,7 @@ def ler_config(caminho):
         nome, argv, prazo = perfil["perfil"], perfil["argv"], perfil["prazo_s"]
         papel, env = perfil.get("papel"), perfil.setdefault("env", [])
         marcadores = {"{entrada}", "{saida}"} if i else {"{entrada}"}
-        if not (texto(nome) and nome not in perfis and (not i or texto(papel) and papel not in papeis)
+        if not (nome_perfil(nome) and nome not in perfis and (not i or nome_perfil(papel) and papel not in papeis)
                 and type(prazo) is int and 1 <= prazo <= 86400
                 and isinstance(argv, list) and argv
                 and all(isinstance(a, str) and "\0" not in a for a in argv)
@@ -119,6 +123,33 @@ def _falha(erro):
     raise erro
 
 
+def escapar_ponteiro(chave):
+    return chave.replace("~", "~0").replace("/", "~1")
+
+
+def ponteiro_existe(criterio, ponteiro):
+    prefixo = "/criterios/" + escapar_ponteiro(criterio["id"])
+    if ponteiro == prefixo:
+        return True
+    if not isinstance(ponteiro, str) or not ponteiro.startswith(prefixo + "/"):
+        return False
+    atual = criterio
+    for parte in ponteiro[len(prefixo) + 1:].split("/"):
+        if isinstance(atual, dict):
+            chave = parte.replace("~1", "/").replace("~0", "~")
+            if escapar_ponteiro(chave) != parte or chave not in atual:
+                return False
+            atual = atual[chave]
+        elif isinstance(atual, list) and re.fullmatch(r"0|[1-9][0-9]*", parte) and len(parte) <= len(str(len(atual))):
+            indice = int(parte)
+            if indice >= len(atual):
+                return False
+            atual = atual[indice]
+        else:
+            return False
+    return True
+
+
 def resposta_valida(valor, lados, criterios):
     if not (chaves(valor, "escolha veredito criticas") and valor["escolha"] in ("A", "B", "empate")
             and valor["veredito"] in (None, "UNKNOWN") and isinstance(valor["criticas"], list)
@@ -134,16 +165,16 @@ def resposta_valida(valor, lados, criterios):
             return False
         local = critica["local"]
         if chaves(local, "ponteiro"):
-            ponteiro = local["ponteiro"]
-            prefixo = "/criterios/" + critica["criterio"].replace("~", "~0").replace("/", "~1")
-            if not isinstance(ponteiro, str) or not (ponteiro == prefixo or ponteiro.startswith(prefixo + "/")):
+            if not ponteiro_existe(criterios[critica["criterio"]], local["ponteiro"]):
                 return False
             continue
         if not (chaves(local, "arquivo linha") and texto(local["arquivo"])
                 and type(local["linha"]) is int and local["linha"] >= 1):
             return False
-        _core.validar_caminho(local["arquivo"])
-        arquivo = caminho_regular(lados[critica["lado"]], local["arquivo"])
+        raiz, inventario = lados[critica["lado"]]
+        if local["arquivo"] not in inventario:
+            return False
+        arquivo = caminho_regular(raiz, local["arquivo"])
         if arquivo is None:
             return False
         with arquivo.open(encoding="utf-8") as leitor:
@@ -152,20 +183,17 @@ def resposta_valida(valor, lados, criterios):
     return True
 
 
-def julgar(perfil, inicio, contrato, artefato, inventario, controle, hashes):
+def julgar(perfil, inicio, artefato, inventario, controle, hashes):
     with TemporaryDirectory(prefix="jim-juiz-") as pasta:
         entrada, saida = Path(pasta) / "entrada", Path(pasta) / "saida.json"
         identificador, real = uuid4().hex, choice(("A", "B"))
         outro = "B" if real == "A" else "A"
         papel = perfil["papel"]
-        criterios = [{k: c[k] for k in ("reprova", "regra", "esperado", "comando", "severidade") if k in c}
-                     | {"id": nome} for nome, c in contrato["criterios"].items()]
+        regua = _core.regua_revisao(inicio, papel)
+        criterios = {c["id"]: c for c in _core.json_estrito(regua)["criterios"]}
         lados = {real: (artefato, inventario), outro: (controle, hashes)}
         with executor.copiar(*lados["A"], entrada / "A"), executor.copiar(*lados["B"], entrada / "B"):
-            (entrada / "regua.json").write_bytes(json_linha({"meta": inicio["meta"], "papel": papel, "criterios": criterios,
-                "instrucoes": "Compare A e B. Escreva em {saida} um JSON com escolha (A, B ou empate), "
-                "veredito (null ou UNKNOWN) e criticas (até 32). Cada crítica tem lado, criterio, local "
-                "(arquivo e linha a partir de 1 ou ponteiro /criterios/<id>), porque, bloqueante e tamanho (1 a 3)."}))
+            (entrada / "regua.json").write_bytes(regua)
             manifesto = medir(entrada, ["regua.json", *(f"{real}/{p}" for p in inventario),
                                        *(f"{outro}/{p}" for p in hashes)])
             for caminho in [*sorted(entrada.rglob("*")), entrada]:
@@ -180,7 +208,7 @@ def julgar(perfil, inicio, contrato, artefato, inventario, controle, hashes):
                     if stat.S_ISREG(os.fstat(fd).st_mode):
                         dados = arquivo.read(LIMITE + 1)
                 resposta = _core.json_estrito(dados) if not erro and len(dados) <= LIMITE else None
-                if not resposta_valida(resposta, {real: artefato, outro: controle}, contrato["criterios"]):
+                if not resposta_valida(resposta, lados, criterios):
                     erro = erro or "protocolo"
             except (OSError, UnicodeError, _core.EntradaInvalida):
                 erro = erro or "protocolo"

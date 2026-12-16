@@ -59,7 +59,7 @@ as usa é recusado, J-K4).
 | `gate.rs` | `avaliar_criterio_43`, `gate_43` | `gate43.py`, constantes de `core.py` |
 | `registros.rs` | `validar_contrato`, `contrato_gate`, `ultima_linha_json`, `avaliar_saida`, `controles_aprovados`, `derivar_registros` | `tools/release.py` |
 | `fecho.rs` | `montar_fecho`, `verificar_fecho`, `comparar_reproducao` | `tools/verificar.py` |
-| `cadeia.rs` | `verificar_cadeia`, `eventos_cadeia`, `proxima_linha`, `preparar_revisao` | `cadeia.py` |
+| `cadeia.rs` | `verificar_cadeia`, `eventos_cadeia`, `proxima_linha`, `preparar_revisao`, `regua_revisao` | `cadeia.py` |
 
 A lógica fica em módulos sem PyO3; `cargo test --no-default-features` a testa sem Python.
 
@@ -118,10 +118,12 @@ Nunca escreve "PASS" que `_core` não devolveu.
 **`jim loop --agentes ARQ --meta ARQ --contrato ARQ --contrato-sha256 HEX`**
 **`[--raiz DIR] [--saida DIR] [--controle CRITÉRIO:ÍNDICE] [--orcamento-rodadas N]`**
 
-Fixa meta e contrato antes dos agentes. Por padrão usa o primeiro controle do primeiro critério
+Fixa meta e contrato antes dos agentes. Recusa globs que incluam o contrato ou a configuração de
+agentes. Por padrão usa o primeiro controle do primeiro critério
 com controles e grava sob `RAIZ/.jim/loop/<id>`. O construtor edita uma cópia por rodada.
 Após a prova, cada juiz compara o fecho em A/B com o controle e escreve um JSON em `{saida}`.
-Se o fecho reprova, o Jim pula os juízes e devolve críticas sintéticas bloqueantes de tamanho 3.
+Se o fecho reprova, o Jim pula os juízes e devolve ao construtor críticas sintéticas bloqueantes de
+tamanho 3 com o motivo do gate, conforme a regra de nova rodada de C0-13.
 O loop publica a cadeia, os artefatos e fechos por rodada e uma âncora final. Sai com 1 (FAIL),
 2 (UNKNOWN), 3 (UNPROVEN) ou 4 (erro ou ajuda). A reprodução externa usa a âncora do fecho.
 
@@ -221,7 +223,16 @@ exigido dos dois lados (ver C0-11).
 | C0-10 | 2026-12-15 | Reverte o PASS na web do modo B, introduzido pelo [PR #33](https://github.com/XAKCN/Jim/pull/33) (`2167c00`) sem emenda de §8. A mudança contrariava a regra da tabela do §1 de que a decisão do Jim não chama modelo. Só `jim verificar --reproduzir`, nas condições do §3, emite o PASS público. Evidência web serve à triagem. Regras de LLM em prosa não são verificáveis por máquina, por isso fica congelada a inclusão de novas regras em prosa no `llms.txt`. O método vem do [Gauntlet Loop](https://somethingbig.ai/gauntlet-loop). A emenda restaura a redação de antes de `2167c00` na abertura, no §2, no passo 4 do §3 e no §4, com os ajustes registrados em C0-11. |
 | C0-11 | 2026-12-15 | No passo 4 do §3, «idênticas» exige que as duas reproduções coincidam, incluindo `stdout` e `stderr` completos e excluindo `duracao_s`. No §4, numa reprodução que cobre o fecho, divergência do resultado ou do controle negativo é FAIL. Reprodução incompleta ou sem cobertura do fecho é UNPROVEN (J-P2/J-P3). Divergência entre as duas reproduções rebaixa o resultado a UNPROVEN (saída 3, J-N3) quando ambas conferem com o fecho e recebem PASS do núcleo. Hash externo do contrato divergente dá saída 3 sem JSON (J-N2). No §5, «não o stdout byte a byte» vale só para a comparação entre o fecho e a reprodução. No §2, a CLI pode apenas rebaixar o veredito do núcleo, nunca elevá-lo. A sinopse do §3 e A8 devem ser lidas com `--contrato-sha256 HEX` e `--ancora` para a reprodução que sai com 0. Os códigos de veredito do §3 valem para `jim provar` e `jim verificar`. `jim --version` e `jim cadeia verificar` também podem sair com 0 sem emitir PASS. |
 | C0-12 | 2026-12-16 | Histórico. Introduziu os papéis do Agente e do Juiz, o vínculo por fecho e o limite de três juízes no `llms.txt`. |
-| C0-13 | 2026-12-16 | Torna executável o ciclo de C0-12 via `jim loop`. Mantém C0-12 como histórico e C0-11 para PASS. Registra as condensações de `llms.txt`: “Entregue” resume os artefatos do modo A, “Pare” resume a falta de evidência nova e remete a parada do modo A ao loop, “Saída 0” distingue status de comandos auxiliares do veredito de prova. A revisão de manutenção segue `AGENTS.md`. |
+| C0-13 | 2026-12-16 | Torna executável o ciclo de C0-12 via `jim loop`. Mantém C0-12 como histórico e C0-11 para PASS. Valida a régua no núcleo e preserva o leitor legado (§6.5). A revisão de manutenção segue `AGENTS.md`. |
+
+Complemento de C0-13. No loop, FAIL do fecho volta ao construtor com o motivo do gate.
+A primeira devolução com bloqueio pode iniciar outra rodada. A partir da segunda rodada,
+nova rodada exige árvore inédita em relação à semente e às rodadas anteriores, mais queda de
+saldo, observados o orçamento e as demais condições de parada de §6.5. A prova do loop e seus
+controles partem de ambiente vazio. O contrato fixado fica na área reservada do Jim.
+As cópias não dão sandbox. Onde o sistema permite, o agente pode ler o ambiente do Jim em
+`/proc/<ppid>/environ`. O frescor do juiz vem de processo novo e HOME privado por padrão.
+Se a allowlist passar HOME, o adaptador deve abrir sessão nova, conforme o protocolo do README.
 
 Complemento de C0-4. Uma única abertura resolve a raiz e obtém o descritor usado para
 todo o inventário. Renomear um ancestral da raiz depois da abertura não altera a árvore lida.
