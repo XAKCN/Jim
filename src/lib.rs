@@ -601,6 +601,14 @@ mod ligacao {
         Ok(out)
     }
 
+    #[pyfunction]
+    #[pyo3(text_signature = "(dados, observado)")]
+    fn preparar_revisao(py: Python<'_>, dados: &Bound<'_, PyAny>, observado: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+        let d = bytes_arg(dados, "dados")?;
+        let o = json_arg(observado)?;
+        py_de(py, &protegido(|| crate::cadeia::preparar_revisao(&d, &o))?)
+    }
+
     // ---------------------------------------------------------------- módulo
 
     #[pymodule]
@@ -636,6 +644,7 @@ mod ligacao {
         m.add_function(wrap_pyfunction!(verificar_cadeia, m)?)?;
         m.add_function(wrap_pyfunction!(eventos_cadeia, m)?)?;
         m.add_function(wrap_pyfunction!(proxima_linha, m)?)?;
+        m.add_function(wrap_pyfunction!(preparar_revisao, m)?)?;
         Ok(())
     }
 }

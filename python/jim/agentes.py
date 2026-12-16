@@ -1,0 +1,191 @@
+"""Prepara e supervisiona agentes em cópias descartáveis."""
+
+import os
+from contextlib import suppress
+from pathlib import Path
+import re
+from secrets import choice
+import signal
+import stat
+import subprocess
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+from . import _core, executor
+from .arquivos import ErroArquivos, caminho_regular
+
+LIMITE = 65536
+
+
+def json_linha(valor):
+    return _core.json_canonico(valor) + b"\n"
+
+
+def chaves(valor, nomes):
+    return isinstance(valor, dict) and valor.keys() == set(nomes.split())
+
+
+def texto(valor):
+    return isinstance(valor, str) and bool(valor.strip())
+
+
+def ler_config(caminho):
+    config = _core.json_estrito(caminho.read_bytes())
+    if not (chaves(config, "esquema construtor juizes") and config["esquema"] == "jim-agentes/1"
+            and isinstance(config["juizes"], list) and 1 <= len(config["juizes"]) <= 3):
+        raise ErroArquivos("J-L3: configuração jim-agentes/1 inválida")
+    papeis, perfis = set(), set()
+    for i, perfil in enumerate([config["construtor"], *config["juizes"]]):
+        erro = ErroArquivos("J-L3: perfil, papel, argv, env ou prazo_s inválido")
+        base = {"perfil", "argv", "prazo_s"} | ({"papel"} if i else set())
+        if not isinstance(perfil, dict) or perfil.keys() - {"env"} != base:
+            raise erro
+        nome, argv, prazo = perfil["perfil"], perfil["argv"], perfil["prazo_s"]
+        papel, env = perfil.get("papel"), perfil.setdefault("env", [])
+        marcadores = {"{entrada}", "{saida}"} if i else {"{entrada}"}
+        if not (texto(nome) and nome not in perfis and (not i or texto(papel) and papel not in papeis)
+                and type(prazo) is int and 1 <= prazo <= 86400
+                and isinstance(argv, list) and argv
+                and all(isinstance(a, str) and "\0" not in a for a in argv)
+                and Path(argv[0]).is_absolute()
+                and all(a in marcadores or not ("{" in a or "}" in a) for a in argv)
+                and (not i or "{saida}" in argv)
+                and isinstance(env, list)
+                and all(isinstance(n, str) and re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", n) for n in env)):
+            raise erro
+        perfis.add(nome)
+        papeis.add(papel)
+    return config
+
+
+def lancar(perfil, entrada, cwd, saida=None):
+    argumentos = {"{entrada}": str(entrada), "{saida}": str(saida)}
+    argv = [argumentos.get(a, a) for a in perfil["argv"]]
+    with TemporaryDirectory(prefix="jim-env-") as pasta:
+        privados = ("HOME", "TMPDIR", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+                    "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "XDG_CONFIG_DIRS", "XDG_DATA_DIRS")
+        env = {}
+        for nome in privados:
+            diretorio = Path(pasta) / nome
+            diretorio.mkdir(mode=0o700)
+            env[nome] = str(diretorio)
+        env.update((n, os.environ[n]) for n in perfil["env"] if n in os.environ)
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        try:
+            with subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                  start_new_session=True) as processo:
+                try:
+                    return None if processo.wait(timeout=perfil["prazo_s"]) == 0 else "exit"
+                finally:
+                    with suppress(ProcessLookupError):
+                        os.killpg(processo.pid, signal.SIGKILL)
+        except subprocess.TimeoutExpired:
+            return "timeout"
+        except OSError:
+            return "execucao"
+
+
+def medir(entrada, caminhos):
+    return _core.inventariar(str(entrada), sorted(caminhos))
+
+
+def construir(perfil, entrada, artefato, inicio, rodada, inventario, feedback):
+    arquivos = {"entrada.json": json_linha({"meta": inicio["meta"], "rodada": rodada}),
+                "contrato.json": inicio["contrato_utf8"].encode("utf-8")}
+    if feedback is not None:
+        arquivos["criticas.json"] = feedback
+    for nome, dados in arquivos.items():
+        caminho = entrada / nome
+        caminho.write_bytes(dados)
+        caminho.chmod(0o444)
+    medido = medir(entrada, [*arquivos, *(f"artefato/{p}" for p in inventario)])
+    identidade = {"id": uuid4().hex, "perfil": perfil["perfil"],
+                  "entrada_sha256": _core.sha256_hex(_core.json_canonico(medido)),
+                  "criticas_recebidas_sha256": medido.get("criticas.json")}
+    if lancar(perfil, entrada, artefato):
+        raise ErroArquivos("J-L3: falha ao executar o construtor")
+    if not stat.S_ISDIR(artefato.lstat().st_mode):
+        raise ErroArquivos("J-L4: raiz do artefato inválida")
+    for diretorio, pastas, arquivos in os.walk(artefato, onerror=_falha):
+        for nome in [*pastas, *arquivos]:
+            info = (Path(diretorio) / nome).lstat()
+            if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode) and info.st_nlink == 1):
+                raise ErroArquivos("J-L4: artefato contém link ou arquivo especial")
+    return identidade
+
+
+def _falha(erro):
+    raise erro
+
+
+def resposta_valida(valor, lados, criterios):
+    if not (chaves(valor, "escolha veredito criticas") and valor["escolha"] in ("A", "B", "empate")
+            and valor["veredito"] in (None, "UNKNOWN") and isinstance(valor["criticas"], list)
+            and len(valor["criticas"]) <= 32):
+        return False
+    for critica in valor["criticas"]:
+        if not (chaves(critica, "lado criterio local porque bloqueante tamanho")
+                and critica["lado"] in ("A", "B") and texto(critica["criterio"])
+                and critica["criterio"] in criterios
+                and texto(critica["porque"]) and len(critica["porque"].encode("utf-8")) <= 1000
+                and type(critica["bloqueante"]) is bool and type(critica["tamanho"]) is int
+                and 1 <= critica["tamanho"] <= 3):
+            return False
+        local = critica["local"]
+        if chaves(local, "ponteiro"):
+            ponteiro = local["ponteiro"]
+            prefixo = "/criterios/" + critica["criterio"].replace("~", "~0").replace("/", "~1")
+            if not isinstance(ponteiro, str) or not (ponteiro == prefixo or ponteiro.startswith(prefixo + "/")):
+                return False
+            continue
+        if not (chaves(local, "arquivo linha") and texto(local["arquivo"])
+                and type(local["linha"]) is int and local["linha"] >= 1):
+            return False
+        _core.validar_caminho(local["arquivo"])
+        arquivo = caminho_regular(lados[critica["lado"]], local["arquivo"])
+        if arquivo is None:
+            return False
+        with arquivo.open(encoding="utf-8") as leitor:
+            if not any(i == local["linha"] for i, _ in enumerate(leitor, 1)):
+                return False
+    return True
+
+
+def julgar(perfil, inicio, contrato, artefato, inventario, controle, hashes):
+    with TemporaryDirectory(prefix="jim-juiz-") as pasta:
+        entrada, saida = Path(pasta) / "entrada", Path(pasta) / "saida.json"
+        identificador, real = uuid4().hex, choice(("A", "B"))
+        outro = "B" if real == "A" else "A"
+        papel = perfil["papel"]
+        criterios = [{k: c[k] for k in ("reprova", "regra", "esperado", "comando", "severidade") if k in c}
+                     | {"id": nome} for nome, c in contrato["criterios"].items()]
+        lados = {real: (artefato, inventario), outro: (controle, hashes)}
+        with executor.copiar(*lados["A"], entrada / "A"), executor.copiar(*lados["B"], entrada / "B"):
+            (entrada / "regua.json").write_bytes(json_linha({"meta": inicio["meta"], "papel": papel, "criterios": criterios,
+                "instrucoes": "Compare A e B. Escreva em {saida} um JSON com escolha (A, B ou empate), "
+                "veredito (null ou UNKNOWN) e criticas (até 32). Cada crítica tem lado, criterio, local "
+                "(arquivo e linha a partir de 1 ou ponteiro /criterios/<id>), porque, bloqueante e tamanho (1 a 3)."}))
+            manifesto = medir(entrada, ["regua.json", *(f"{real}/{p}" for p in inventario),
+                                       *(f"{outro}/{p}" for p in hashes)])
+            for caminho in [*sorted(entrada.rglob("*")), entrada]:
+                caminho.chmod(0o555 if caminho.is_dir() else 0o444)
+                os.utime(caminho, (0, 0))
+            saida.touch(mode=0o600)
+            erro = lancar(perfil, entrada, entrada, saida)
+            dados = b""
+            try:
+                fd = os.open(saida, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                with os.fdopen(fd, "rb") as arquivo:
+                    if stat.S_ISREG(os.fstat(fd).st_mode):
+                        dados = arquivo.read(LIMITE + 1)
+                resposta = _core.json_estrito(dados) if not erro and len(dados) <= LIMITE else None
+                if not resposta_valida(resposta, {real: artefato, outro: controle}, contrato["criterios"]):
+                    erro = erro or "protocolo"
+            except (OSError, UnicodeError, _core.EntradaInvalida):
+                erro = erro or "protocolo"
+            if erro:
+                resposta = _core.sha256_hex(dados) if 0 < len(dados) <= LIMITE else None
+    return {"id": identificador, "perfil": perfil["perfil"], "papel": papel, "entrada": manifesto,
+            "entrada_sha256": _core.sha256_hex(_core.json_canonico(manifesto)),
+            "gabarito": real, "resposta": resposta, "erro": erro}

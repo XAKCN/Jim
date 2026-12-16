@@ -15,11 +15,12 @@ _PASTAS = ("TMPDIR", "HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME")
 
 
 @contextmanager
-def copiar(raiz, inventario):
+def copiar(raiz, inventario, destino=None):
     """Materializa e confere o candidato em uma árvore descartável."""
-    with TemporaryDirectory(prefix="jim-") as temporario:
+    contexto = TemporaryDirectory(prefix="jim-") if destino is None else nullcontext()
+    with contexto as temporario:
         # Até três níveis acima da cópia ainda pertencem à árvore descartável.
-        copia = Path(temporario) / "execucao" / "pastas" / "candidato"
+        copia = destino if destino is not None else Path(temporario) / "execucao/pastas/candidato"
         copia.mkdir(parents=True)
         caminhos = list(inventario)
         for relativo in caminhos:
@@ -66,20 +67,25 @@ def executar(copia, comando, timeout_s, ambiente=None):
         raise ErroArquivos("R-5.16: UTF-8 inválido no stream do instrumento") from None
 
 
+def aplicar_controle(raiz, alteracoes):
+    alterado = False
+    for relativo, texto in alteracoes.items():
+        arquivo = raiz / relativo
+        if texto is None:
+            arquivo.unlink()
+            alterado = True
+        else:
+            dados = texto.encode("utf-8")
+            if arquivo.read_bytes() != dados:
+                arquivo.write_bytes(dados)
+                alterado = True
+    return alterado
+
+
 def executar_controles(copia, inventario, criterio, timeout_s, ambiente=None):
     for alteracoes in criterio["controles_negativos"]:
         with copiar(copia, inventario) as (controle, _):
-            alterado = False
-            for relativo, texto in alteracoes.items():
-                arquivo = controle / relativo
-                if texto is None:
-                    arquivo.unlink()
-                    alterado = True
-                else:
-                    dados = texto.encode("utf-8")
-                    if arquivo.read_bytes() != dados:
-                        arquivo.write_bytes(dados)
-                        alterado = True
+            alterado = aplicar_controle(controle, alteracoes)
             yield {
                 "alterado": alterado,
                 **executar(controle, criterio["comando"], timeout_s, ambiente=ambiente),

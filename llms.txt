@@ -62,16 +62,16 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 Por padrão, `jim provar` lê `RAIZ/jim.json`.
 Use `--fecho` novo por rodada e o mesmo no `verificar`. O padrão sobrescreve.
 Use hashes do contrato e do fecho externos ao agente. PASS exige `jim verificar --reproduzir` e 2 reproduções idênticas em cópias e ambientes separados. Veredito só para o contrato. Cópias não são sandbox. Revise os instrumentos.
-sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
+Um PASS só sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
 
 ## Papéis
 
-- **Agente.** Busca prova e checa. Recebe afirmação e contrato, escolhe o caminho e isola alegações mínimas julgáveis à parte. O atrito expõe disputas e melhora tarefa e trabalho. Repete `jim provar` em A. Não aprova. Mudar critério não dá PASS.
-- **Juiz paralelo.** Novo a cada revisão, cego e separado do agente, com persona específica. Só vê afirmação, contrato e artefatos (fecho, arquivos, comandos, fontes em B), sem autor, histórico ou resumo. Compara ao contrato o artefato real e a versão quebrada do controle negativo. Audita e refuta com rigor e prova própria. Abre pela maior lacuna (local exato, motivo e correção). Não aprova nem eleva veredito. Registre a ausência.
-- **Verificador.** Fixa SHA-256 do contrato de confiança antes do ciclo 1. Em A, roda `jim verificar --reproduzir` fora do agente com hash e âncora. Anota o veredito da CLI.
+- **Agente.** Em A, constrói e recebe críticas via `jim loop`.
+- **Juiz paralelo.** Em A, revisa às cegas via `jim loop`. Em B, audita à parte.
+- **Verificador.** Verificador roda em outro ambiente. Fixa SHA-256 do contrato de confiança antes do ciclo 1. Em A, roda `jim verificar --reproduzir` fora do agente com hash e âncora. Anota o veredito da CLI.
 - **Avaliador.** Avalia o registro da reprodução. Reavalie se mudar, mesmo com ciclo, contrato e fecho iguais.
 
-Em A, una reprodução, auditorias e avaliação por `(ciclo, hash do contrato, hash do fecho)`. O agente recebe as críticas de cada juiz, consultáveis por fecho. Os registros guiam o loop, mostram progresso e caducam no fecho seguinte. FAIL válido prevalece. Reveja evidências após avaliação adversa ou inconclusiva.
+Em A, consulte as críticas na cadeia de `jim loop` pelo hash do fecho.
 
 ## Evidência web em B
 
@@ -84,9 +84,8 @@ Em B, valores distintos entre fontes para a mesma grandeza exigem `DIVERGÊNCIA`
 
 Só inicie outra rodada se indicar qual teste inédito e viável pode trazer evidência nova, para qual critério do contrato e qual lacuna. Confirmar resultado com esse teste também é evidência nova.
 
-Pare se a lacuna não admite evidência nova (instrumento inoperante, dado inalcançável ou repetição). O primeiro FAIL do critério encerra na hora, salvo a rejeição esperada da versão quebrada no controle negativo.
-
-Em paralelo, até 1 agente, até 3 juízes por revisão, com personas distintas, 1 verificador e 1 avaliador.
+Em A, vínculo, limite de juízes e parada seguem `jim loop` ([contrato], §3).
+Em B, pare se a lacuna não admite evidência nova (instrumento inoperante, dado inalcançável ou repetição). O primeiro FAIL do critério encerra na hora.
 
 ## Controle negativo
 
@@ -139,7 +138,7 @@ print(json.dumps({"dobro": valor * 2}))
 
 ## Vereditos e códigos de saída
 
-Para `jim provar` e `jim verificar`. Saída 0 de `--help`, `--version` ou `jim cadeia verificar` nunca dá PASS.
+Para `jim provar` e `jim verificar`. Saída 0 de comandos auxiliares indica sucesso do comando.
 
 | Código | Veredito | Quando |
 |---|---|---|

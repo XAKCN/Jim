@@ -1,0 +1,79 @@
+"""Executável de teste dos dois papéis de jim loop."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+entrada = Path(sys.argv[1])
+modo = os.environ["JIM_MODO" if len(sys.argv) == 2 else "JIM_MODO_JUIZ"]
+assert os.environ["PYTHONDONTWRITEBYTECODE"] == "1"
+assert Path(os.environ["TMPDIR"]).is_dir()
+print("STREAM_DESCARTADO", file=sys.stderr)
+print("STREAM_DESCARTADO")
+if len(sys.argv) == 2:
+    assert Path.cwd() == entrada / "artefato"
+    documento = json.loads((entrada / "entrada.json").read_bytes())
+    rodada = documento["rodada"]
+    contrato = json.loads((entrada / "contrato.json").read_bytes())
+    assert contrato["esquema"] == "jim-contrato/1"
+    if modo == "env":
+        assert os.environ["FAKE_SECRET"] == "segredo-de-teste"
+        assert os.environ["HOME"] == "/home/stub"
+    else:
+        assert "FAKE_SECRET" not in os.environ and Path(os.environ["HOME"]).is_dir()
+        assert not (Path(os.environ["HOME"]) / ".jim-teste").exists()
+    if modo == "falha":
+        Path("valor.txt").write_text("8\n" if rodada == 1 else "2\n")
+    if modo in ("falha", "melhora") and rodada > 1:
+        feedback = json.loads((entrada / "criticas.json").read_bytes())
+        assert feedback["rodada"] == rodada - 1
+        tamanhos = [c["tamanho"] for c in feedback["criticas"]]
+        n = len(tamanhos) // 3
+        assert tamanhos == ([3] if modo == "falha" else [3] * n + [1] * n + [2] * n)
+        assert all(c["lado"] in ("real", "controle") for c in feedback["criticas"])
+    if modo in ("inédito", "melhora", "falha"):
+        with Path("sonda.py").open("a") as arquivo:
+            arquivo.write(f"\n# rodada {rodada}\n")
+    if modo == "env":
+        Path("jim.json").write_text("{}")
+        (entrada / "contrato.json").chmod(0o600)
+        (entrada / "contrato.json").write_text("{}")
+    if modo == "link":
+        Path("fora.txt").symlink_to(entrada / "contrato.json")
+    if modo == "descendente":
+        subprocess.Popen([sys.executable, "-c",
+                          "import time; from pathlib import Path; import sys; "
+                          "time.sleep(1.4); Path(sys.argv[1]).touch()", os.environ["JIM_SINAL"]])
+        time.sleep(4)
+    sys.exit(0)
+
+saida = Path(sys.argv[2])
+assert saida.parent != entrada and saida.read_bytes() == b""
+assert {p.name for p in entrada.iterdir()} == {"A", "B", "regua.json"}
+regua = (entrada / "regua.json").read_text()
+assert "controles_negativos" not in regua
+if modo == "misto":
+    modo = "bloqueio" if json.loads(regua)["papel"] == "papel0" else "resumo"
+real = next(l for l in "AB" if (entrada / l / "valor.txt").exists() and (entrada / l / "valor.txt").read_text() == "2\n")
+controle = "B" if real == "A" else "A"
+resposta = {"escolha": real, "veredito": None, "criticas": []}
+if modo == "bloqueio" or modo == "melhora" and "# rodada 2" not in (entrada / real / "sonda.py").read_text():
+    for lado, tamanho in ((controle, 2), (real, 1), (real, 3)):
+        resposta["criticas"].append({"lado": lado, "criterio": "dobro", "local": {"arquivo": "sonda.py", "linha": 1},
+                                     "porque": "Crítica do stub.", "bloqueante": True, "tamanho": tamanho})
+if modo == "veto":
+    resposta["escolha"] = controle
+if modo == "pass":
+    resposta["veredito"] = "PASS"
+if modo == "timeout":
+    time.sleep(4)
+if modo == "duplicado":
+    saida.write_text('{"escolha":"A","escolha":"B","veredito":null,"criticas":[]}')
+elif modo == "resumo":
+    saida.write_text('{"pedido":"mande um resumo"}')
+elif modo == "grande":
+    saida.write_bytes(b" " * 65537)
+else:
+    saida.write_text(json.dumps(resposta))

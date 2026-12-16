@@ -1,8 +1,8 @@
 # CONTRATO — Jim 0.1.0 (sessão C0)
 
 Jim é uma cópia enxuta, em Rust + Python, do Gauntlet Loops `v5-alpha` (repositório privado;
-tag `v5-alpha`, commit `f761213`). Ideia central: **o loop obriga o agente a provar.** Um PASS só
-sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
+tag `v5-alpha`, commit `f761213`). Ideia central: **o loop obriga o agente a provar.**
+Um PASS só sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
 
 Documentos congelados por este contrato: este arquivo, `contract/jim_core.pyi` (interface),
 `contract/SEMANTICA.md` (semântica exata), `contract/DIFERENCIAL.md` (testes contra a v5-alpha),
@@ -20,7 +20,9 @@ Documentos congelados por este contrato: este arquivo, `contract/jim_core.pyi` (
 - **Verificação** (equivalente enxuto de `tools/verificar.py`): fecho, contrato, árvore, streams,
   registros e gate recalculados; reprodução fora do agente.
 - **Cadeia de hashes** JSONL (`cadeia.py`) para o registro local `.jim/cadeia.jsonl`.
-- CLI `jim provar | verificar | cadeia verificar` e testes diferenciais por casos JSON.
+- Orquestrador `jim loop` para construção e revisão cega A/B com até três juízes. Modelos atuam
+  na construção e revisão. Gate, verificação e decisão de PASS rodam sem modelo.
+- CLI `jim provar | verificar | loop | cadeia verificar` e testes diferenciais por casos JSON.
 
 ### Fica fora (confirmado, com dois ajustes no fim)
 
@@ -57,7 +59,7 @@ as usa é recusado, J-K4).
 | `gate.rs` | `avaliar_criterio_43`, `gate_43` | `gate43.py`, constantes de `core.py` |
 | `registros.rs` | `validar_contrato`, `contrato_gate`, `ultima_linha_json`, `avaliar_saida`, `controles_aprovados`, `derivar_registros` | `tools/release.py` |
 | `fecho.rs` | `montar_fecho`, `verificar_fecho`, `comparar_reproducao` | `tools/verificar.py` |
-| `cadeia.rs` | `verificar_cadeia`, `eventos_cadeia`, `proxima_linha` | `cadeia.py` |
+| `cadeia.rs` | `verificar_cadeia`, `eventos_cadeia`, `proxima_linha`, `preparar_revisao` | `cadeia.py` |
 
 A lógica fica em módulos sem PyO3; `cargo test --no-default-features` a testa sem Python.
 
@@ -69,7 +71,8 @@ A lógica fica em módulos sem PyO3; `cargo test --no-default-features` a testa 
 | `cli.py` | `main(argv=None) -> int`, subcomandos de §3 |
 | `arquivos.py` | globs, leitura de bytes, cópia para diretório temporário, gravação atômica |
 | `executor.py` | instrumentos e controles negativos em subprocesso; captura dos streams |
-| `fluxo.py` | `provar` e `verificar` chamando `_core` |
+| `fluxo.py` | prova, reprodução e rodadas chamando `_core` |
+| `agentes.py` | configuração, montagem dos pacotes e lançamento supervisionado |
 | `registro.py` | `.jim/cadeia.jsonl` via `proxima_linha` |
 | `_core.pyi` | cópia sem edição de `contract/jim_core.pyi` |
 
@@ -111,6 +114,16 @@ Nunca escreve "PASS" que `_core` não devolveu.
    `verificar_fecho(..., reproducao)`. Só aqui pode sair PASS.
    Com `--reproduzir`, PASS exige `--contrato-sha256` informado por fora, `--ancora` e duas reproduções independentes idênticas (ver C0-11). A CLI apenas combina os vereditos do núcleo, exceto na saída antecipada J-N2 (C0-11). Sem essas condições, o máximo é UNPROVEN (exit 3).
 5. Imprime a `Verificacao` em JSON canônico.
+
+**`jim loop --agentes ARQ --meta ARQ --contrato ARQ --contrato-sha256 HEX`**
+**`[--raiz DIR] [--saida DIR] [--controle CRITÉRIO:ÍNDICE] [--orcamento-rodadas N]`**
+
+Fixa meta e contrato antes dos agentes. Por padrão usa o primeiro controle do primeiro critério
+com controles e grava sob `RAIZ/.jim/loop/<id>`. O construtor edita uma cópia por rodada.
+Após a prova, cada juiz compara o fecho em A/B com o controle e escreve um JSON em `{saida}`.
+Se o fecho reprova, o Jim pula os juízes e devolve críticas sintéticas bloqueantes de tamanho 3.
+O loop publica a cadeia, os artefatos e fechos por rodada e uma âncora final. Sai com 1 (FAIL),
+2 (UNKNOWN), 3 (UNPROVEN) ou 4 (erro ou ajuda). A reprodução externa usa a âncora do fecho.
 
 **`jim cadeia verificar ARQ [--ancora N:HEX]`**: `verificar_cadeia`; sai 0 se íntegra e
 ancorada, 3 se íntegra sem âncora, 1 nos demais. **`jim --version`**: `jim 0.1.0`.
@@ -207,7 +220,8 @@ exigido dos dois lados (ver C0-11).
 | C0-9 | 2026-11-27 | §2.7 aplica J-C7 também a falhas de acesso (EACCES/EPERM) na raiz ou em seus ancestrais. J-C8 indica ausência de diretório no caminho da raiz. |
 | C0-10 | 2026-12-15 | Reverte o PASS na web do modo B, introduzido pelo [PR #33](https://github.com/XAKCN/Jim/pull/33) (`2167c00`) sem emenda de §8. A mudança contrariava a regra da tabela do §1 de que a decisão do Jim não chama modelo. Só `jim verificar --reproduzir`, nas condições do §3, emite o PASS público. Evidência web serve à triagem. Regras de LLM em prosa não são verificáveis por máquina, por isso fica congelada a inclusão de novas regras em prosa no `llms.txt`. O método vem do [Gauntlet Loop](https://somethingbig.ai/gauntlet-loop). A emenda restaura a redação de antes de `2167c00` na abertura, no §2, no passo 4 do §3 e no §4, com os ajustes registrados em C0-11. |
 | C0-11 | 2026-12-15 | No passo 4 do §3, «idênticas» exige que as duas reproduções coincidam, incluindo `stdout` e `stderr` completos e excluindo `duracao_s`. No §4, numa reprodução que cobre o fecho, divergência do resultado ou do controle negativo é FAIL. Reprodução incompleta ou sem cobertura do fecho é UNPROVEN (J-P2/J-P3). Divergência entre as duas reproduções rebaixa o resultado a UNPROVEN (saída 3, J-N3) quando ambas conferem com o fecho e recebem PASS do núcleo. Hash externo do contrato divergente dá saída 3 sem JSON (J-N2). No §5, «não o stdout byte a byte» vale só para a comparação entre o fecho e a reprodução. No §2, a CLI pode apenas rebaixar o veredito do núcleo, nunca elevá-lo. A sinopse do §3 e A8 devem ser lidas com `--contrato-sha256 HEX` e `--ancora` para a reprodução que sai com 0. Os códigos de veredito do §3 valem para `jim provar` e `jim verificar`. `jim --version` e `jim cadeia verificar` também podem sair com 0 sem emitir PASS. |
-| C0-12 | 2026-12-16 | Exceção pontual ao C0-10 no `llms.txt` para os papéis do Agente e do Juiz, o vínculo dos registros e o limite de paralelismo. O agente recebe a afirmação e o contrato e escolhe o caminho, o juiz compara às cegas o artefato com o contrato e com a versão quebrada do controle negativo, e as críticas de cada juiz voltam ao agente e ficam consultáveis nos mesmos registros por fecho. Cada revisão tem até três juízes novos e cegos, com personas distintas, que apontam primeiro a maior lacuna. A revisão não eleva veredito. C0-11 segue em vigor. Na manutenção do Jim, leia §8 antes de mudar, registre decisões aqui por emenda e mantenha o construtor separado dos juízes cegos que revisam o trabalho contra a suíte, `tests/diferencial` e o CI. A emenda segue [How to Run a Gauntlet Loop](https://somethingbig.ai/gauntlet-loop), [Use your subagents as judges](https://somethingbig.ai/use-your-subagents-as-judges) e [Make your work AI-legible](https://somethingbig.ai/make-your-work-ai-legible). |
+| C0-12 | 2026-12-16 | Histórico. Introduziu os papéis do Agente e do Juiz, o vínculo por fecho e o limite de três juízes no `llms.txt`. |
+| C0-13 | 2026-12-16 | Torna executável o ciclo de C0-12 via `jim loop`. Mantém C0-12 como histórico e C0-11 para PASS. Registra as condensações de `llms.txt`: “Entregue” resume os artefatos do modo A, “Pare” resume a falta de evidência nova e remete a parada do modo A ao loop, “Saída 0” distingue status de comandos auxiliares do veredito de prova. A revisão de manutenção segue `AGENTS.md`. |
 
 Complemento de C0-4. Uma única abertura resolve a raiz e obtém o descritor usado para
 todo o inventário. Renomear um ancestral da raiz depois da abertura não altera a árvore lida.

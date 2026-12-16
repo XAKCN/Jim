@@ -291,3 +291,6 @@ def proxima_linha(dados: bytes, evento: Json, ancora: Optional[Json] = None) -> 
     """cadeia.acrescentar sem I/O (§6.4): devolve a linha a gravar e a nova
     âncora; recusa (EntradaInvalida) cadeia quebrada ou que não confere com
     a âncora dada. Quem chama grava `linha` com append atômico."""
+def preparar_revisao(dados: bytes, observado: Json) -> Dict[str, Json]:
+    """Deriva a revisão de um prefixo até o fecho e da lista de juízes observados (§6.5)."""
+    ...

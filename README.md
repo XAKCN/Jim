@@ -8,6 +8,35 @@ Use o Jim para exigir que uma afirmação de agente seja reproduzida fora dele, 
 contrato com critérios, instrumentos Python e saídas esperadas. O
 [CONTRATO.md](CONTRATO.md) define o escopo, a CLI e os vereditos.
 
+## Construção e revisão com `jim loop`
+
+```sh
+jim loop --agentes jim-agentes.json --meta meta.txt --contrato jim.json \
+  --contrato-sha256 "$hash_contrato" --orcamento-rodadas 4
+```
+
+Exemplo de `jim-agentes.json` com adaptadores locais de sessão nova para Codex, Claude e agy.
+
+```json
+{
+  "esquema": "jim-agentes/1",
+  "construtor": {"perfil": "codex", "argv": ["/opt/jim/codex", "{entrada}"], "env": ["HOME", "PATH"], "prazo_s": 900},
+  "juizes": [
+    {"perfil": "claude", "papel": "cético", "argv": ["/opt/jim/claude", "{entrada}", "{saida}"], "env": ["HOME", "PATH"], "prazo_s": 300},
+    {"perfil": "agy", "papel": "auditor", "argv": ["/opt/jim/agy", "{entrada}", "{saida}"], "env": ["HOME", "PATH"], "prazo_s": 300}
+  ]
+}
+```
+
+Os executáveis de confiança recebem os caminhos do protocolo. O construtor trabalha em
+`artefato/` e sinaliza a conclusão com exit 0. Os juízes leem `A/`, `B/` e `regua.json` e escrevem
+a resposta em `{saida}`. O Jim descarta stdout e stderr dos agentes. A lista `env` permite os
+valores reais por nome, por exemplo para login. HOME, TMPDIR e XDG são privados por padrão.
+Cópias não são sandbox. Adaptadores e instrumentos podem acessar caminhos compartilhados.
+A cadeia e os fechos ficam em `--saida` ou `.jim/loop/<id>`. A reprodução externa usa o fecho,
+a árvore da rodada e o contrato de confiança.
+
+
 ## Instalação
 
 ```sh

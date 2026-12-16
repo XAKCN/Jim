@@ -494,6 +494,22 @@ dict → `"R-5.16: evento deve ser dict"`; §6.2 não íntegra →
 evento dá 65 na linha → recusa). Devolve `linha = texto + b"\n"` e
 `ancora = {"n": n+1, "cabeca": sha256_hex(texto)}`.
 
+### §6.5 Loop (C0-13)
+
+`jim-loop/1` registra `loop (fecho revisao)+`. Append aceita prefixos em andamento, sob a âncora
+anterior. A leitura pública exige revisão terminal. Cadeias legadas mantêm §§6.1–6.4.
+J-L1 indica ordem, esquema ou incompletude, J-L2 vínculo de rodada/fecho/contrato, J-L3 identidade
+ou papel, J-L4 manifesto/gabarito, J-L5 resposta ou veredito, J-L6 críticas/devolução e J-L7 progresso.
+A prova usa os bytes fixados. Por juiz, os manifestos A/B vinculam o fecho e o controle selecionado.
+Uma resposta inválida, escolha do controle, empate, pedido de UNKNOWN ou crítica bloqueante no real
+limita o veredito a UNKNOWN. Controle idêntico também limita. FAIL continua sujeito à parada.
+Ordene críticas do real antes das do controle por bloqueio e tamanho decrescentes, critério, local
+canônico, papel e índice. O saldo soma o maior tamanho bloqueante por critério do real.
+Ganho é nulo na estreia e depois vale a queda positiva de saldo em árvore inédita, zero no restante.
+Pare na primeira condição aplicável: saldo zero, ganho zero, orçamento, revisão inválida ou controle
+idêntico. O hash da devolução cobre JSON canônico com LF e vincula as rodadas consecutivas.
+Os casos do loop são exercitados fora do corpus diferencial congelado.
+
 ## §7 Casos-limite obrigatórios (viram casos em tests/diferencial)
 
 Cada item abaixo vira ao menos um caso em `tests/diferencial/casos/*.json`; o `id` do caso começa

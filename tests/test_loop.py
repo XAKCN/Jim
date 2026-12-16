@@ -1,0 +1,132 @@
+from copy import deepcopy
+import os
+from pathlib import Path
+import sys
+from time import sleep
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from jim import _core, agentes
+from tests.candidato import CONTRATO, preparar
+from tests.test_cli import chamar
+
+
+class LoopTest(unittest.TestCase):
+    def rodar(self, construtor="normal", juiz="normal", n=1, orcamento=4, controles=None, controle=None,
+              *, env=(), codigo=None):
+        pasta = TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        raiz = Path(pasta.name)
+        contrato = deepcopy(CONTRATO)
+        if construtor == "env":
+            contrato["arquivos"].append("jim.json")
+        if controles is not None:
+            contrato["criterios"]["dobro"]["controles_negativos"] = controles
+        preparar(raiz, contrato)
+        (raiz / "meta.txt").write_text("Dobrar a entrada.")
+        stub = str(Path(__file__).with_name("agente_stub.py"))
+        perfil = {"argv": [sys.executable, stub, "{entrada}"], "prazo_s": 1}
+        config = {"esquema": "jim-agentes/1",
+                  "construtor": {**perfil, "perfil": "autor", "env": ["JIM_MODO", *env]},
+                  "juizes": [{**perfil, "argv": [*perfil["argv"], "{saida}"], "perfil": f"juiz{i}",
+                              "papel": f"papel{i}", "env": ["JIM_MODO_JUIZ"]}
+                             for i in range(n)]}
+        (raiz / "agentes.json").write_bytes(agentes.json_linha(config))
+        hc = _core.sha256_hex((raiz / "jim.json").read_bytes())
+        opcoes = ("--controle", controle) if controle else ()
+        with patch.dict(os.environ, {"JIM_MODO": construtor, "JIM_MODO_JUIZ": juiz,
+                                     "FAKE_SECRET": "segredo-de-teste", "HOME": "/home/stub"}):
+            processo = chamar("loop", "--agentes", "agentes.json", "--meta", "meta.txt", "--contrato",
+                              "jim.json", "--contrato-sha256", hc, "--orcamento-rodadas", str(orcamento),
+                              "--saida", "saida", *opcoes, raiz=raiz)
+        if codigo == 4:
+            self.assertEqual(processo.returncode, 4, processo.stderr)
+            return processo
+        self.assertIn(processo.returncode, (1, 2, 3), processo.stderr)
+        if codigo is not None:
+            self.assertEqual(processo.returncode, codigo, processo)
+        resultado = _core.json_estrito(processo.stdout.encode())
+        dados = (raiz / "saida/cadeia.jsonl").read_bytes()
+        self.assertNotIn(b"STREAM_DESCARTADO", dados)
+        self.assertNotIn(b"segredo-de-teste", dados)
+        self.assertNotIn(b"/home/stub", dados)
+        eventos = _core.eventos_cadeia(dados, resultado["ancora_cadeia"])
+        return resultado, eventos, dados
+
+    def test_falha_devolve_e_reprova_com_contrato_fixado(self):
+        fim, (_, falha, revisao, fecho, ultima), _ = self.rodar("falha", n=3, codigo=3)
+        self.assertEqual((falha["veredito"], revisao["juizes"], revisao["progresso"]["saldo"]), ("FAIL", [], 3))
+        self.assertEqual(fecho["loop"]["construtor"]["criticas_recebidas_sha256"], revisao["devolucao_sha256"])
+        self.assertEqual((fim["rodada"], fim["motivo"], ultima["progresso"]["ganho"]), (2, "sem_bloqueio", 3))
+        self.assertEqual(len({j["id"] for j in ultima["juizes"]}), 3)
+        fim, _, _ = self.rodar("env", env=("HOME", "FAKE_SECRET"), codigo=3)
+        artefato = Path(fim["saida"]) / "rodadas/1/artefato"
+        self.assertEqual((artefato / "jim.json").read_bytes(), b"{}")
+        self.assertEqual((artefato / ".jim/contrato.json").read_bytes(), (Path(fim["saida"]).parent / "jim.json").read_bytes())
+
+    def test_parada_e_criticas_ordenadas(self):
+        for construtor, juiz, orcamento, motivo, saldo, ganho in (
+            ("normal", "bloqueio", 1, "orcamento", 3, None),
+            ("normal", "bloqueio", 4, "sem_ganho", 3, 0),
+            ("inédito", "bloqueio", 4, "sem_ganho", 3, 0),
+            ("melhora", "melhora", 4, "sem_bloqueio", 0, 3),
+            ("normal", "veto", 1, "orcamento", 3, None),
+            ("normal", "misto", 1, "orcamento", 3, None),
+            ("normal", "misto", 4, "revisao_inconclusiva", 3, None),
+        ):
+            with self.subTest(construtor=construtor, juiz=juiz, motivo=motivo):
+                fim, eventos, _ = self.rodar(construtor, juiz, n=2 if juiz == "misto" else 1, orcamento=orcamento)
+                p = eventos[-1]["progresso"]
+                self.assertEqual((fim["motivo"], p["saldo"], p["ganho"]), (motivo, saldo, ganho))
+
+    def test_recusas_e_controle_identico(self):
+        for modo in ("pass", "duplicado", "resumo", "timeout", "grande"):
+            with self.subTest(modo=modo):
+                fim, eventos, _ = self.rodar(juiz=modo, codigo=2)
+                self.assertEqual(fim["motivo"], "sem_bloqueio")
+                self.assertIsNotNone(eventos[-1]["juizes"][0]["erro"])
+        _, eventos, _ = self.rodar(controles=[{"valor.txt": "2\n"}])
+        self.assertEqual(eventos[-1]["juizes"], [])
+        self.assertEqual(eventos[-1]["veredito_combinado"], "UNKNOWN")
+        _, eventos, _ = self.rodar(controles=[{"valor.txt": "2\n"}, {"valor.txt": None}], controle="dobro:2")
+        self.assertEqual(len(eventos[-1]["juizes"]), 1)
+        self.assertIsNone(eventos[-1]["juizes"][0]["erro"])
+        self.assertEqual(chamar("loop", "--help").returncode, 4)
+        self.assertIn("J-L4", self.rodar("link", codigo=4).stderr)
+
+    def test_prazo_recolhe_descendente_do_construtor(self):
+        with TemporaryDirectory() as pasta:
+            sinal = Path(pasta) / "descendente"
+            with patch.dict(os.environ, {"JIM_SINAL": str(sinal)}):
+                self.assertIn("J-L3", self.rodar("descendente", env=("JIM_SINAL",), codigo=4).stderr)
+            sleep(0.6)
+            self.assertFalse(sinal.exists())
+
+    def test_recusa_cadeia_refeita_e_append(self):
+        _, eventos, dados = self.rodar("melhora", "melhora", n=3)
+        linhas = dados.splitlines(keepends=True)
+        for indice, alvo, chave, valor, codigo in (
+            (2, "juiz", "id", eventos[1]["loop"]["construtor"]["id"], "J-L3"),
+            (2, "juiz", "papel", eventos[2]["juizes"][1]["papel"], "J-L3"),
+            (2, "juiz", "gabarito", {"A": "B", "B": "A"}[eventos[2]["juizes"][0]["gabarito"]], "J-L4"),
+            (2, "juiz", "veredito", "PASS", "J-L5"),
+            (2, "revisao", "criticas", [], "J-L6"),
+            (2, "revisao", "progresso", {}, "J-L7"),
+            (3, "autor", "criticas_recebidas_sha256", None, "J-L6"),
+        ):
+            with self.subTest(chave=chave):
+                evento = deepcopy(eventos[indice])
+                registro = {"juiz": lambda: evento["juizes"][0], "revisao": lambda: evento,
+                            "autor": lambda: evento["loop"]["construtor"]}[alvo]()
+                registro[chave] = valor
+                prefixo = b"".join(linhas[:indice])
+                with self.assertRaisesRegex(_core.EntradaInvalida, codigo):
+                    _core.proxima_linha(prefixo, evento)
+                cabeca = _core.sha256_hex(linhas[indice - 1][:-1])
+                for i, e in enumerate([evento, *eventos[indice + 1:]], indice + 1):
+                    linha = agentes.json_linha({"seq": i, "anterior": cabeca, "evento": e})
+                    prefixo += linha
+                    cabeca = _core.sha256_hex(linha[:-1])
+                self.assertTrue(_core.verificar_cadeia(prefixo)["erro"].startswith(codigo))
+        self.assertFalse(_core.verificar_cadeia(b"".join(linhas[:-1]))["integra"])

@@ -30,8 +30,10 @@ class ErroControleNegativo(ErroUso):
 
 class Parser(argparse.ArgumentParser):
     def __init__(self, *args, **kwargs):
+        loop = kwargs.pop("loop", False)
         super().__init__(*args, add_help=False, **kwargs)
-        self.add_argument("-h", "--help", action="help", help="Mostra esta ajuda e sai.")
+        ajuda = {"action": AjudaLoop, "nargs": 0} if loop else {"action": "help"}
+        self.add_argument("-h", "--help", **ajuda, help="Mostra esta ajuda e sai.")
 
     def error(self, message):
         raise ErroUso(f"J-CLI: {message}")
@@ -49,6 +51,26 @@ def ler_sha256(texto):
     if re.fullmatch(r"[0-9a-f]{64}", texto) is None:
         raise argparse.ArgumentTypeError("SHA-256 deve ter 64 dígitos hexadecimais minúsculos")
     return texto
+
+
+class AjudaLoop(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        parser.print_help()
+        parser.exit(_ERRO)
+
+
+def positivo(texto):
+    digitos = texto.lstrip("0")
+    if re.fullmatch(r"[0-9]{1,16}", digitos) and 1 <= int(digitos) < 1 << 53:
+        return int(digitos)
+    raise argparse.ArgumentTypeError("esperado um inteiro positivo")
+
+
+def ler_controle(texto):
+    criterio, separador, indice = texto.rpartition(":")
+    if criterio and separador:
+        return criterio, positivo(indice)
+    raise argparse.ArgumentTypeError("controle deve ter o formato CRITÉRIO:ÍNDICE")
 
 
 def parser_cli():
@@ -75,6 +97,14 @@ def parser_cli():
                            help="SHA-256 esperado do contrato, obtido fora do candidato.")
     verificar.add_argument("--reproduzir", action="store_true",
                            help="Reexecuta os instrumentos duas vezes. Exige --contrato-sha256 e --ancora.")
+    loop = comandos.add_parser("loop", loop=True, help="Constrói, prova e revisa em rodadas.")
+    for opcao in ("agentes", "meta", "contrato"):
+        loop.add_argument(f"--{opcao}", type=Path, required=True)
+    loop.add_argument("--contrato-sha256", type=ler_sha256, required=True)
+    loop.add_argument("--controle", type=ler_controle)
+    loop.add_argument("--raiz", type=Path, default=Path("."))
+    loop.add_argument("--saida", type=Path)
+    loop.add_argument("--orcamento-rodadas", type=positivo)
     ajuda_cadeia = "Opera sobre a cadeia de registros."
     cadeia = comandos.add_parser("cadeia", help=ajuda_cadeia, description=ajuda_cadeia)
     subcomandos = cadeia.add_subparsers(required=True)
@@ -213,6 +243,9 @@ def executar(args):
         raise ErroUso(f"J-CLI: diretório de --raiz não encontrado: {str(args.raiz.absolute())!r}") from None
     if not raiz.is_dir():
         raise ErroUso(f"J-CLI: --raiz não é um diretório: {str(raiz)!r}")
+    if args.comando == "loop":
+        resultado = fluxo.loop(args, raiz)
+        return resultado, _SEM_REPRODUCAO[resultado["veredito"]], None
     # A releitura das entradas deve observar também uma troca de symlink.
     contrato = (args.contrato or raiz / "jim.json").absolute()
     fecho = args.fecho or raiz / ".jim" / "fecho.json"

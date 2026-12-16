@@ -1,15 +1,19 @@
 """Coordena a preparação, o fecho e a reprodução."""
 
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
 
-from . import _core, registro
+from . import _core, agentes, registro
 from .arquivos import (
     ErroArquivos,
     PadraoSemArquivos,
     gravar_atomico,
+    inventariar_restantes,
     resolver_arquivos,
 )
-from .executor import copiar, executar_criterios
+from .executor import aplicar_controle, copiar, executar_criterios
 
 _ORDEM_VEREDITOS = ("PASS", "UNPROVEN", "UNKNOWN", "FAIL")
 
@@ -24,9 +28,10 @@ def ler_contrato(caminho):
         ) from None
 
 
-def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None):
+def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None,
+           loop=None, ancora=None, contrato_fixado=None):
     origem_contrato = contrato.resolve()
-    dados = ler_contrato(origem_contrato)
+    dados = ler_contrato(origem_contrato) if contrato_fixado is None else contrato_fixado
     documento = _core.json_estrito(dados)
     caminhos = resolver_arquivos(raiz, documento)
     try:
@@ -47,6 +52,8 @@ def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None)
         raise ErroArquivos("R-3.13: arquivos de saída conflitam com o candidato ou entre si")
 
     inventario = _core.inventariar(str(raiz), caminhos)
+    if loop is not None and inventario != loop["arquivos"]:
+        raise ErroArquivos("J-L2: árvore selada diverge da prova")
     with copiar(raiz, inventario) as (copia, executados):
         execucoes, depois = executar_criterios(copia, executados, documento)
     montado = _core.montar_fecho(
@@ -58,11 +65,80 @@ def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None)
         "candidato": montado["fecho"]["candidato"],
         "veredito": montado["veredito"],
     }
-    with registro.preparar_evento(cadeia, {"tipo": "fecho", **evento}) as ancora:
+    evento_cadeia = {"tipo": "fecho", **evento}
+    if loop is not None:
+        gate = montado["fecho"]["gate"]["criterios"]
+        evento_cadeia["loop"] = {**loop, "reprovados": [
+            nome for nome, criterio in gate.items() if criterio["resultado"] == "FAIL"
+        ] if montado["veredito"] == "FAIL" else []}
+    with registro.preparar_evento(cadeia, evento_cadeia, ancora) as ancora:
         gravar_atomico(fecho, montado["dados"])
     if ao_concluir is not None:
         ao_concluir(montado["fecho"], documento["criterios"])
     return {**evento, "ancora_cadeia": ancora}
+
+
+def loop(args, raiz):
+    config = agentes.ler_config(args.agentes)
+    try:
+        meta = args.meta.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as erro:
+        raise ErroArquivos("J-L1: meta deve ser UTF-8") from erro
+    dados = ler_contrato(args.contrato)
+    hc = _core.sha256_hex(dados)
+    if hc != args.contrato_sha256:
+        raise ErroArquivos("J-N2: SHA-256 do contrato difere de --contrato-sha256")
+    contrato = _core.json_estrito(dados)
+    caminhos = resolver_arquivos(raiz, contrato)
+    _core.validar_contrato(contrato, caminhos)
+    criterios = contrato["criterios"]
+    controle = args.controle or next(((k, 1) for k, c in criterios.items() if c.get("controles_negativos")), None)
+    nome, indice = controle or ("", 0)
+    controles = criterios.get(nome, {}).get("controles_negativos", [])
+    if not 1 <= indice <= len(controles):
+        raise ErroArquivos("J-L2: controle inexistente")
+    artefato, inventario = raiz, agentes.medir(raiz, caminhos)
+    identificador = uuid4().hex
+    saida = (args.saida or raiz / ".jim/loop" / identificador).resolve()
+    saida.mkdir(parents=True)
+    cadeia = saida / "cadeia.jsonl"
+    construtor, juizes = config["construtor"], config["juizes"]
+    inicio = {"tipo": "loop", "esquema": "jim-loop/1", "id": identificador, "meta": meta,
+              "contrato_utf8": dados.decode("utf-8"), "contrato_sha256": hc, "semente": inventario,
+              "controle": {"criterio": nome, "indice": indice}, "orcamento_rodadas": args.orcamento_rodadas,
+              "perfis": {"construtor": construtor["perfil"], "juizes": {j["papel"]: j["perfil"] for j in juizes}}}
+    with registro.preparar_evento(cadeia, inicio, {"n": 0, "cabeca": _core.GENESE}) as ancora:
+        pass
+    rodada, feedback = 0, None
+    while True:
+        rodada += 1
+        pasta = saida / "rodadas" / str(rodada)
+        with TemporaryDirectory(prefix="jim-construtor-") as temporario:
+            entrada = Path(temporario) / "entrada"
+            with copiar(artefato, inventario, entrada / "artefato") as (editavel, _):
+                autor = agentes.construir(construtor, entrada, editavel, inicio, rodada, inventario, feedback)
+                inventario = agentes.medir(editavel, resolver_arquivos(editavel, contrato))
+                with copiar(editavel, inventario, pasta / "artefato") as (artefato, _):
+                    pass
+        fixado = artefato / ".jim/contrato.json"
+        gravar_atomico(fixado, dados)
+        prova = provar(artefato, fixado, pasta / "fecho.json", cadeia, ancora=ancora, contrato_fixado=dados,
+                       loop={"rodada": rodada, "contrato_sha256": hc, "arquivos": inventario, "construtor": autor})
+        observados = []
+        if prova["veredito"] != "FAIL":
+            with copiar(artefato, inventario) as (variante, _):
+                if aplicar_controle(variante, controles[indice - 1]):
+                    hashes = inventariar_restantes(variante, inventario)
+                    observados = [agentes.julgar(j, inicio, contrato, artefato, inventario, variante, hashes) for j in juizes]
+        revisao = _core.preparar_revisao(registro.ler(cadeia), observados)
+        with registro.preparar_evento(cadeia, revisao, prova["ancora_cadeia"]) as ancora:
+            pass
+        progresso = revisao["progresso"]
+        if not progresso["continua"]:
+            return {"saida": str(saida), "rodada": rodada, "motivo": progresso["motivo"],
+                    "veredito": revisao["veredito_combinado"], "fecho_sha256": prova["fecho_sha256"],
+                    "ancora_cadeia": ancora}
+        feedback = agentes.json_linha({k: revisao[k] for k in ("rodada", "fecho_sha256", "criticas")})
 
 
 def observar_atuais(raiz, dados):
