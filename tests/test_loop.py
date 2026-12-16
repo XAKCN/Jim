@@ -15,7 +15,7 @@ from tests.test_cli import chamar
 
 class LoopTest(unittest.TestCase):
     def rodar(self, construtor="normal", juiz="normal", n=1, orcamento=4, controles=None, controle=None,
-              *, env=(), codigo=None, globs=(), campo_perfil=None):
+              *, env=(), codigo=None, globs=(), campo_perfil=None, saida=".jim/saida", prazo=1):
         pasta = TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
         raiz = Path(pasta.name)
@@ -26,7 +26,7 @@ class LoopTest(unittest.TestCase):
         preparar(raiz, contrato)
         (raiz / "meta.txt").write_text("Dobrar a entrada.")
         stub = str(Path(__file__).with_name("agente_stub.py"))
-        perfil = {"argv": [sys.executable, stub, "{entrada}"], "prazo_s": 1}
+        perfil = {"argv": [sys.executable, stub, "{entrada}"], "prazo_s": prazo}
         config = {"esquema": "jim-agentes/1",
                   "construtor": {**perfil, "perfil": "autor", "env": ["JIM_MODO", *env]},
                   "juizes": [{**perfil, "argv": [*perfil["argv"], "{saida}"], "perfil": f"juiz{i}",
@@ -40,10 +40,11 @@ class LoopTest(unittest.TestCase):
         hc = _core.sha256_hex((raiz / "jim.json").read_bytes())
         opcoes = ("--controle", controle) if controle else ()
         with patch.dict(os.environ, {"JIM_MODO": construtor, "JIM_MODO_JUIZ": juiz,
-                                     "FAKE_SECRET": "segredo-de-teste", "HOME": "/home/stub"}):
+                                     "FAKE_SECRET": "segredo-de-teste", "HOME": "/home/stub",
+                                     "JIM_SAIDA": str(raiz / saida)}):
             processo = chamar("loop", "--agentes", "agentes.json", "--meta", "meta.txt", "--contrato",
                               "jim.json", "--contrato-sha256", hc, "--orcamento-rodadas", str(orcamento),
-                              "--saida", "saida", *opcoes, raiz=raiz)
+                              "--saida", saida, *opcoes, raiz=raiz)
         if codigo == 4:
             self.assertEqual(processo.returncode, 4, processo.stderr)
             return processo
@@ -51,7 +52,7 @@ class LoopTest(unittest.TestCase):
         if codigo is not None:
             self.assertEqual(processo.returncode, codigo, processo)
         resultado = _core.json_estrito(processo.stdout.encode())
-        dados = (raiz / "saida/cadeia.jsonl").read_bytes()
+        dados = (raiz / saida / "cadeia.jsonl").read_bytes()
         self.assertNotIn(b"STREAM_DESCARTADO", dados)
         self.assertNotIn(b"segredo-de-teste", dados)
         self.assertNotIn(b"/home/stub", dados)
@@ -71,7 +72,35 @@ class LoopTest(unittest.TestCase):
         fim, _, _ = self.rodar("env", env=("HOME", "FAKE_SECRET"), codigo=3)
         artefato = Path(fim["saida"]) / "rodadas/1/artefato"
         self.assertFalse((artefato / "jim.json").exists())
-        self.assertEqual((artefato / ".jim/contrato.json").read_bytes(), (Path(fim["saida"]).parent / "jim.json").read_bytes())
+        self.assertEqual((artefato / ".jim/contrato.json").read_bytes(),
+                         (Path(fim["saida"]).parents[1] / "jim.json").read_bytes())
+
+    def test_controle_alterado_sem_rejeicao_devolve_unknown(self):
+        fim, (inicio, prova, revisao, segunda, ultima), _ = self.rodar(
+            "gate_unknown", controles=[{"valor.txt": "02\n"}], codigo=2)
+        fecho = _core.json_estrito((Path(fim["saida"]) / "rodadas/1/fecho.json").read_bytes())
+        controle, = fecho["execucoes"][0]["controles_negativos"]
+        self.assertTrue(controle["alterado"])
+        self.assertEqual(controle["saida"], {"dobro": 4})
+        self.assertEqual((prova["veredito"], revisao["juizes"], ultima["juizes"]), ("UNKNOWN", [], []))
+        critica, = revisao["criticas"]
+        self.assertEqual(critica["porque"], fecho["gate"]["criterios"]["dobro"]["motivo"])
+        self.assertEqual((critica["criterio"], critica["bloqueante"], critica["tamanho"]), ("dobro", True, 3))
+        self.assertEqual(segunda["loop"]["construtor"]["criticas_recebidas_sha256"], revisao["devolucao_sha256"])
+        self.assertEqual((fim["rodada"], fim["motivo"]), (2, "sem_ganho"))
+
+    def test_prova_usa_bytes_fixados_apos_sonda_trocar_contrato(self):
+        fim, eventos, _ = self.rodar("troca_contrato", env=("JIM_SAIDA",), codigo=3)
+        pasta = Path(fim["saida"]) / "rodadas/1"
+        self.assertEqual((pasta / "artefato/.jim/contrato.json").read_bytes(), b"{}")
+        contrato = _core.json_estrito((pasta / "fecho.json").read_bytes())["contrato"]
+        self.assertEqual(contrato["sha256"], eventos[0]["contrato_sha256"])
+        self.assertEqual(contrato["sha256_depois"], contrato["sha256"])
+
+    @unittest.skipUnless(sys.platform == "linux" and Path("/proc/self/environ").is_file(), "exige /proc no Linux")
+    def test_agente_nao_le_segredo_no_environ_do_jim(self):
+        _, eventos, _ = self.rodar("proc_env", "proc_env", codigo=3)
+        self.assertIsNone(eventos[-1]["juizes"][0]["erro"])
 
     def test_sonda_e_controle_nao_herdam_segredo(self):
         fim, eventos, dados = self.rodar("sonda_env", "sonda_env", codigo=3)
@@ -97,6 +126,31 @@ class LoopTest(unittest.TestCase):
                       ("juiz", "papel", "papel\t")):
             with self.subTest(campo=campo):
                 self.assertIn("J-L3", self.rodar(campo_perfil=campo, codigo=4).stderr)
+
+    def test_perfis_e_papeis_duplicados_com_caixa_diferente(self):
+        for campo in (("juiz", "perfil", "AUTOR"), ("juiz", "perfil", "JUIZ1"), ("juiz", "papel", "PAPEL1")):
+            with self.subTest(campo=campo):
+                self.assertIn("J-L3", self.rodar(n=2, campo_perfil=campo, codigo=4).stderr)
+
+    def test_saida_na_raiz_so_em_jim(self):
+        for saida in ("saida", ".jim/../saida"):
+            with self.subTest(saida=saida):
+                self.assertIn("J-L4: --saida dentro da raiz", self.rodar(saida=saida, codigo=4).stderr)
+        with TemporaryDirectory() as pasta:
+            externa = str(Path(pasta) / "saida")
+            fim, _, _ = self.rodar(saida=externa, codigo=3)
+            self.assertEqual(fim["saida"], externa)
+
+    def test_regua_trata_texto_dos_lados_como_dado(self):
+        _, eventos, _ = self.rodar(juiz="regua", codigo=3)
+        self.assertIsNone(eventos[-1]["juizes"][0]["erro"])
+
+    def test_critica_de_arquivo_binario_invalida_o_juiz(self):
+        for modo in ("nao_utf8", "binario"):
+            with self.subTest(modo=modo):
+                fim, eventos, _ = self.rodar(modo, "critica_binario", codigo=2)
+                self.assertEqual(fim["motivo"], "revisao_inconclusiva")
+                self.assertEqual(eventos[-1]["juizes"][0]["erro"], "protocolo")
 
     def test_critica_precisa_apontar_para_inventario_ou_regua(self):
         for modo in ("arquivo_reservado", "arquivo_travessia", "ponteiro_ausente"):
@@ -129,12 +183,15 @@ class LoopTest(unittest.TestCase):
                 self.assertEqual(fim["motivo"], "revisao_inconclusiva")
                 self.assertIsNotNone(eventos[-1]["juizes"][0]["erro"])
         fim, eventos, _ = self.rodar(controles=[{"valor.txt": "2\n"}], codigo=2)
-        self.assertEqual(fim["motivo"], "revisao_inconclusiva")
+        self.assertEqual(fim["motivo"], "sem_ganho")
         self.assertEqual(eventos[-1]["juizes"], [])
         self.assertEqual(eventos[-1]["veredito_combinado"], "UNKNOWN")
-        _, eventos, _ = self.rodar(controles=[{"valor.txt": "2\n"}, {"valor.txt": None}], controle="dobro:2")
+        _, eventos, _ = self.rodar(controles=[{"valor.txt": "3\n"}, {"valor.txt": "4\n"}], controle="dobro:2", codigo=3)
         self.assertEqual(len(eventos[-1]["juizes"]), 1)
-        self.assertIsNone(eventos[-1]["juizes"][0]["erro"])
+        juiz, = eventos[-1]["juizes"]
+        self.assertIsNone(juiz["erro"])
+        variante = "B" if juiz["gabarito"] == "A" else "A"
+        self.assertEqual(juiz["entrada"][f"{variante}/valor.txt"], _core.sha256_hex(b"4\n"))
         self.assertIn("J-L4", self.rodar("link", codigo=4).stderr)
 
     def test_ajuda_loop_com_stdout_falhando(self):
@@ -151,6 +208,51 @@ class LoopTest(unittest.TestCase):
                 self.assertIn("J-L3", self.rodar("descendente", env=("JIM_SINAL",), codigo=4).stderr)
             sleep(0.6)
             self.assertFalse(sinal.exists())
+
+    @unittest.skipUnless(sys.platform == "linux" and Path("/proc/thread-self/children").is_file(),
+                         "exige lista de filhos do /proc no Linux")
+    def test_recolhe_descendentes_de_outra_sessao_ao_sair_ou_expirar(self):
+        for modo in ("setsid", "setsid_timeout"):
+            with self.subTest(modo=modo), TemporaryDirectory() as pasta:
+                sinal = Path(pasta) / "escreveu"
+                with patch.dict(os.environ, {"JIM_SINAL": str(sinal)}):
+                    if modo == "setsid":
+                        # A crítica bloqueante preservada limita o veredito a UNKNOWN.
+                        fim, eventos, _ = self.rodar(modo, "bloqueio", env=("JIM_SINAL",), orcamento=1, codigo=2)
+                        self.assertEqual((fim["motivo"], eventos[-1]["progresso"]["saldo"]), ("orcamento", 3))
+                        self.assertIsNone(eventos[-1]["juizes"][0]["erro"])
+                    else:
+                        self.assertIn("J-L3", self.rodar(modo, env=("JIM_SINAL",), codigo=4).stderr)
+                pid = sinal.with_suffix(".pid").read_text()
+                self.assertFalse(Path("/proc", pid).exists(), "descendente ainda vivo ou zumbi")
+                self.assertFalse(sinal.exists())
+
+    @unittest.skipUnless(sys.platform == "linux" and Path("/proc/thread-self/children").is_file(),
+                         "exige lista de filhos do /proc no Linux")
+    def test_recolhe_descendentes_da_sonda_antes_do_juiz(self):
+        with TemporaryDirectory() as pasta:
+            with patch.dict(os.environ, {"JIM_SINAL": str(Path(pasta) / "pids")}):
+                _, eventos, _ = self.rodar("setsid_sonda", "setsid_sonda", env=("JIM_SINAL",), prazo=30,
+                                           campo_perfil=("juiz", "env", ["JIM_MODO_JUIZ", "JIM_SINAL"]), codigo=3)
+            self.assertIsNone(eventos[-1]["juizes"][0]["erro"])
+
+    def test_cadeia_verificar_loop_exige_genese_e_revisao_terminal(self):
+        fim, (inicio, *_), dados = self.rodar("melhora", "melhora", codigo=3)
+        arquivo = Path(fim["saida"]) / "cadeia.jsonl"
+        ancora = fim["ancora_cadeia"]
+        opcoes = ("--ancora", f"{ancora['n']}:{ancora['cabeca']}")
+        self.assertEqual(chamar("cadeia", "verificar", str(arquivo), "--loop", *opcoes).returncode, 0)
+        legado = _core.proxima_linha(b"", {"tipo": "fecho"})["linha"]
+        legado += _core.proxima_linha(legado, inicio)["linha"]
+        arquivo.write_bytes(legado)
+        self.assertEqual(chamar("cadeia", "verificar", str(arquivo)).returncode, 3)
+        linhas = dados.splitlines(keepends=True)
+        for invalido in (b"", legado, *[b"".join(linhas[:i]) for i in (1, 2, 3)]):
+            with self.subTest(linhas=invalido.count(b"\n")):
+                arquivo.write_bytes(invalido)
+                proc = chamar("cadeia", "verificar", str(arquivo), "--loop")
+                self.assertEqual(proc.returncode, 1)
+                self.assertIn("J-L1", proc.stderr)
 
     def test_recusa_cadeia_refeita_e_append(self):
         _, eventos, dados = self.rodar("melhora", "melhora", n=3)

@@ -2,12 +2,14 @@
 
 import os
 from contextlib import suppress
+from ctypes import CDLL, c_ulong, get_errno
 from pathlib import Path
 import re
 from secrets import choice
 import signal
 import stat
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
@@ -15,6 +17,38 @@ from . import _core, executor
 from .arquivos import ErroArquivos, caminho_regular
 
 LIMITE = 65536
+PR_SET_DUMPABLE = 4
+PR_SET_CHILD_SUBREAPER = 36
+
+
+def proteger_loop():
+    if sys.platform != "linux":
+        return
+    prctl = CDLL(None, use_errno=True).prctl
+    for opcao, valor in ((PR_SET_DUMPABLE, 0), (PR_SET_CHILD_SUBREAPER, 1)):
+        if prctl(opcao, c_ulong(valor), c_ulong(0), c_ulong(0), c_ulong(0)) != 0:
+            erro = get_errno()
+            raise OSError(erro, os.strerror(erro))
+
+
+def recolher_descendentes():
+    if sys.platform != "linux":
+        return
+    filhos = Path("/proc/thread-self/children")
+    while True:
+        try:
+            pid, _ = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError:
+            return
+        if pid:
+            continue
+        # Ao morrerem, os filhos ainda vivos entregam seus próprios órfãos ao Jim.
+        adotados = [int(pid) for pid in filhos.read_bytes().split()]
+        for pid in adotados:
+            with suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+        for pid in adotados:
+            os.waitpid(pid, 0)
 
 
 def json_linha(valor):
@@ -47,7 +81,8 @@ def ler_config(caminho):
         nome, argv, prazo = perfil["perfil"], perfil["argv"], perfil["prazo_s"]
         papel, env = perfil.get("papel"), perfil.setdefault("env", [])
         marcadores = {"{entrada}", "{saida}"} if i else {"{entrada}"}
-        if not (nome_perfil(nome) and nome not in perfis and (not i or nome_perfil(papel) and papel not in papeis)
+        if not (nome_perfil(nome) and nome.lower() not in perfis
+                and (not i or nome_perfil(papel) and papel.lower() not in papeis)
                 and type(prazo) is int and 1 <= prazo <= 86400
                 and isinstance(argv, list) and argv
                 and all(isinstance(a, str) and "\0" not in a for a in argv)
@@ -57,8 +92,9 @@ def ler_config(caminho):
                 and isinstance(env, list)
                 and all(isinstance(n, str) and re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", n) for n in env)):
             raise erro
-        perfis.add(nome)
-        papeis.add(papel)
+        perfis.add(nome.lower())
+        if i:
+            papeis.add(papel.lower())
     return config
 
 
@@ -88,6 +124,8 @@ def lancar(perfil, entrada, cwd, saida=None):
             return "timeout"
         except OSError:
             return "execucao"
+        finally:
+            recolher_descendentes()
 
 
 def medir(entrada, caminhos):
@@ -177,9 +215,13 @@ def resposta_valida(valor, lados, criterios):
         arquivo = caminho_regular(raiz, local["arquivo"])
         if arquivo is None:
             return False
+        linhas = 0
         with arquivo.open(encoding="utf-8") as leitor:
-            if not any(i == local["linha"] for i, _ in enumerate(leitor, 1)):
-                return False
+            for linhas, linha in enumerate(leitor, 1):
+                if "\0" in linha:
+                    return False
+        if local["linha"] > linhas:
+            return False
     return True
 
 

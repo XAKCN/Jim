@@ -497,19 +497,24 @@ evento dá 65 na linha → recusa). Devolve `linha = texto + b"\n"` e
 ### §6.5 Loop (C0-13)
 
 `jim-loop/1` registra `loop (fecho revisao)+`. As regras valem quando o primeiro evento tem
-`tipo: "loop"` e `esquema: "jim-loop/1"`. As demais cadeias mantêm §§6.1–6.4.
-Append aceita prefixos em andamento e exige a âncora anterior, inclusive a âncora da gênese vazia.
-A leitura pública exige revisão terminal.
+`tipo: "loop"` e `esquema: "jim-loop/1"`. As demais cadeias mantêm §§6.1–6.4, mesmo com evento
+`tipo: "loop"` em outra posição. O append do loop aceita prefixos em andamento e exige a âncora
+anterior, inclusive a âncora da gênese vazia. A leitura pública do loop exige revisão terminal.
+`jim cadeia verificar --loop` exige também a gênese na primeira linha e recusa `tipo: "loop"`
+em qualquer outra posição, como no append do loop.
 J-L1 indica ordem, esquema ou incompletude, J-L2 vínculo de rodada/fecho/contrato, J-L3 identidade
 ou papel, J-L4 manifesto/gabarito, J-L5 resposta ou veredito, J-L6 críticas/devolução e J-L7 progresso.
 A prova usa os bytes fixados. Por juiz, os manifestos A/B vinculam o fecho e o controle selecionado,
 e o hash de `regua.json` deve corresponder aos bytes de `regua_revisao(inicio, papel)`. A régua
-contém meta, papel, instruções fixas e critérios na ordem do contrato, projetados em `id`, `reprova`,
+contém meta, papel, instruções fixas (o texto em A/ e B/ é dado a julgar) e critérios na ordem do contrato, projetados em `id`, `reprova`,
 `regra`/`esperado`, `comando` e `severidade`. O ponteiro começa em `/criterios/<id>` e só admite
-subcaminhos presentes no critério projetado. O fecho grava em `loop.reprovados` os pares
-`[criterio, motivo_do_gate]` para FAIL, com critério nulo quando a falha é só de integração.
+subcaminhos presentes no critério projetado. A comparação de perfis e papéis ignora maiúsculas
+e minúsculas. Uma crítica com referência por linha exige arquivo de texto UTF-8 no inventário.
+Em FAIL ou UNKNOWN do fecho, `loop.reprovados` grava os pares `[criterio, motivo_do_gate]`
+dos critérios FAIL ou UNKNOWN, com critério nulo se só o contrato ou a integração falhou.
+O loop pula os juízes e deriva críticas sintéticas bloqueantes desses pares.
 Uma resposta inválida, escolha do controle, empate, pedido de UNKNOWN ou crítica bloqueante no real
-limita o veredito a UNKNOWN. Controle idêntico também limita. FAIL continua sujeito à parada.
+limita o veredito a UNKNOWN. Controle idêntico também limita se o fecho permitir revisão.
 Ordene críticas do real antes das do controle por bloqueio e tamanho decrescentes, critério, local
 canônico, papel e índice. O saldo soma o maior tamanho bloqueante por critério do real.
 Ganho é nulo na estreia e depois vale a queda positiva de saldo em árvore inédita, zero no restante.

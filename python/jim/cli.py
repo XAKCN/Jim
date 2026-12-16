@@ -115,6 +115,7 @@ def parser_cli():
     conferir.add_argument("arquivo", metavar="ARQ", type=Path, help="Arquivo JSONL da cadeia.")
     conferir.add_argument("--ancora", metavar="N:HEX", type=ler_ancora,
                           help="Número e hash esperados da cabeça da cadeia.")
+    conferir.add_argument("--loop", action="store_true", help="Exige gênese e revisão terminal do loop.")
     return parser
 
 
@@ -232,7 +233,7 @@ def detalhar_contrato_rejeitado(erro, documento, caminhos):
 
 def executar(args):
     if args.comando == "cadeia":
-        resultado = registro.verificar(args.arquivo, args.ancora)
+        resultado = registro.verificar(args.arquivo, args.ancora, loop=args.loop)
         if not resultado["integra"] or resultado["ancorada"] is False:
             codigo = 1
         else:

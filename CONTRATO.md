@@ -96,7 +96,7 @@ Nunca escreve "PASS" que `_core` não devolveu.
    `timeout_s` (padrão 900; estouro → exit 124, stdout `""`, stderr `"R-5.3: timeout do instrumento"`).
    Streams: bytes capturados, UTF-8 estrito, sem tradução de fim de linha; não-UTF-8 → erro (4).
 4. `arquivos_depois` = `inventariar` dos caminhos que ainda são arquivos regulares na cópia;
-   `contrato_sha256_depois` = SHA-256 do contrato relido.
+   `contrato_sha256_depois` = SHA-256 do contrato relido em `jim provar` e dos bytes fixados em `jim loop`.
 5. `montar_fecho`; grava `dados` em `--fecho` (padrão `RAIZ/.jim/fecho.json`) de forma atômica;
    acrescenta à cadeia (padrão `RAIZ/.jim/cadeia.jsonl`) o evento
    `{"tipo": "fecho", "fecho_sha256", "candidato", "veredito"}`.
@@ -120,15 +120,17 @@ Nunca escreve "PASS" que `_core` não devolveu.
 
 Fixa meta e contrato antes dos agentes. Recusa globs que incluam o contrato ou a configuração de
 agentes. Por padrão usa o primeiro controle do primeiro critério
-com controles e grava sob `RAIZ/.jim/loop/<id>`. O construtor edita uma cópia por rodada.
-Após a prova, cada juiz compara o fecho em A/B com o controle e escreve um JSON em `{saida}`.
-Se o fecho reprova, o Jim pula os juízes e devolve ao construtor críticas sintéticas bloqueantes de
-tamanho 3 com o motivo do gate, conforme a regra de nova rodada de C0-13.
+com controles e grava sob `RAIZ/.jim/loop/<id>`. Dentro da raiz, `--saida` deve ficar em `.jim/`.
+O construtor edita uma cópia por rodada. Após a rejeição do controle pelo gate, cada juiz compara
+o fecho em A/B com o controle e escreve um JSON em `{saida}`.
+Em FAIL ou UNKNOWN do fecho, o Jim pula os juízes e devolve ao construtor críticas sintéticas
+bloqueantes de tamanho 3 com os motivos do gate, conforme a regra de nova rodada de C0-13.
 O loop publica a cadeia, os artefatos e fechos por rodada e uma âncora final. Sai com 1 (FAIL),
 2 (UNKNOWN), 3 (UNPROVEN) ou 4 (erro ou ajuda). A reprodução externa usa a âncora do fecho.
 
-**`jim cadeia verificar ARQ [--ancora N:HEX]`**: `verificar_cadeia`; sai 0 se íntegra e
-ancorada, 3 se íntegra sem âncora, 1 nos demais. **`jim --version`**: `jim 0.1.0`.
+**`jim cadeia verificar ARQ [--ancora N:HEX] [--loop]`** chama `verificar_cadeia`. Sai 0 se
+íntegra e ancorada, 3 se íntegra sem âncora e 1 nos demais casos. Com `--loop`, exige a gênese
+`jim-loop/1` e a revisão terminal. **`jim --version`** mostra `jim 0.1.0`.
 
 **Códigos de saída de `jim provar` e `jim verificar`**: 0 PASS · 1 FAIL · 2 UNKNOWN · 3 UNPROVEN (J-N2 encerra antes do gate e sem JSON por hash externo do contrato divergente) · 4 erro (uso, I/O,
 `EntradaInvalida`, `NaoImplementado`, falha interna). Fora de J-N2, stdout tem só a linha JSON; diagnóstico vai
@@ -225,13 +227,18 @@ exigido dos dois lados (ver C0-11).
 | C0-12 | 2026-12-16 | Histórico. Introduziu os papéis do Agente e do Juiz, o vínculo por fecho e o limite de três juízes no `llms.txt`. |
 | C0-13 | 2026-12-16 | Torna executável o ciclo de C0-12 via `jim loop`. Mantém C0-12 como histórico e C0-11 para PASS. Valida a régua no núcleo e preserva o leitor legado (§6.5). A revisão de manutenção segue `AGENTS.md`. |
 
-Complemento de C0-13. No loop, FAIL do fecho volta ao construtor com o motivo do gate.
+Complemento de C0-13. No `jim loop`, FAIL ou UNKNOWN do fecho volta ao construtor com os motivos do gate.
 A primeira devolução com bloqueio pode iniciar outra rodada. A partir da segunda rodada,
-nova rodada exige árvore inédita em relação à semente e às rodadas anteriores, mais queda de
-saldo, observados o orçamento e as demais condições de parada de §6.5. A prova do loop e seus
-controles partem de ambiente vazio. O contrato fixado fica na área reservada do Jim.
-As cópias não dão sandbox. Onde o sistema permite, o agente pode ler o ambiente do Jim em
-`/proc/<ppid>/environ`. O frescor do juiz vem de processo novo e HOME privado por padrão.
+prosseguir exige árvore inédita em relação à semente e às rodadas anteriores, mais queda de
+saldo, observados o orçamento e as demais condições de parada de §6.5. No fluxo manual sem
+`jim loop`, inclusive no modo B, valem as regras do `llms.txt`: indicar teste inédito e viável,
+critério e lacuna antes de repetir, voltar às evidências após avaliação desfavorável ou inconclusiva
+e respeitar o limite de participantes por papel em paralelo.
+
+A prova do loop e seus controles partem de ambiente vazio. O hash do contrato no fecho usa os
+bytes fixados na gênese. As cópias não dão sandbox. No Linux, o loop desabilita o acesso dos
+agentes sem privilégio de root ao ambiente do Jim por `/proc/<ppid>/environ` e mata e recolhe os
+descendentes adotados ao fim de cada agente e da prova. O frescor do juiz vem de processo novo e HOME privado por padrão.
 Se a allowlist passar HOME, o adaptador deve abrir sessão nova, conforme o protocolo do README.
 
 Complemento de C0-4. Uma única abertura resolve a raiz e obtém o descritor usado para

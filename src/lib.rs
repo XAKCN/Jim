@@ -563,11 +563,13 @@ mod ligacao {
     }
 
     #[pyfunction]
-    #[pyo3(signature = (dados, ancora=None), text_signature = "(dados, ancora=None)")]
-    fn verificar_cadeia(py: Python<'_>, dados: &Bound<'_, PyAny>, ancora: Option<&Bound<'_, PyAny>>) -> PyResult<Py<PyAny>> {
+    #[pyo3(signature = (dados, ancora=None, *, r#loop=false), text_signature = "(dados, ancora=None, *, loop=False)")]
+    fn verificar_cadeia(py: Python<'_>, dados: &Bound<'_, PyAny>, ancora: Option<&Bound<'_, PyAny>>,
+                        r#loop: bool) -> PyResult<Py<PyAny>> {
         let d = bytes_arg(dados, "dados")?;
         let a = ancora_arg(ancora);
-        let v = protegido(|| Ok(crate::cadeia::verificar_cadeia(&d, &a)))?;
+        let verificar = if r#loop { crate::cadeia::verificar_cadeia_loop } else { crate::cadeia::verificar_cadeia };
+        let v = protegido(|| Ok(verificar(&d, &a)))?;
         py_de(py, &v.para_valor())
     }
 

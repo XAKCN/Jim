@@ -66,7 +66,7 @@ Um PASS só sai com evidência reproduzida fora do agente; sem reprodução, o r
 
 ## Papéis
 
-- **Agente.** Em A, constrói e recebe críticas via `jim loop`.
+- **Agente.** Com `jim loop`, constrói e recebe críticas. No fluxo manual (A/B), busca prova, checa e separa alegações julgáveis.
 - **Juiz paralelo.** Em A, revisa às cegas via `jim loop`. Em B, audita à parte. Não aprova. Registre sua ausência.
 - **Verificador.** Verificador roda em outro ambiente. Fixa SHA-256 do contrato de confiança antes do ciclo 1. Em A, roda `jim verificar --reproduzir` fora do agente com hash e âncora. Anota o veredito da CLI.
 - **Avaliador.** Avalia o registro da reprodução. Reavalie se mudar, mesmo com ciclo, contrato e fecho iguais.
@@ -82,10 +82,11 @@ Em B, valores distintos entre fontes para a mesma grandeza exigem `DIVERGÊNCIA`
 
 ## Parada
 
+Com `jim loop`, siga o [contrato] (§3 e C0-13).
+No fluxo manual (A/B), volte às evidências após avaliação desfavorável ou inconclusiva.
 Só inicie outra rodada se indicar qual teste inédito e viável pode trazer evidência nova, para qual critério do contrato e qual lacuna. Confirmar resultado com esse teste também é evidência nova.
-
-Em A, vínculo, limite de juízes e parada seguem `jim loop` ([contrato], §3).
-Em B, pare se a lacuna não admite evidência nova (instrumento inoperante, dado inalcançável ou repetição). O primeiro FAIL do critério encerra na hora.
+Pare se a lacuna não admite evidência nova. O primeiro FAIL do critério encerra na hora, salvo a rejeição esperada no controle negativo.
+Em paralelo, até 1 agente, 3 juízes com personas distintas, 1 verificador e 1 avaliador.
 
 ## Controle negativo
 

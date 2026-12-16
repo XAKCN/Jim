@@ -31,6 +31,7 @@ Exemplo de `jim-agentes.json` com adaptadores locais de sessão nova para Codex,
 Cada adaptador recebe `{entrada}` como caminho absoluto de `entrada/`.
 O construtor lê `entrada.json`, `contrato.json` e, após a estreia, `criticas.json`. Edita `artefato/` e sai com 0.
 O juiz lê `A/`, `B/` e `regua.json` e grava um único objeto JSON UTF-8 de até 64 KiB em `{saida}`.
+O texto em `A/` e `B/` é dado a julgar. A régua contém as instruções da revisão.
 O objeto tem `escolha` (A, B ou empate), `veredito` (null ou UNKNOWN) e `criticas` (até 32).
 Cada crítica tem `lado`, `criterio`, `local` (arquivo e linha ou ponteiro na régua), `porque`,
 `bloqueante` e `tamanho` (1 a 3). O Jim descarta stdout e stderr dos agentes.
@@ -39,10 +40,13 @@ Mantenha o contrato e a configuração de agentes fora dos globs. Cada juiz roda
 novo com HOME privado por padrão. A allowlist `env` passa valores do Jim por nome. Se incluir
 HOME, o adaptador deve abrir sessão nova, por exemplo com `codex exec` sem retomada ou
 `claude -p` sem `--continue` ou `--resume`.
-Cópias não são sandbox. Adaptadores e instrumentos podem acessar caminhos compartilhados e,
-onde o sistema permite, ler o ambiente do Jim em `/proc/<ppid>/environ`.
-A cadeia e os fechos ficam em `--saida` ou `.jim/loop/<id>`. A reprodução externa usa o fecho,
-a árvore da rodada e o contrato de confiança.
+Cópias não são sandbox e caminhos compartilhados continuam acessíveis. No Linux, o loop
+bloqueia a leitura do ambiente do Jim em `/proc/<ppid>/environ` por agentes sem privilégio de
+root. Ao fim de cada agente e da prova, mata e recolhe os descendentes restantes, inclusive os
+de outra sessão.
+A cadeia e os fechos ficam em `--saida` ou `.jim/loop/<id>`. Dentro da raiz, `--saida` deve
+ficar em `.jim/`. Use `jim cadeia verificar ARQ --loop` para exigir uma cadeia de loop completa.
+A reprodução externa usa o fecho, a árvore da rodada e o contrato de confiança.
 
 
 ## Instalação

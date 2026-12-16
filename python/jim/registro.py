@@ -49,5 +49,5 @@ def preparar_evento(caminho, evento, ancora=None):
         gravar_atomico(caminho, dados + proxima["linha"])
 
 
-def verificar(caminho, ancora):
-    return _core.verificar_cadeia(ler(caminho, aceitar_ausente=False), ancora)
+def verificar(caminho, ancora, *, loop=False):
+    return _core.verificar_cadeia(ler(caminho, aceitar_ausente=False), ancora, loop=loop)

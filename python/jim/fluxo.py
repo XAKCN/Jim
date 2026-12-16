@@ -30,7 +30,7 @@ def ler_contrato(caminho):
 
 def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None,
            loop=None, ancora=None, contrato_fixado=None):
-    origem_contrato = contrato.resolve()
+    origem_contrato = contrato.resolve() if contrato_fixado is None else contrato
     dados = ler_contrato(origem_contrato) if contrato_fixado is None else contrato_fixado
     documento = _core.json_estrito(dados)
     caminhos = resolver_arquivos(raiz, documento)
@@ -58,7 +58,7 @@ def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None,
         execucoes, depois = executar_criterios(copia, executados, documento, ambiente={} if loop is not None else None)
     montado = _core.montar_fecho(
         dados, relativo, execucoes, executados, depois,
-        _core.sha256_hex(ler_contrato(contrato)), {},
+        _core.sha256_hex(ler_contrato(contrato) if contrato_fixado is None else dados), {},
     )
     evento = {
         "fecho_sha256": montado["sha256"],
@@ -68,10 +68,12 @@ def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None,
     evento_cadeia = {"tipo": "fecho", **evento}
     if loop is not None:
         reprovados = []
-        if montado["veredito"] == "FAIL":
+        if montado["veredito"] in ("FAIL", "UNKNOWN"):
             gate = montado["fecho"]["gate"]
             reprovados = [[nome, criterio["motivo"]] for nome, criterio in gate["criterios"].items()
-                          if criterio["resultado"] == "FAIL"] or [[None, gate["integracao"]["motivo"]]]
+                          if criterio["resultado"] in ("FAIL", "UNKNOWN")]
+            if not reprovados:
+                reprovados = [[None, gate["contrato"]["motivo"] or gate["integracao"]["motivo"]]]
         evento_cadeia["loop"] = {**loop, "reprovados": reprovados}
     with registro.preparar_evento(cadeia, evento_cadeia, ancora) as ancora:
         gravar_atomico(fecho, montado["dados"])
@@ -81,6 +83,7 @@ def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None,
 
 
 def loop(args, raiz):
+    agentes.proteger_loop()
     config = agentes.ler_config(args.agentes)
     try:
         meta = args.meta.read_bytes().decode("utf-8")
@@ -105,6 +108,8 @@ def loop(args, raiz):
     artefato, inventario = raiz, agentes.medir(raiz, caminhos)
     identificador = uuid4().hex
     saida = (args.saida or raiz / ".jim/loop" / identificador).resolve()
+    if saida.is_relative_to(raiz) and not saida.is_relative_to(raiz / ".jim"):
+        raise ErroArquivos("J-L4: --saida dentro da raiz deve ficar em .jim/")
     saida.mkdir(parents=True)
     cadeia = saida / "cadeia.jsonl"
     construtor, juizes = config["construtor"], config["juizes"]
@@ -129,8 +134,10 @@ def loop(args, raiz):
         gravar_atomico(fixado, dados)
         prova = provar(artefato, fixado, pasta / "fecho.json", cadeia, ancora=ancora, contrato_fixado=dados,
                        loop={"rodada": rodada, "contrato_sha256": hc, "arquivos": inventario, "construtor": autor})
+        # O construtor edita os instrumentos, que também podem deixar descendentes.
+        agentes.recolher_descendentes()
         observados = []
-        if prova["veredito"] != "FAIL":
+        if prova["veredito"] == "UNPROVEN":
             with copiar(artefato, inventario) as (variante, _):
                 if aplicar_controle(variante, controles[indice - 1]):
                     hashes = inventariar_restantes(variante, inventario)

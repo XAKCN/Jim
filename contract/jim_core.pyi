@@ -276,10 +276,11 @@ def hash_linha(texto: str) -> str:
     """cadeia.hash_linha: SHA-256 hex dos bytes UTF-8 de `texto`."""
 
 
-def verificar_cadeia(dados: bytes, ancora: Optional[Json] = None) -> VerificacaoCadeia:
+def verificar_cadeia(dados: bytes, ancora: Optional[Json] = None, *, loop: bool = False) -> VerificacaoCadeia:
     """cadeia.verificar sobre os bytes do arquivo (§6.2). Arquivo inexistente:
     quem chama passa b"". Nunca levanta por conteúdo de `dados` ou `ancora`
-    (âncora fora de J-D conta como malformada); só por G2 no tipo de `dados`."""
+    (âncora fora de J-D conta como malformada); só por G2 no tipo de `dados`.
+    Com `loop=True`, exige gênese jim-loop/1 e revisão terminal (§6.5)."""
 
 
 def eventos_cadeia(dados: bytes, ancora: Json) -> List[Dict[str, Json]]:
