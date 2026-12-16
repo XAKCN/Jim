@@ -66,12 +66,12 @@ sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
 
 ## Papéis
 
-- **Agente.** Busca prova, checa. Atrito expõe disputas, melhora tarefa e trabalho. Separa afirmações mínimas julgáveis à parte. Repete `jim provar` (A). Não aprova. Mudar critério não dá PASS.
-- **Juiz paralelo.** Novo a cada revisão, cego, separado do agente. Persona específica. Só vê afirmação, contrato, artefato real (fecho, arquivos, comandos; B: fontes), sem autor, histórico, resumo. Audita e refuta com rigor, prova própria, controle negativo. Maior lacuna 1º (local exato, motivo, correção). Não aprova nem eleva veredito. Registre a ausência.
-- **Verificador.** Fixa SHA-256 do contrato de confiança pré-ciclo 1. `jim verificar --reproduzir` (A) com hash e âncora fora do ambiente do agente. Anota veredito CLI.
+- **Agente.** Busca prova e checa. Recebe afirmação e contrato, escolhe o caminho e isola alegações mínimas julgáveis à parte. O atrito expõe disputas e melhora tarefa e trabalho. Repete `jim provar` em A. Não aprova. Mudar critério não dá PASS.
+- **Juiz paralelo.** Novo a cada revisão, cego e separado do agente, com persona específica. Só vê afirmação, contrato e artefatos (fecho, arquivos, comandos, fontes em B), sem autor, histórico ou resumo. Compara ao contrato o artefato real e a versão quebrada do controle negativo. Audita e refuta com rigor e prova própria. Abre pela maior lacuna (local exato, motivo e correção). Não aprova nem eleva veredito. Registre a ausência.
+- **Verificador.** Fixa SHA-256 do contrato de confiança antes do ciclo 1. Em A, roda `jim verificar --reproduzir` fora do agente com hash e âncora. Anota o veredito da CLI.
 - **Avaliador.** Avalia o registro da reprodução. Reavalie se mudar, mesmo com ciclo, contrato e fecho iguais.
 
-Em A, una reprodução, auditorias e avaliação no `(ciclo, hash do contrato, hash do fecho)`. Registros por fecho guiam o loop, mostram progresso da rodada e caducam no próximo. FAIL válido prevalece. Reveja evidências após avaliação adversa ou inconclusiva.
+Em A, una reprodução, auditorias e avaliação por `(ciclo, hash do contrato, hash do fecho)`. O agente recebe as críticas de cada juiz, consultáveis por fecho. Os registros guiam o loop, mostram progresso e caducam no fecho seguinte. FAIL válido prevalece. Reveja evidências após avaliação adversa ou inconclusiva.
 
 ## Evidência web em B
 
@@ -86,7 +86,7 @@ Só inicie outra rodada se indicar qual teste inédito e viável pode trazer evi
 
 Pare se a lacuna não admite evidência nova (instrumento inoperante, dado inalcançável ou repetição). O primeiro FAIL do critério encerra na hora, salvo a rejeição esperada da versão quebrada no controle negativo.
 
-Em paralelo, até 1 agente, 3 juízes com personas distintas, 1 verificador e 1 avaliador.
+Em paralelo, até 1 agente, até 3 juízes por revisão, com personas distintas, 1 verificador e 1 avaliador.
 
 ## Controle negativo
 

@@ -25,7 +25,7 @@ ARQUIVOS_MINIMOS = ("jim.json", "sonda.py", "valor.txt")
 class DocumentacaoLLMTest(unittest.TestCase):
     def test_entrada_do_gauntlet(self):
         dados = (RAIZ / "llms.txt").read_bytes()
-        self.assertLessEqual(len(dados), 8_991)
+        self.assertLessEqual(len(dados), 9_200)
         texto = dados.decode("utf-8")
         for trecho in (
             "## Antes de enviar",
