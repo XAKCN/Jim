@@ -25,7 +25,7 @@ ARQUIVOS_MINIMOS = ("jim.json", "sonda.py", "valor.txt")
 class DocumentacaoLLMTest(unittest.TestCase):
     def test_entrada_do_gauntlet(self):
         dados = (RAIZ / "llms.txt").read_bytes()
-        self.assertLessEqual(len(dados), 8_900)
+        self.assertLessEqual(len(dados), 8_991)
         texto = dados.decode("utf-8")
         for trecho in (
             "## Antes de enviar",
@@ -41,6 +41,11 @@ class DocumentacaoLLMTest(unittest.TestCase):
                 self.assertIn(trecho, texto)
         linhas = texto.splitlines()
         self.assertEqual(linhas[0], "# Jim")
+        self.assertIn("Verificador roda em outro ambiente.", texto)
+        self.assertIn("Não aprova. Registre sua ausência.", texto)
+        self.assertIn("(ciclo, hash do contrato, hash do fecho)`. Se o fecho mudar, ambas caducam.", texto)
+        for papel in ("Agente", "Juiz paralelo"):
+            self.assertRegex(texto, rf"(?m)^- \*\*{papel}\.\*\*.*`jim loop`")
         resumo = next(linha for linha in linhas[1:] if linha.strip())
         self.assertTrue(resumo.startswith("> "))
         self.assertIn("você DEVE começar pela linha 1", resumo)
@@ -51,6 +56,13 @@ class DocumentacaoLLMTest(unittest.TestCase):
         self.assertRegex(texto, r"(?m)^\| 3 \| UNPROVEN \| .*incompleta ou sem cobrir o fecho \(J-P2/J-P3\)")
         self.assertRegex(texto, r"(?m)^\| 3 \| UNPROVEN \| .*duas aceitas no núcleo divergem \(J-N3\)")
         self.assertRegex(texto, r"(?m)^\| 3 \| UNPROVEN \| .*J-N2 sai sem JSON antes do gate se o hash externo do contrato diverge")
+
+    def test_frase_canonica(self):
+        frase = 'Um PASS só sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.'
+        for nome in ("CONTRATO.md", "AGENTS.md", "llms.txt"):
+            with self.subTest(nome=nome):
+                linhas = (RAIZ / nome).read_text(encoding="utf-8").splitlines()
+                self.assertEqual([linha for linha in linhas if linha.startswith("Um PASS só sai")], [frase])
 
     def test_sonda_http_para_instalacao(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
@@ -126,9 +138,11 @@ class DocumentacaoLLMTest(unittest.TestCase):
         self.assertIn("Só inicie outra rodada se indicar qual teste inédito e viável", texto)
         self.assertIn("Evidência web é triagem, no máximo `UNPROVEN`.", texto)
         self.assertIn("Nomeie em `Não verificado:` a reprodução externa que falta.", texto)
-        self.assertIn("**Agente.** Busca prova", texto)
         self.assertNotIn("Não há teto UNPROVEN", texto)
         self.assertIn("Não declare aprovação nem escreva a palavra PASS na resposta (nem no anexo).", texto)
+        self.assertIn("Saída 0 de `--help`, `--version` ou `jim cadeia verificar` nunca dá PASS.", texto)
+        self.assertIn("O agente não declara PASS, mesmo que veja saída 0; só vale a reprodução rodada fora dele.",
+                      (RAIZ / "AGENTS.md").read_text(encoding="utf-8"))
 
     def test_template_so_no_llms_txt(self):
         for nome in ("GAUNTLET.md", "README.md", "AGENTS.md", "exemplos/minimo/LEIAME.md"):

@@ -12,22 +12,44 @@ from . import _core
 from .arquivos import ErroArquivos, caminho_regular, inventariar_restantes
 
 _PASTAS = ("TMPDIR", "HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME")
+_AMBIENTE_INSTRUMENTOS = (
+    "PATH", "LANG", "LC_ALL", "LC_CTYPE", "LC_COLLATE", "LC_MESSAGES",
+    "LC_MONETARY", "LC_NUMERIC", "LC_TIME",
+)
+
+
+def ambiente_instrumentos():
+    """Seleciona PATH e as variáveis de locale permitidas nas sondas."""
+    return {nome: os.environ[nome] for nome in _AMBIENTE_INSTRUMENTOS if nome in os.environ}
+
+
+def _criar_pastas(pasta, modo):
+    novas = []
+    for caminho in (pasta, *pasta.parents):
+        if caminho.is_dir():
+            break
+        novas.append(caminho)
+    for caminho in reversed(novas):
+        caminho.mkdir(mode=modo, exist_ok=True)
 
 
 @contextmanager
-def copiar(raiz, inventario):
+def copiar(raiz, inventario, destino=None, *, privado=False):
     """Materializa e confere o candidato em uma árvore descartável."""
-    with TemporaryDirectory(prefix="jim-") as temporario:
+    contexto = TemporaryDirectory(prefix="jim-") if destino is None else nullcontext()
+    with contexto as temporario:
         # Até três níveis acima da cópia ainda pertencem à árvore descartável.
-        copia = Path(temporario) / "execucao" / "pastas" / "candidato"
-        copia.mkdir(parents=True)
+        copia = destino if destino is not None else Path(temporario) / "execucao/pastas/candidato"
+        modo = 0o700 if privado or temporario is not None else 0o777
+        _criar_pastas(copia.parent, modo)
+        copia.mkdir(mode=modo)
         caminhos = list(inventario)
         for relativo in caminhos:
             origem = caminho_regular(raiz, relativo)
             if origem is None:
                 raise ErroArquivos(f"R-3.13: arquivo indisponível para cópia: {relativo!r}")
             destino = copia / relativo
-            destino.parent.mkdir(parents=True, exist_ok=True)
+            _criar_pastas(destino.parent, modo)
             destino.write_bytes(origem.read_bytes())
         copiados = _core.inventariar(str(copia), caminhos)
         if copiados != inventario:
@@ -39,7 +61,7 @@ def executar(copia, comando, timeout_s, ambiente=None):
     instrumento = comando[0]
     if instrumento.startswith("-") or caminho_regular(copia, instrumento) is None:
         raise ErroArquivos(f"R-3.13: instrumento indisponível na cópia: {instrumento!r}")
-    ambiente = dict(os.environ if ambiente is None else ambiente, PYTHONDONTWRITEBYTECODE="1")
+    ambiente = dict(ambiente_instrumentos() if ambiente is None else ambiente, PYTHONDONTWRITEBYTECODE="1")
     try:
         # Cada controle e cada execução principal têm seus próprios caches.
         with ExitStack() as pastas:
@@ -66,20 +88,25 @@ def executar(copia, comando, timeout_s, ambiente=None):
         raise ErroArquivos("R-5.16: UTF-8 inválido no stream do instrumento") from None
 
 
+def aplicar_controle(raiz, alteracoes):
+    alterado = False
+    for relativo, texto in alteracoes.items():
+        arquivo = raiz / relativo
+        if texto is None:
+            arquivo.unlink()
+            alterado = True
+        else:
+            dados = texto.encode("utf-8")
+            if arquivo.read_bytes() != dados:
+                arquivo.write_bytes(dados)
+                alterado = True
+    return alterado
+
+
 def executar_controles(copia, inventario, criterio, timeout_s, ambiente=None):
     for alteracoes in criterio["controles_negativos"]:
         with copiar(copia, inventario) as (controle, _):
-            alterado = False
-            for relativo, texto in alteracoes.items():
-                arquivo = controle / relativo
-                if texto is None:
-                    arquivo.unlink()
-                    alterado = True
-                else:
-                    dados = texto.encode("utf-8")
-                    if arquivo.read_bytes() != dados:
-                        arquivo.write_bytes(dados)
-                        alterado = True
+            alterado = aplicar_controle(controle, alteracoes)
             yield {
                 "alterado": alterado,
                 **executar(controle, criterio["comando"], timeout_s, ambiente=ambiente),

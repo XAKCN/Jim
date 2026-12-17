@@ -563,11 +563,13 @@ mod ligacao {
     }
 
     #[pyfunction]
-    #[pyo3(signature = (dados, ancora=None), text_signature = "(dados, ancora=None)")]
-    fn verificar_cadeia(py: Python<'_>, dados: &Bound<'_, PyAny>, ancora: Option<&Bound<'_, PyAny>>) -> PyResult<Py<PyAny>> {
+    #[pyo3(signature = (dados, ancora=None, *, r#loop=false), text_signature = "(dados, ancora=None, *, loop=False)")]
+    fn verificar_cadeia(py: Python<'_>, dados: &Bound<'_, PyAny>, ancora: Option<&Bound<'_, PyAny>>,
+                        r#loop: bool) -> PyResult<Py<PyAny>> {
         let d = bytes_arg(dados, "dados")?;
         let a = ancora_arg(ancora);
-        let v = protegido(|| Ok(crate::cadeia::verificar_cadeia(&d, &a)))?;
+        let verificar = if r#loop { crate::cadeia::verificar_cadeia_loop } else { crate::cadeia::verificar_cadeia };
+        let v = protegido(|| Ok(verificar(&d, &a)))?;
         py_de(py, &v.para_valor())
     }
 
@@ -599,6 +601,23 @@ mod ligacao {
         out.set_item("linha", PyBytes::new(py, &linha))?;
         out.set_item("ancora", an)?;
         Ok(out)
+    }
+
+    #[pyfunction]
+    #[pyo3(text_signature = "(dados, observado)")]
+    fn preparar_revisao(py: Python<'_>, dados: &Bound<'_, PyAny>, observado: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+        let d = bytes_arg(dados, "dados")?;
+        let o = json_arg(observado)?;
+        py_de(py, &protegido(|| crate::cadeia::preparar_revisao(&d, &o))?)
+    }
+
+    #[pyfunction]
+    #[pyo3(text_signature = "(inicio, papel)")]
+    fn regua_revisao<'py>(py: Python<'py>, inicio: &Bound<'_, PyAny>, papel: &Bound<'_, PyAny>) -> PyResult<Bound<'py, PyBytes>> {
+        let inicio = json_arg(inicio)?;
+        let papel = str_arg(papel, "papel")?;
+        let dados = protegido(|| crate::cadeia::regua_revisao(&inicio, &papel))?;
+        Ok(PyBytes::new(py, &dados))
     }
 
     // ---------------------------------------------------------------- módulo
@@ -636,6 +655,8 @@ mod ligacao {
         m.add_function(wrap_pyfunction!(verificar_cadeia, m)?)?;
         m.add_function(wrap_pyfunction!(eventos_cadeia, m)?)?;
         m.add_function(wrap_pyfunction!(proxima_linha, m)?)?;
+        m.add_function(wrap_pyfunction!(preparar_revisao, m)?)?;
+        m.add_function(wrap_pyfunction!(regua_revisao, m)?)?;
         Ok(())
     }
 }

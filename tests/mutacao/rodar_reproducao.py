@@ -61,7 +61,7 @@ MUTANTES = {
         outras_trocas=(('from . import _core\n', 'from . import _core, arquivos\n'),),
     ),
     "copia-com-profundidade-um": Mutante(
-        "executor.py", 'Path(temporario) / "execucao" / "pastas" / "candidato"',
+        "executor.py", 'Path(temporario) / "execucao/pastas/candidato"',
         'Path(temporario) / "candidato"',
     ),
     "ambiente-fora-da-raiz": Mutante(
@@ -98,7 +98,11 @@ MUTANTES = {
         '    if resultados[1]["veredito"] == "FAIL":\n'
         '        resultados[1] = resultados[0]\n' + PIOR,
     ),
-    "herdar-semente": Mutante("fluxo.py", '    ambiente.pop("PYTHONHASHSEED", None)\n', ''),
+    "herdar-semente": Mutante(
+        "fluxo.py", 'copia, antes, documento, ambiente=ambiente_instrumentos(),',
+        'copia, antes, documento, ambiente=os.environ,',
+        outras_trocas=(('from pathlib import Path\n', 'import os\nfrom pathlib import Path\n'),),
+    ),
     "herdar-diretorios": Mutante("executor.py", PASTAS, ''),
     "reusar-ambiente": Mutante(
         "executor.py", PASTAS,
@@ -108,9 +112,9 @@ MUTANTES = {
         '                ambiente[nome] = _compartilhadas[nome].name\n',
         outras_trocas=(('_PASTAS = ', '_compartilhadas = {}\n_PASTAS = '),),
     ),
-    # O executor também define a variável, antes de iniciar cada instrumento.
+    # O executor define a variável antes de iniciar cada instrumento.
     "sem-variavel-bytecode-no-fluxo": Mutante(
-        "fluxo.py", 'dict(os.environ, PYTHONDONTWRITEBYTECODE="1")', 'dict(os.environ)', bloqueante=False,
+        "executor.py", ', PYTHONDONTWRITEBYTECODE="1")', ')', bloqueante=False,
     ),
     "j-n3-retorna-pior": Mutante(
         "fluxo.py", 'return preliminar, "J-N3: resultados canônicos', 'return pior, "J-N3: resultados canônicos',

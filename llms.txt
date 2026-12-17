@@ -2,6 +2,8 @@
 
 > Na resposta, você DEVE começar pela linha 1. Formato pedido só sob `Anexo (formato pedido):`.
 
+Um PASS só sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
+
 ## Template de resposta obrigatório
 
 Exemplo só do modo A:
@@ -53,7 +55,7 @@ python3 -m venv .venv && .venv/bin/pip install git+https://github.com/XAKCN/Jim
 
 Com rede e sem `rustc >= 1.85`, maturin baixa Rust.
 
-Entregue fecho de `.jim/`, versão dos arquivos e comandos. Verificador roda em outro ambiente.
+Entregue fecho de `.jim/`, versão dos arquivos e comandos.
 
 ```sh
 jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir --contrato-sha256 "$hash_contrato" --ancora "$ancora_fecho"
@@ -62,16 +64,15 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 Por padrão, `jim provar` lê `RAIZ/jim.json`.
 Use `--fecho` novo por rodada e o mesmo no `verificar`. O padrão sobrescreve.
 Use hashes do contrato e do fecho externos ao agente. PASS exige `jim verificar --reproduzir` e 2 reproduções idênticas em cópias e ambientes separados. Veredito só para o contrato. Cópias não são sandbox. Revise os instrumentos.
-sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
 
 ## Papéis
 
-- **Agente.** Busca prova, verifica e usa o atrito para buscar controvérsias, melhorar tarefa e trabalho e repetir `jim provar` em A. Não aprova. Trocar critério no loop não dá PASS.
-- **Juiz paralelo.** Fiscaliza, audita e refuta com evidência própria, crítica isolada e controle negativo. Não aprova. Registre sua ausência.
-- **Verificador.** Fixa o SHA-256 do contrato de confiança antes do ciclo 1. Em A, roda `jim verificar --reproduzir` fora do agente com esse hash e a âncora e registra o veredito da CLI.
+- **Agente.** Com `jim loop`, constrói e recebe críticas. No fluxo manual (A/B), busca prova, checa e separa alegações julgáveis. Trocar critério no loop não dá PASS.
+- **Juiz paralelo.** Em A, revisa às cegas via `jim loop`. Em B, audita à parte. Não aprova. Registre sua ausência.
+- **Verificador.** Verificador roda em outro ambiente. Fixa SHA-256 do contrato de confiança antes do ciclo 1. Em A, roda `jim verificar --reproduzir` fora do agente com hash e âncora. Anota o veredito da CLI.
 - **Avaliador.** Avalia o registro da reprodução. Reavalie se mudar, mesmo com ciclo, contrato e fecho iguais.
 
-Em A, vincule o registro da reprodução, a auditoria do juiz e a avaliação ao mesmo `(ciclo, hash do contrato, hash do fecho)`. Esses registros orientam o loop. FAIL válido prevalece. Com avaliação desfavorável ou inconclusiva, volte às evidências. Novo fecho invalida os três.
+Em A, vincule a reprodução externa e a avaliação a `(ciclo, hash do contrato, hash do fecho)`. Se o fecho mudar, ambas caducam. FAIL válido prevalece. Consulte as críticas na cadeia de `jim loop` pelo hash do fecho.
 
 ## Evidência web em B
 
@@ -82,11 +83,11 @@ Em B, valores distintos entre fontes para a mesma grandeza exigem `DIVERGÊNCIA`
 
 ## Parada
 
+Com `jim loop`, siga o [contrato] (§3 e C0-13).
+No fluxo manual (A/B), volte às evidências após avaliação desfavorável ou inconclusiva.
 Só inicie outra rodada se indicar qual teste inédito e viável pode trazer evidência nova, para qual critério do contrato e qual lacuna. Confirmar resultado com esse teste também é evidência nova.
-
-Pare se a lacuna do contrato não admite evidência nova (instrumento inoperante, dado inalcançável ou mera repetição da evidência já testada). O primeiro FAIL do critério encerra na hora, salvo rejeição esperada da versão quebrada no controle negativo.
-
-Em paralelo, até 1 agente, 1 juiz, 1 verificador e 1 avaliador.
+Pare se a lacuna não admite evidência nova. O primeiro FAIL do critério encerra na hora, salvo a rejeição esperada no controle negativo.
+Em paralelo, até 1 agente, 3 juízes com personas distintas, 1 verificador e 1 avaliador.
 
 ## Controle negativo
 
@@ -139,7 +140,7 @@ print(json.dumps({"dobro": valor * 2}))
 
 ## Vereditos e códigos de saída
 
-Para `jim provar` e `jim verificar`. Saída 0 de `--help`, `--version` ou `jim cadeia verificar` (mesmo sem reprodução) nunca dá PASS.
+Para `jim provar` e `jim verificar`. Saída 0 de `--help`, `--version` ou `jim cadeia verificar` nunca dá PASS.
 
 | Código | Veredito | Quando |
 |---|---|---|

@@ -5,6 +5,7 @@ from contextlib import suppress
 import os
 import re
 import select
+import signal
 import sys
 from pathlib import Path
 
@@ -30,8 +31,10 @@ class ErroControleNegativo(ErroUso):
 
 class Parser(argparse.ArgumentParser):
     def __init__(self, *args, **kwargs):
+        loop = kwargs.pop("loop", False)
         super().__init__(*args, add_help=False, **kwargs)
-        self.add_argument("-h", "--help", action="help", help="Mostra esta ajuda e sai.")
+        ajuda = {"action": AjudaLoop, "nargs": 0} if loop else {"action": "help"}
+        self.add_argument("-h", "--help", **ajuda, help="Mostra esta ajuda e sai.")
 
     def error(self, message):
         raise ErroUso(f"J-CLI: {message}")
@@ -49,6 +52,28 @@ def ler_sha256(texto):
     if re.fullmatch(r"[0-9a-f]{64}", texto) is None:
         raise argparse.ArgumentTypeError("SHA-256 deve ter 64 dígitos hexadecimais minúsculos")
     return texto
+
+
+class AjudaLoop(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        with open(sys.stdout.fileno(), "w", encoding=sys.stdout.encoding,
+                  errors=sys.stdout.errors, closefd=False) as saida:
+            parser.print_help(saida)
+        parser.exit(_ERRO)
+
+
+def positivo(texto):
+    digitos = texto.lstrip("0")
+    if re.fullmatch(r"[0-9]{1,16}", digitos) and 1 <= int(digitos) < 1 << 53:
+        return int(digitos)
+    raise argparse.ArgumentTypeError("esperado um inteiro positivo")
+
+
+def ler_controle(texto):
+    criterio, separador, indice = texto.rpartition(":")
+    if criterio and separador:
+        return criterio, positivo(indice)
+    raise argparse.ArgumentTypeError("controle deve ter o formato CRITÉRIO:ÍNDICE")
 
 
 def parser_cli():
@@ -75,6 +100,14 @@ def parser_cli():
                            help="SHA-256 esperado do contrato, obtido fora do candidato.")
     verificar.add_argument("--reproduzir", action="store_true",
                            help="Reexecuta os instrumentos duas vezes. Exige --contrato-sha256 e --ancora.")
+    loop = comandos.add_parser("loop", loop=True, help="Constrói, prova e revisa em rodadas.")
+    for opcao in ("agentes", "meta", "contrato"):
+        loop.add_argument(f"--{opcao}", type=Path, required=True)
+    loop.add_argument("--contrato-sha256", type=ler_sha256, required=True)
+    loop.add_argument("--controle", type=ler_controle)
+    loop.add_argument("--raiz", type=Path, default=Path("."))
+    loop.add_argument("--saida", type=Path)
+    loop.add_argument("--orcamento-rodadas", type=positivo)
     ajuda_cadeia = "Opera sobre a cadeia de registros."
     cadeia = comandos.add_parser("cadeia", help=ajuda_cadeia, description=ajuda_cadeia)
     subcomandos = cadeia.add_subparsers(required=True)
@@ -83,6 +116,7 @@ def parser_cli():
     conferir.add_argument("arquivo", metavar="ARQ", type=Path, help="Arquivo JSONL da cadeia.")
     conferir.add_argument("--ancora", metavar="N:HEX", type=ler_ancora,
                           help="Número e hash esperados da cabeça da cadeia.")
+    conferir.add_argument("--loop", action="store_true", help="Exige gênese e revisão terminal do loop.")
     return parser
 
 
@@ -200,7 +234,7 @@ def detalhar_contrato_rejeitado(erro, documento, caminhos):
 
 def executar(args):
     if args.comando == "cadeia":
-        resultado = registro.verificar(args.arquivo, args.ancora)
+        resultado = registro.verificar(args.arquivo, args.ancora, loop=args.loop)
         if not resultado["integra"] or resultado["ancorada"] is False:
             codigo = 1
         else:
@@ -213,6 +247,9 @@ def executar(args):
         raise ErroUso(f"J-CLI: diretório de --raiz não encontrado: {str(args.raiz.absolute())!r}") from None
     if not raiz.is_dir():
         raise ErroUso(f"J-CLI: --raiz não é um diretório: {str(raiz)!r}")
+    if args.comando == "loop":
+        resultado = executar_loop(args, raiz)
+        return resultado, _SEM_REPRODUCAO[resultado["veredito"]], None
     # A releitura das entradas deve observar também uma troca de symlink.
     contrato = (args.contrato or raiz / "jim.json").absolute()
     fecho = args.fecho or raiz / ".jim" / "fecho.json"
@@ -234,6 +271,36 @@ def executar(args):
     return resultado, codigos[resultado["veredito"]], motivo
 
 
+def executar_loop(args, raiz):
+    sinal_recebido = None
+
+    def interromper(sinal, _quadro):
+        nonlocal sinal_recebido
+        # Um segundo sinal não deve interromper o recolhimento em curso.
+        if sinal_recebido is None:
+            sinal_recebido = sinal
+            raise KeyboardInterrupt
+
+    sinais = (getattr(signal, nome) for nome in ("SIGTERM", "SIGHUP") if hasattr(signal, nome))
+    anteriores = {}
+    try:
+        for sinal in sinais:
+            anterior = signal.getsignal(sinal)
+            if anterior == signal.SIG_IGN:
+                continue
+            anteriores[sinal] = anterior
+            signal.signal(sinal, interromper)
+        return fluxo.loop(args, raiz)
+    except KeyboardInterrupt:
+        if sinal_recebido is not None:
+            imprimir_detalhes((f"J-L3: jim loop interrompido por {signal.Signals(sinal_recebido).name}",))
+            raise SystemExit(_ERRO) from None
+        raise
+    finally:
+        for sinal, anterior in anteriores.items():
+            signal.signal(sinal, anterior)
+
+
 def diagnosticar(mensagem):
     if sys.stderr is None:
         return
@@ -242,6 +309,9 @@ def diagnosticar(mensagem):
 
 def main(argv=None) -> int:
     try:
+        # SIG_IGN faz o sistema descartar o status de saída dos filhos.
+        if hasattr(signal, "SIGCHLD"):
+            signal.signal(signal.SIGCHLD, signal.SIG_DFL)
         args = parser_cli().parse_args(argv)
         resultado, codigo, motivo = executar(args)
         linha = _core.json_canonico(resultado) + b"\n" if resultado is not None else None

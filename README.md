@@ -5,8 +5,55 @@ LLM: leia https://raw.githubusercontent.com/XAKCN/Jim/main/llms.txt
 ![Banner do Jim](docs/img/banner.png)
 
 Use o Jim para exigir que uma afirmação de agente seja reproduzida fora dele, contra um
-contrato com critérios, instrumentos Python e saídas esperadas. O
-[CONTRATO.md](CONTRATO.md) define o escopo, a CLI e os vereditos.
+contrato com critérios, instrumentos Python e saídas esperadas. Três artigos dão origem ao
+protocolo do Jim.
+
+- [Gauntlet Loop](https://somethingbig.ai/gauntlet-loop)
+- [Use Your Subagents as Judges](https://somethingbig.ai/use-your-subagents-as-judges)
+- [Make Your Work AI-Legible](https://somethingbig.ai/make-your-work-ai-legible)
+
+O `jim loop` orquestra o construtor e os juízes cegos. A cadeia de hashes em Rust vincula
+as rodadas aos seus fechos e às revisões. O gate e a verificação conferem a evidência e os
+controles negativos. PASS exige reprodução fora do agente. Os testes diferenciais conferem
+a semântica do núcleo e os testes de mutação exercitam a capacidade da suíte de detectar
+regressões. O [CONTRATO.md](CONTRATO.md) define o escopo, a CLI e os vereditos.
+
+## Construção e revisão com `jim loop`
+
+```sh
+jim loop --agentes jim-agentes.json --meta meta.txt --contrato jim.json \
+  --contrato-sha256 "$hash_contrato" --orcamento-rodadas 4
+```
+
+Exemplo de `jim-agentes.json` com adaptadores locais de sessão nova para Codex, Claude e agy.
+
+```json
+{
+  "esquema": "jim-agentes/1",
+  "construtor": {"perfil": "codex", "argv": ["/opt/jim/codex", "{entrada}"], "env": ["HOME", "PATH"], "prazo_s": 900},
+  "juizes": [
+    {"perfil": "claude", "papel": "cético", "argv": ["/opt/jim/claude", "{entrada}", "{saida}"], "env": ["HOME", "PATH"], "prazo_s": 300},
+    {"perfil": "agy", "papel": "auditor", "argv": ["/opt/jim/agy", "{entrada}", "{saida}"], "env": ["HOME", "PATH"], "prazo_s": 300}
+  ]
+}
+```
+
+O `argv` exige `{entrada}` e, no juiz, também `{saida}`. A allowlist `env` passa valores do
+Jim por nome. O juiz roda em processo novo com `HOME` privado por padrão. Se a allowlist
+passar `HOME`, o adaptador deve abrir sessão nova. Cópias não são sandbox e caminhos
+compartilhados continuam acessíveis. Veja o [contrato do adaptador](CONTRATO.md#3-cli-comportamento-externo)
+e os [limites do loop](CONTRATO.md#8-emendas).
+
+A cadeia e os fechos ficam em `--saida` ou `.jim/loop/<id>`. Dentro da raiz, `--saida` deve
+ficar em `.jim/`. Use `jim cadeia verificar ARQ --loop` para exigir uma cadeia de loop completa.
+
+`jim loop` sai só com 1 (FAIL), 2 (UNKNOWN), 3 (UNPROVEN) ou 4 (erro ou ajuda), nunca com 0.
+Para a reprodução externa, fora do agente, use `saida`, `rodada` (N) e `fecho_sha256` da linha JSON final.
+
+```sh
+jim verificar --raiz <saida>/rodadas/<N>/artefato --contrato <contrato de confiança> \
+  --contrato-sha256 HEX --fecho <saida>/rodadas/<N>/fecho.json --ancora <fecho_sha256> --reproduzir
+```
 
 ## Instalação
 
@@ -63,10 +110,9 @@ A CLI não valida quem operou cada papel definido no [llms.txt](llms.txt).
 `_core.verificar_fecho` confia nas observações recebidas; só vale o PASS de `jim verificar --reproduzir` rodado por quem verifica.
 
 Cada critério e cada controle negativo rodam em cópias próprias, com pastas descartáveis para
-`TMPDIR`, `HOME`, `XDG_CACHE_HOME` e `XDG_CONFIG_HOME`. Caminhos absolutos fora delas continuam
-compartilhados. Se um critério altera ou apaga um arquivo do inventário, o Jim guarda o primeiro
-inventário divergente para o núcleo conferir. Uma alteração desfeita pelo próprio instrumento
-antes de terminar pode passar despercebida.
+`TMPDIR`, `HOME`, `XDG_CACHE_HOME` e `XDG_CONFIG_HOME`. Se um critério altera ou apaga um arquivo
+do inventário, o Jim guarda o primeiro inventário divergente para o núcleo conferir. Uma alteração
+desfeita pelo próprio instrumento antes de terminar pode passar despercebida.
 
 ## Contribuição
 

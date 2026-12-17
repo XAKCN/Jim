@@ -39,14 +39,15 @@ def caminho_trava(caminho):
 
 
 @contextmanager
-def preparar_evento(caminho, evento):
+def preparar_evento(caminho, evento, ancora=None):
     caminho.parent.mkdir(parents=True, exist_ok=True)
     with bloquear(caminho_trava(caminho)):
         dados = ler(caminho)
-        proxima = _core.proxima_linha(dados, evento)
+        proxima = (_core.proxima_linha(dados, evento) if ancora is None
+                   else _core.proxima_linha(dados, evento, ancora))
         yield proxima["ancora"]
         gravar_atomico(caminho, dados + proxima["linha"])
 
 
-def verificar(caminho, ancora):
-    return _core.verificar_cadeia(ler(caminho, aceitar_ausente=False), ancora)
+def verificar(caminho, ancora, *, loop=False):
+    return _core.verificar_cadeia(ler(caminho, aceitar_ausente=False), ancora, loop=loop)

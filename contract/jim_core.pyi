@@ -276,10 +276,11 @@ def hash_linha(texto: str) -> str:
     """cadeia.hash_linha: SHA-256 hex dos bytes UTF-8 de `texto`."""
 
 
-def verificar_cadeia(dados: bytes, ancora: Optional[Json] = None) -> VerificacaoCadeia:
+def verificar_cadeia(dados: bytes, ancora: Optional[Json] = None, *, loop: bool = False) -> VerificacaoCadeia:
     """cadeia.verificar sobre os bytes do arquivo (§6.2). Arquivo inexistente:
     quem chama passa b"". Nunca levanta por conteúdo de `dados` ou `ancora`
-    (âncora fora de J-D conta como malformada); só por G2 no tipo de `dados`."""
+    (âncora fora de J-D conta como malformada); só por G2 no tipo de `dados`.
+    Com `loop=True`, exige gênese jim-loop/1 e revisão terminal (§6.5)."""
 
 
 def eventos_cadeia(dados: bytes, ancora: Json) -> List[Dict[str, Json]]:
@@ -290,4 +291,14 @@ def eventos_cadeia(dados: bytes, ancora: Json) -> List[Dict[str, Json]]:
 def proxima_linha(dados: bytes, evento: Json, ancora: Optional[Json] = None) -> LinhaCadeia:
     """cadeia.acrescentar sem I/O (§6.4): devolve a linha a gravar e a nova
     âncora; recusa (EntradaInvalida) cadeia quebrada ou que não confere com
-    a âncora dada. Quem chama grava `linha` com append atômico."""
+    a âncora dada. No loop (§6.5), a âncora é obrigatória. Quem chama grava
+    `linha` com append atômico."""
+
+
+def preparar_revisao(dados: bytes, observado: Json) -> Dict[str, Json]:
+    """Deriva a revisão de um prefixo até o fecho e da lista de juízes observados (§6.5)."""
+    ...
+
+
+def regua_revisao(inicio: Json, papel: str) -> bytes:
+    """Projeta a régua da gênese para o papel dado, em JSON canônico com LF (§6.5)."""
