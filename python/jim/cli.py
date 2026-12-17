@@ -272,23 +272,28 @@ def executar(args):
 
 
 def executar_loop(args, raiz):
-    interrompido = False
+    sinal_recebido = None
 
-    def interromper(_sinal, _quadro):
-        nonlocal interrompido
+    def interromper(sinal, _quadro):
+        nonlocal sinal_recebido
         # Um segundo sinal não deve interromper o recolhimento em curso.
-        if not interrompido:
-            interrompido = True
+        if sinal_recebido is None:
+            sinal_recebido = sinal
             raise KeyboardInterrupt
 
     sinais = (getattr(signal, nome) for nome in ("SIGTERM", "SIGHUP") if hasattr(signal, nome))
-    anteriores = {sinal: signal.getsignal(sinal) for sinal in sinais}
+    anteriores = {}
     try:
-        for sinal in anteriores:
+        for sinal in sinais:
+            anterior = signal.getsignal(sinal)
+            if anterior == signal.SIG_IGN:
+                continue
+            anteriores[sinal] = anterior
             signal.signal(sinal, interromper)
         return fluxo.loop(args, raiz)
     except KeyboardInterrupt:
-        if interrompido:
+        if sinal_recebido is not None:
+            diagnosticar(f"J-L3: jim loop interrompido por {signal.Signals(sinal_recebido).name}")
             raise SystemExit(_ERRO) from None
         raise
     finally:

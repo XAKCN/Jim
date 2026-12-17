@@ -398,7 +398,41 @@ if valor == 2:
 
                 with patch.dict(os.environ, {"JIM_SINAL": str(sinal)}), \
                         patch(f"{__name__}.chamar", interromper):
-                    self.rodar("descendente", env=("JIM_SINAL",), prazo=30, codigo=4)
+                    processo = self.rodar("descendente", env=("JIM_SINAL",), prazo=30, codigo=4)
+                self.assertEqual(processo.stderr, f"J-L3: jim loop interrompido por {interrupcao.name}\n")
+
+    @unittest.skipUnless(hasattr(signal, "SIGHUP"), "exige SIGHUP")
+    def test_b6_1_nohup_preserva_sighup_ignorado(self):
+        iniciar_com_sighup_ignorado = (
+            "import os, signal, sys\n"
+            "signal.signal(signal.SIGHUP, signal.SIG_IGN)\n"
+            "os.execv(sys.executable, [sys.executable, '-B', '-m', 'jim.cli', *sys.argv[1:]])"
+        )
+        with TemporaryDirectory() as pasta:
+            sinal = Path(pasta) / "escreveu"
+            arquivo_pids = sinal.with_suffix(".pid")
+
+            def enviar_sighup(*args, raiz):
+                with subprocess.Popen([sys.executable, "-B", "-c", iniciar_com_sighup_ignorado, *args], cwd=raiz,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8") as processo:
+                    try:
+                        limite = monotonic() + 5
+                        while not arquivo_pids.exists() and processo.poll() is None and monotonic() < limite:
+                            sleep(0.01)
+                        self.assertTrue(arquivo_pids.exists(), "stub não iniciou seus processos")
+                        self.assertIsNone(processo.poll(), "loop terminou antes do SIGHUP")
+                        processo.send_signal(signal.SIGHUP)
+                        stdout, stderr = processo.communicate(timeout=10)
+                    finally:
+                        if processo.poll() is None:
+                            processo.kill()
+                return subprocess.CompletedProcess(processo.args, processo.returncode, stdout, stderr)
+
+            with patch.dict(os.environ, {"JIM_SINAL": str(sinal)}), \
+                    patch(f"{__name__}.chamar", enviar_sighup):
+                fim, eventos, _ = self.rodar("descendente", env=("JIM_SINAL",), prazo=30, codigo=3)
+        self.assertEqual(fim["veredito"], "UNPROVEN")
+        self.assertEqual([evento["tipo"] for evento in eventos], ["loop", "fecho", "revisao"])
 
     def test_cadeia_verificar_loop_exige_genese_e_revisao_terminal(self):
         fim, (inicio, *_), dados = self.rodar("melhora", "melhora", codigo=3)
