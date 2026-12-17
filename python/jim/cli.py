@@ -293,7 +293,7 @@ def executar_loop(args, raiz):
         return fluxo.loop(args, raiz)
     except KeyboardInterrupt:
         if sinal_recebido is not None:
-            diagnosticar(f"J-L3: jim loop interrompido por {signal.Signals(sinal_recebido).name}")
+            imprimir_detalhes((f"J-L3: jim loop interrompido por {signal.Signals(sinal_recebido).name}",))
             raise SystemExit(_ERRO) from None
         raise
     finally:

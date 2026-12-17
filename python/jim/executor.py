@@ -12,12 +12,15 @@ from . import _core
 from .arquivos import ErroArquivos, caminho_regular, inventariar_restantes
 
 _PASTAS = ("TMPDIR", "HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME")
+_AMBIENTE_INSTRUMENTOS = (
+    "PATH", "LANG", "LC_ALL", "LC_CTYPE", "LC_COLLATE", "LC_MESSAGES",
+    "LC_MONETARY", "LC_NUMERIC", "LC_TIME",
+)
 
 
 def ambiente_instrumentos():
-    """Seleciona as variáveis do chamador usadas nas execuções manuais."""
-    return {nome: valor for nome, valor in os.environ.items()
-            if nome in ("PATH", "LANG") or nome.startswith("LC_")}
+    """Seleciona PATH e as variáveis de locale permitidas nas sondas."""
+    return {nome: os.environ[nome] for nome in _AMBIENTE_INSTRUMENTOS if nome in os.environ}
 
 
 def _criar_pastas(pasta, modo):
@@ -58,7 +61,7 @@ def executar(copia, comando, timeout_s, ambiente=None):
     instrumento = comando[0]
     if instrumento.startswith("-") or caminho_regular(copia, instrumento) is None:
         raise ErroArquivos(f"R-3.13: instrumento indisponível na cópia: {instrumento!r}")
-    ambiente = dict(os.environ if ambiente is None else ambiente, PYTHONDONTWRITEBYTECODE="1")
+    ambiente = dict(ambiente_instrumentos() if ambiente is None else ambiente, PYTHONDONTWRITEBYTECODE="1")
     try:
         # Cada controle e cada execução principal têm seus próprios caches.
         with ExitStack() as pastas:

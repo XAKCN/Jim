@@ -99,8 +99,9 @@ MUTANTES = {
         '        resultados[1] = resultados[0]\n' + PIOR,
     ),
     "herdar-semente": Mutante(
-        "fluxo.py", 'executar_criterios(copia, antes, documento, ambiente=ambiente_instrumentos())',
-        'executar_criterios(copia, antes, documento, ambiente=None)',
+        "fluxo.py", 'copia, antes, documento, ambiente=ambiente_instrumentos(),',
+        'copia, antes, documento, ambiente=os.environ,',
+        outras_trocas=(('from pathlib import Path\n', 'import os\nfrom pathlib import Path\n'),),
     ),
     "herdar-diretorios": Mutante("executor.py", PASTAS, ''),
     "reusar-ambiente": Mutante(

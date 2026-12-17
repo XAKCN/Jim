@@ -8,12 +8,21 @@ import subprocess
 import sys
 from time import monotonic, sleep
 from tempfile import TemporaryDirectory
+from textwrap import dedent
 import unittest
 from unittest.mock import patch
 
 from jim import _core, agentes
 from tests.candidato import CONTRATO, SONDA, preparar
 from tests.test_cli import chamar
+
+
+INICIAR_COM_SINAIS_PADRAO = (
+    "import os, signal, sys\n"
+    "signal.signal(signal.SIGTERM, signal.SIG_DFL)\n"
+    "signal.signal(signal.SIGHUP, signal.SIG_DFL)\n"
+    "os.execv(sys.executable, [sys.executable, '-B', '-m', 'jim.cli', *sys.argv[1:]])"
+)
 
 
 class LoopTest(unittest.TestCase):
@@ -379,7 +388,7 @@ if valor == 2:
                 arquivo_pids = sinal.with_suffix(".pid")
 
                 def interromper(*args, raiz):
-                    with subprocess.Popen([sys.executable, "-B", "-m", "jim.cli", *args], cwd=raiz,
+                    with subprocess.Popen([sys.executable, "-B", "-c", INICIAR_COM_SINAIS_PADRAO, *args], cwd=raiz,
                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                           encoding="utf-8") as processo:
                         try:
@@ -400,6 +409,128 @@ if valor == 2:
                         patch(f"{__name__}.chamar", interromper):
                     processo = self.rodar("descendente", env=("JIM_SINAL",), prazo=30, codigo=4)
                 self.assertEqual(processo.stderr, f"J-L3: jim loop interrompido por {interrupcao.name}\n")
+
+    def rodar_sonda_nos_tres_comandos(self, sonda):
+        preparar_candidato = preparar
+
+        def preparar_sonda(raiz, contrato):
+            criterio = contrato["criterios"]["dobro"]
+            # O gate avalia o dobro. A reprodução também compara os campos de ambiente.
+            del criterio["esperado"]
+            criterio["regra"] = "todos_aprovados"
+            preparar_candidato(raiz, contrato, sonda)
+
+        with patch(f"{__name__}.preparar", preparar_sonda):
+            fim, _, _ = self.rodar(codigo=3)
+        saida = Path(fim["saida"])
+        rodada = saida / "rodadas/1"
+        artefato = rodada / "artefato"
+        fecho_loop = rodada / "fecho.json"
+        confiavel = saida.parents[1] / "jim.json"
+        verificar = chamar("verificar", "--fecho", str(fecho_loop), "--contrato", str(confiavel),
+                           "--contrato-sha256", _core.sha256_hex(confiavel.read_bytes()),
+                           "--ancora", fim["fecho_sha256"], "--reproduzir", raiz=artefato)
+        with self.subTest(comando="verificar"):
+            self.assertEqual(verificar.returncode, 0, verificar.stderr)
+            self.assertEqual(_core.json_estrito(verificar.stdout.encode())["veredito"], "PASS")
+            self.assertNotIn("J-P4", verificar.stdout + verificar.stderr)
+
+        provar = chamar("provar", "--contrato", ".jim/contrato.json", raiz=artefato)
+        with self.subTest(comando="provar"):
+            self.assertEqual(provar.returncode, 3, provar.stderr)
+        return {"loop": fecho_loop, "provar": artefato / ".jim/fecho.json"}
+
+    def test_b6_3_path_coerente_em_loop_provar_e_verificar(self):
+        with TemporaryDirectory() as pasta:
+            python = Path(pasta) / "python3"
+            python.symlink_to(sys.executable)
+            sonda = dedent('''\
+                import json
+                from pathlib import Path
+                import shutil
+
+                valor = int(Path("valor.txt").read_text())
+                print(json.dumps({"casos": 1, "aprovados": int(valor * 2 == 4),
+                                  "falhas": [] if valor * 2 == 4 else ["dobro diferente de 4"],
+                                  "python3": shutil.which("python3")}))
+                ''')
+            with patch.dict(os.environ, {"PATH": pasta}):
+                fechos = self.rodar_sonda_nos_tres_comandos(sonda)
+            for comando, fecho in fechos.items():
+                with self.subTest(comando=comando):
+                    principal, = _core.json_estrito(fecho.read_bytes())["execucoes"]
+                    controle, = principal["controles_negativos"]
+                    for execucao in (principal, controle):
+                        self.assertEqual(_core.json_estrito(execucao["stdout"].encode())["python3"], str(python))
+
+    def test_b6_3_lc_segredo_nao_chega_as_sondas(self):
+        with TemporaryDirectory() as pasta:
+            rastro = Path(pasta) / "streams.jsonl"
+            sonda = dedent(f'''\
+                import json
+                import os
+                from pathlib import Path
+                import sys
+
+                valor = int(Path("valor.txt").read_text())
+                segredo = os.getenv("LC_SEGREDO")
+                stdout = json.dumps({{"casos": 1, "aprovados": int(valor * 2 == 4),
+                                     "falhas": [] if valor * 2 == 4 else ["dobro diferente de 4"],
+                                     "segredo": segredo}}) + "\\n"
+                stderr = segredo + "\\n" if segredo is not None and valor == 2 else ""
+                sys.stdout.write(stdout)
+                sys.stderr.write(stderr)
+                with Path({str(rastro)!r}).open("a", encoding="utf-8") as arquivo:
+                    print(json.dumps([stdout, stderr]), file=arquivo)
+                ''')
+            with patch.dict(os.environ, {"LC_SEGREDO": "valor"}):
+                fechos = self.rodar_sonda_nos_tres_comandos(sonda)
+            for comando, fecho in fechos.items():
+                with self.subTest(comando=comando, origem="fecho"):
+                    principal, = _core.json_estrito(fecho.read_bytes())["execucoes"]
+                    controle, = principal["controles_negativos"]
+                    for execucao in (principal, controle):
+                        self.assertEqual(execucao["stderr"], "")
+                        self.assertIsNone(_core.json_estrito(execucao["stdout"].encode())["segredo"])
+
+            obs = rastro.read_bytes().splitlines()
+            self.assertEqual(len(obs), 8)
+            for comando, indice in (("loop", 0), ("verificar 1", 2), ("verificar 2", 4), ("provar", 6)):
+                with self.subTest(comando=comando, origem="streams"):
+                    for linha in obs[indice:indice + 2]:
+                        stdout, stderr = _core.json_estrito(linha)
+                        self.assertEqual(stderr, "")
+                        self.assertIsNone(_core.json_estrito(stdout.encode())["segredo"])
+
+    @unittest.skipUnless(Path("/dev/full").exists(), "exige /dev/full")
+    def test_b6_3_sigterm_com_stderr_indisponivel_sai_4(self):
+        with TemporaryDirectory() as pasta:
+            sinal = Path(pasta) / "escreveu"
+            arquivo_pids = sinal.with_suffix(".pid")
+
+            def interromper(*args, raiz):
+                with open("/dev/full", "wb") as stderr, \
+                        subprocess.Popen([sys.executable, "-B", "-c", INICIAR_COM_SINAIS_PADRAO, *args],
+                                         cwd=raiz, stdout=subprocess.PIPE, stderr=stderr,
+                                         encoding="utf-8") as processo:
+                    try:
+                        limite = monotonic() + 5
+                        while not arquivo_pids.exists() and processo.poll() is None and monotonic() < limite:
+                            sleep(0.01)
+                        self.assertTrue(arquivo_pids.exists(), "stub não iniciou seus processos")
+                        pids = list(map(int, arquivo_pids.read_text().split()))
+                        processo.send_signal(signal.SIGTERM)
+                        stdout, _ = processo.communicate(timeout=5)
+                    finally:
+                        if processo.poll() is None:
+                            processo.kill()
+                self.conferir_recolhimento(pids)
+                return subprocess.CompletedProcess(processo.args, processo.returncode, stdout, None)
+
+            with patch.dict(os.environ, {"JIM_SINAL": str(sinal)}), \
+                    patch(f"{__name__}.chamar", interromper):
+                processo = self.rodar("descendente", env=("JIM_SINAL",), prazo=30, codigo=4)
+            self.assertEqual(processo.stdout, "")
 
     @unittest.skipUnless(hasattr(signal, "SIGHUP"), "exige SIGHUP")
     def test_b6_1_nohup_preserva_sighup_ignorado(self):
