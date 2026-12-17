@@ -2,6 +2,8 @@
 
 > Na resposta, você DEVE começar pela linha 1. Formato pedido só sob `Anexo (formato pedido):`.
 
+Um PASS só sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
+
 ## Template de resposta obrigatório
 
 Exemplo só do modo A:
@@ -62,7 +64,6 @@ jim verificar --raiz exemplos/minimo --contrato CONFIANCA/jim.json --reproduzir 
 Por padrão, `jim provar` lê `RAIZ/jim.json`.
 Use `--fecho` novo por rodada e o mesmo no `verificar`. O padrão sobrescreve.
 Use hashes do contrato e do fecho externos ao agente. PASS exige `jim verificar --reproduzir` e 2 reproduções idênticas em cópias e ambientes separados. Veredito só para o contrato. Cópias não são sandbox. Revise os instrumentos.
-Um PASS só sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
 
 ## Papéis
 

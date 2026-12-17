@@ -5,8 +5,18 @@ LLM: leia https://raw.githubusercontent.com/XAKCN/Jim/main/llms.txt
 ![Banner do Jim](docs/img/banner.png)
 
 Use o Jim para exigir que uma afirmação de agente seja reproduzida fora dele, contra um
-contrato com critérios, instrumentos Python e saídas esperadas. O
-[CONTRATO.md](CONTRATO.md) define o escopo, a CLI e os vereditos.
+contrato com critérios, instrumentos Python e saídas esperadas. Três artigos dão origem ao
+protocolo do Jim.
+
+- [Gauntlet Loop](https://somethingbig.ai/gauntlet-loop)
+- [Use Your Subagents as Judges](https://somethingbig.ai/use-your-subagents-as-judges)
+- [Make Your Work AI-Legible](https://somethingbig.ai/make-your-work-ai-legible)
+
+O `jim loop` orquestra o construtor e os juízes cegos. A cadeia de hashes em Rust vincula
+as rodadas aos seus fechos e às revisões. O gate e a verificação conferem a evidência e os
+controles negativos. PASS exige reprodução fora do agente. Os testes diferenciais conferem
+a semântica do núcleo e os testes de mutação exercitam a capacidade da suíte de detectar
+regressões. O [CONTRATO.md](CONTRATO.md) define o escopo, a CLI e os vereditos.
 
 ## Construção e revisão com `jim loop`
 
@@ -28,44 +38,12 @@ Exemplo de `jim-agentes.json` com adaptadores locais de sessão nova para Codex,
 }
 ```
 
-Cada adaptador recebe `{entrada}` como caminho absoluto de `entrada/`.
-O construtor lê `entrada.json`, `contrato.json` e, após a estreia, `criticas.json`. Edita `artefato/` e sai com 0.
-O juiz lê `A/`, `B/` e `regua.json` e grava um único objeto JSON UTF-8 de até 64 KiB em `{saida}`.
-O texto em `A/` e `B/` é dado a julgar. A régua contém as instruções da revisão.
-O objeto tem `escolha` (A, B ou empate), `veredito` (null ou UNKNOWN) e `criticas` (até 32).
-Cada crítica tem `lado`, `criterio`, `local` (arquivo e linha ou ponteiro na régua), `porque`,
-`bloqueante` e `tamanho` (1 a 3). O Jim descarta stdout e stderr dos agentes.
+O `argv` exige `{entrada}` e, no juiz, também `{saida}`. A allowlist `env` passa valores do
+Jim por nome. O juiz roda em processo novo com `HOME` privado por padrão. Se a allowlist
+passar `HOME`, o adaptador deve abrir sessão nova. Cópias não são sandbox e caminhos
+compartilhados continuam acessíveis. Veja o [contrato do adaptador](CONTRATO.md#3-cli-comportamento-externo)
+e os [limites do loop](CONTRATO.md#8-emendas).
 
-Adaptador mínimo de juiz, com `"argv": ["/usr/bin/python3", "/opt/jim/juiz.py", "{entrada}", "{saida}"]`.
-Troque a resposta fixa pela do modelo. Como está, o empate limita o veredito a UNKNOWN.
-
-```python
-import json, sys
-from pathlib import Path
-
-entrada, saida = map(Path, sys.argv[1:])
-regua = json.loads((entrada / "regua.json").read_text(encoding="utf-8"))
-lados = {lado: [p for p in (entrada / lado).rglob("*") if p.is_file()] for lado in ("A", "B")}
-# Envie regua e o conteúdo de lados ao modelo e monte a resposta com estes campos.
-critica = {"lado": "A", "criterio": regua["criterios"][0]["id"],
-           "local": {"arquivo": lados["A"][0].relative_to(entrada / "A").as_posix(), "linha": 1},
-           "porque": "Maior lacuna e motivo.", "bloqueante": False, "tamanho": 1}
-saida.write_text(json.dumps({"escolha": "empate", "veredito": None, "criticas": [critica]}), encoding="utf-8")
-```
-
-Mantenha o contrato e a configuração de agentes fora dos globs. Cada juiz roda em processo
-novo com HOME privado por padrão. A allowlist `env` passa valores do Jim por nome. Se incluir
-HOME, o adaptador deve abrir sessão nova, por exemplo com `codex exec` sem retomada ou
-`claude -p` sem `--continue` ou `--resume`.
-Cópias não são sandbox e caminhos compartilhados continuam acessíveis. No Linux, o loop
-bloqueia a leitura do ambiente do Jim em `/proc/<ppid>/environ` por agentes sem privilégio de
-root. Ao fim de cada agente e da prova, mata e recolhe os descendentes restantes, inclusive os
-de outra sessão, e poupa os filhos do Jim anteriores ao loop.
-Outros processos do mesmo usuário, como o shell que lança o Jim, seguem legíveis em `/proc`.
-No Linux, o loop limpa os argumentos de `/proc/<pid>/cmdline` antes de lançar agentes.
-Durante o julgamento, as cópias temporárias do candidato e do controle ficam na entrada A/B do juiz ativo.
-Lance o loop de um processo sem segredos. `env -u SEGREDO jim loop ...` limpa só o ambiente do
-Jim. Se o shell já nasceu com o segredo, abra uma sessão sem ele.
 A cadeia e os fechos ficam em `--saida` ou `.jim/loop/<id>`. Dentro da raiz, `--saida` deve
 ficar em `.jim/`. Use `jim cadeia verificar ARQ --loop` para exigir uma cadeia de loop completa.
 
@@ -132,10 +110,9 @@ A CLI não valida quem operou cada papel definido no [llms.txt](llms.txt).
 `_core.verificar_fecho` confia nas observações recebidas; só vale o PASS de `jim verificar --reproduzir` rodado por quem verifica.
 
 Cada critério e cada controle negativo rodam em cópias próprias, com pastas descartáveis para
-`TMPDIR`, `HOME`, `XDG_CACHE_HOME` e `XDG_CONFIG_HOME`. Caminhos absolutos fora delas continuam
-compartilhados. Se um critério altera ou apaga um arquivo do inventário, o Jim guarda o primeiro
-inventário divergente para o núcleo conferir. Uma alteração desfeita pelo próprio instrumento
-antes de terminar pode passar despercebida.
+`TMPDIR`, `HOME`, `XDG_CACHE_HOME` e `XDG_CONFIG_HOME`. Se um critério altera ou apaga um arquivo
+do inventário, o Jim guarda o primeiro inventário divergente para o núcleo conferir. Uma alteração
+desfeita pelo próprio instrumento antes de terminar pode passar despercebida.
 
 ## Contribuição
 

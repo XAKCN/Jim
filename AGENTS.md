@@ -1,13 +1,13 @@
 # Agentes no Jim
 
+Um PASS só sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
+O agente não declara PASS, mesmo que veja saída 0; só vale a reprodução rodada fora dele.
+
 Em terminal, registre a evidência com `jim provar` conforme [llms.txt](llms.txt).
 Ao receber `gauntlet`, abra [llms.txt](llms.txt) e responda com o template dele.
 Sem `gauntlet` no pedido, o template não se aplica.
 
 ## Código
-
-Um PASS só sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
-O agente não declara PASS, mesmo que veja saída 0; só vale a reprodução rodada fora dele.
 
 - Siga [CONTRATO.md](CONTRATO.md) e os arquivos congelados em [contract/](contract/).
 - Para a divisão entre Python e Rust e o tratamento dos dados de decisão, siga as seções 2 e 5 do contrato.

@@ -1,8 +1,9 @@
 # CONTRATO — Jim 0.1.0 (sessão C0)
 
+Um PASS só sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
+
 Jim é uma cópia enxuta, em Rust + Python, do Gauntlet Loops `v5-alpha` (repositório privado;
 tag `v5-alpha`, commit `f761213`). Ideia central: **o loop obriga o agente a provar.**
-Um PASS só sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
 
 Documentos congelados por este contrato: este arquivo, `contract/jim_core.pyi` (interface),
 `contract/SEMANTICA.md` (semântica exata), `contract/DIFERENCIAL.md` (testes contra a v5-alpha),
@@ -128,6 +129,16 @@ bloqueantes de tamanho 3 com os motivos do gate, conforme a regra de nova rodada
 O loop publica a cadeia, os artefatos e fechos por rodada e uma âncora final. Sai com 1 (FAIL),
 2 (UNKNOWN), 3 (UNPROVEN) ou 4 (erro ou ajuda). A reprodução externa usa a âncora do fecho.
 
+No `argv`, `{entrada}` é o caminho absoluto de `entrada/`. O construtor lê `entrada.json`,
+`contrato.json` e, após a estreia, `criticas.json`. Edita `artefato/` e sai com 0.
+O juiz recebe os dados a julgar em `A/` e `B/` e as instruções em `regua.json`.
+O juiz grava um único objeto JSON UTF-8 de até 64 KiB em `{saida}`. Em um adaptador ligado a
+um modelo, preencha o objeto com a resposta do modelo. O objeto tem `escolha` (A, B ou empate),
+`veredito` (null ou UNKNOWN) e até 32 `criticas`, cada uma com `lado`, `criterio`, `local`
+(arquivo e linha ou ponteiro na régua), `porque`, `bloqueante` e `tamanho` (1 a 3).
+Empate limita o veredito do loop a UNKNOWN.
+O Jim descarta stdout e stderr dos agentes.
+
 **`jim cadeia verificar ARQ [--ancora N:HEX] [--loop]`** chama `verificar_cadeia`. Sai 0 se
 íntegra e ancorada, 3 se íntegra sem âncora e 1 nos demais casos. Com `--loop`, exige a gênese
 `jim-loop/1` e a revisão terminal. **`jim --version`** mostra `jim 0.1.0`.
@@ -181,7 +192,7 @@ exigido dos dois lados (ver C0-11).
 
 - Interface ou semântica só mudam por emenda numerada (C0-1, C0-2…) registrada em §8; `.pyi`
   e `SEMANTICA.md` mudam no mesmo commit da emenda.
-- Ambiguidade achada por quem implementa: registrar em `contract/QUESTOES.md` (pergunta, onde,
+- Ambiguidade achada por quem implementa: registrar em [§8](#8-emendas) (pergunta, onde,
   proposta) e seguir a leitura mais restritiva — a que não dá PASS — até a emenda.
 - Versão `0.1.0` igual em `Cargo.toml`, `pyproject.toml`, `jim.__version__` e `_core.VERSAO`.
 
@@ -226,6 +237,7 @@ exigido dos dois lados (ver C0-11).
 | C0-11 | 2026-12-15 | No passo 4 do §3, «idênticas» exige que as duas reproduções coincidam, incluindo `stdout` e `stderr` completos e excluindo `duracao_s`. No §4, numa reprodução que cobre o fecho, divergência do resultado ou do controle negativo é FAIL. Reprodução incompleta ou sem cobertura do fecho é UNPROVEN (J-P2/J-P3). Divergência entre as duas reproduções rebaixa o resultado a UNPROVEN (saída 3, J-N3) quando ambas conferem com o fecho e recebem PASS do núcleo. Hash externo do contrato divergente dá saída 3 sem JSON (J-N2). No §5, «não o stdout byte a byte» vale só para a comparação entre o fecho e a reprodução. No §2, a CLI pode apenas rebaixar o veredito do núcleo, nunca elevá-lo. A sinopse do §3 e A8 devem ser lidas com `--contrato-sha256 HEX` e `--ancora` para a reprodução que sai com 0. Os códigos de veredito do §3 valem para `jim provar` e `jim verificar`. `jim --version` e `jim cadeia verificar` também podem sair com 0 sem emitir PASS. |
 | C0-12 | 2026-12-16 | Histórico. Introduziu os papéis do Agente e do Juiz, o vínculo por fecho e o limite de três juízes no `llms.txt`. |
 | C0-13 | 2026-12-16 | Torna executável o ciclo de C0-12 via `jim loop`. Mantém C0-12 como histórico e C0-11 para PASS. Valida a régua no núcleo e preserva o leitor legado (§6.5). A revisão de manutenção segue `AGENTS.md`. |
+| C0-14 | 2026-12-16 | Revisão documental. §6 aponta o registro de ambiguidades para §8. O contrato detalhado dos adaptadores e as garantias e limites do loop no Linux ficam no §3 e no complemento de C0-13. O complemento descreve o ambiente das sondas conforme o executor. |
 
 Complemento de C0-13. No `jim loop`, FAIL ou UNKNOWN do fecho volta ao construtor com os motivos do gate.
 A primeira devolução com bloqueio pode iniciar outra rodada. A partir da segunda rodada,
@@ -235,13 +247,28 @@ saldo, observados o orçamento e as demais condições de parada de §6.5. No fl
 critério e lacuna antes de repetir, voltar às evidências após avaliação desfavorável ou inconclusiva
 e respeitar o limite de participantes por papel em paralelo.
 
-A prova do loop e seus controles partem de ambiente vazio. O hash do contrato no fecho usa os
-bytes fixados na gênese. As cópias não dão sandbox. No Linux, o loop desabilita o acesso dos
-agentes sem privilégio de root ao ambiente do Jim por `/proc/<ppid>/environ` e mata e recolhe os
-descendentes adotados ao fim de cada agente e da prova. Poupa os filhos anteriores ao loop. Antes
-de devolver o resultado, confere o fecho e o artefato da última rodada. Divergência é erro (4).
-A régua pede um juiz duro. O `argv` exige `{entrada}` e, no juiz, também `{saida}`. O frescor do juiz vem de processo novo e HOME privado por padrão.
-Se a allowlist passar HOME, o adaptador deve abrir sessão nova, conforme o protocolo do README.
+Loop, provar e verificar usam a mesma regra de ambiente para as sondas e seus controles.
+Do chamador, só passam, quando definidas, `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `LC_COLLATE`,
+`LC_MESSAGES`, `LC_MONETARY`, `LC_NUMERIC` e `LC_TIME`. Cada execução recebe pastas privadas
+para `HOME`, `TMPDIR`, `XDG_CACHE_HOME` e `XDG_CONFIG_HOME`. O executor fixa
+`PYTHONDONTWRITEBYTECODE=1`, conforme o §3.
+
+O hash do contrato no fecho usa os bytes fixados na gênese. As cópias não dão sandbox e
+caminhos externos às cópias e pastas privadas continuam compartilhados. Durante o julgamento,
+as cópias temporárias do candidato e do controle ficam na entrada A/B do juiz ativo.
+No Linux, o loop bloqueia o acesso de agentes sem privilégio de root ao ambiente do Jim por
+`/proc/<ppid>/environ` e limpa os argumentos em `/proc/<pid>/cmdline` antes de lançar agentes.
+Ao fim de cada agente e da prova, mata e recolhe os descendentes adotados, inclusive de outra
+sessão, e poupa os filhos anteriores ao loop. Outros processos do mesmo usuário, como o shell
+que lança o Jim, seguem legíveis em `/proc`. Lance o loop de um processo sem segredos.
+`env -u SEGREDO jim loop ...` limpa só o ambiente do Jim. Se o shell nasceu com o segredo,
+abra uma sessão sem ele. Antes de devolver o resultado, o loop confere o fecho e o artefato
+da última rodada. Divergência é erro (4).
+
+A régua pede um juiz duro. O `argv` exige `{entrada}` e, no juiz, também `{saida}`. O juiz
+roda em processo novo, com `HOME` privado por padrão. A allowlist `env` passa valores do Jim
+por nome. Se incluir `HOME`, abra sessão nova, por exemplo com `codex exec` sem retomada ou
+`claude -p` sem `--continue` ou `--resume`.
 
 Complemento de C0-4. Uma única abertura resolve a raiz e obtém o descritor usado para
 todo o inventário. Renomear um ancestral da raiz depois da abertura não altera a árvore lida.
