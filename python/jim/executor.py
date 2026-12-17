@@ -14,6 +14,12 @@ from .arquivos import ErroArquivos, caminho_regular, inventariar_restantes
 _PASTAS = ("TMPDIR", "HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME")
 
 
+def ambiente_instrumentos():
+    """Seleciona as variáveis do chamador usadas nas execuções manuais."""
+    return {nome: valor for nome, valor in os.environ.items()
+            if nome in ("PATH", "LANG") or nome.startswith("LC_")}
+
+
 def _criar_pastas(pasta, modo):
     novas = []
     for caminho in (pasta, *pasta.parents):

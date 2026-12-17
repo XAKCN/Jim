@@ -12,7 +12,7 @@ from .arquivos import (
     gravar_atomico,
     resolver_arquivos,
 )
-from .executor import copiar, executar_criterios
+from .executor import ambiente_instrumentos, copiar, executar_criterios
 
 _ORDEM_VEREDITOS = ("PASS", "UNPROVEN", "UNKNOWN", "FAIL")
 
@@ -53,8 +53,9 @@ def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None,
     inventario = _core.inventariar(str(raiz), caminhos)
     if loop is not None and inventario != loop["arquivos"]:
         raise ErroArquivos("J-L2: árvore selada diverge da prova")
+    ambiente = {} if loop is not None else ambiente_instrumentos()
     with copiar(raiz, inventario) as (copia, executados):
-        execucoes, depois = executar_criterios(copia, executados, documento, ambiente={} if loop is not None else None)
+        execucoes, depois = executar_criterios(copia, executados, documento, ambiente=ambiente)
     montado = _core.montar_fecho(
         dados, relativo, execucoes, executados, depois,
         _core.sha256_hex(ler_contrato(contrato) if contrato_fixado is None else dados), {},
@@ -190,7 +191,7 @@ def observar_atuais(raiz, dados):
 
 
 def reproduzir_em(copia, antes, documento):
-    execucoes, depois = executar_criterios(copia, antes, documento, ambiente={})
+    execucoes, depois = executar_criterios(copia, antes, documento, ambiente=ambiente_instrumentos())
     return {
         "inventario_antes": antes,
         "execucoes": execucoes,

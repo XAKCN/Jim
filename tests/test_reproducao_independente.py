@@ -433,6 +433,73 @@ class ReproducaoIndependenteTest(unittest.TestCase):
         self.ambiente["JIM_TESTE_VAR"] = "valor"
         self.codigo(self.verificar(), 0)
 
+    def test_b6_2_provar_e_verificar_preservam_path_e_locale(self):
+        binarios = self.base / "bin"
+        binarios.mkdir()
+        ferramenta = binarios / "jim-b6-2-ferramenta"
+        ferramenta.write_text("#!/bin/sh\nprintf '%s\\n' encontrada\n", encoding="utf-8")
+        ferramenta.chmod(0o700)
+        locale = {"LANG": "C.UTF-8", "LC_ALL": "C", "LC_TIME": "POSIX"}
+        self.ambiente.update(locale, PATH=str(binarios))
+        self.definir_contrato({"ferramenta": "encontrada", "locale": locale})
+        self.sonda.write_text(dedent('''\
+            import json
+            import os
+            import subprocess
+
+            ferramenta = subprocess.check_output(["jim-b6-2-ferramenta"], text=True).strip()
+            locale = {nome: os.getenv(nome) for nome in ("LANG", "LC_ALL", "LC_TIME")}
+            print(json.dumps({"ferramenta": ferramenta, "locale": locale}))
+            '''), encoding="utf-8")
+
+        self.assertEqual(self.provar()["veredito"], "UNPROVEN")
+        verificacao = self.verificar()
+        self.codigo(verificacao, 0)
+        self.assertEqual(_core.json_estrito(verificacao.stdout)["veredito"], "PASS")
+        self.assertNotIn(b"J-P4", verificacao.stdout + verificacao.stderr)
+
+    def test_b6_2_provar_e_verificar_excluem_segredo_das_sondas(self):
+        segredo = "segredo-ficticio-b6-2"
+        self.ambiente["SEGREDO_FICTICIO_B6_2"] = segredo
+        self.definir_contrato({"modo": "normal", "segredo": None}, com_controle=True)
+        self.sonda.write_text(dedent(f'''\
+            import json
+            import os
+            from pathlib import Path
+            import sys
+
+            segredo = os.getenv("SEGREDO_FICTICIO_B6_2")
+            saida = {{"modo": Path("modo.txt").read_text(), "segredo": segredo}}
+            stdout = json.dumps(saida) + "\\n"
+            stderr = "" if segredo is None else segredo + "\\n"
+            sys.stdout.write(stdout)
+            sys.stderr.write(stderr)
+            with Path({str(self.rastro)!r}).open("a", encoding="utf-8") as arquivo:
+                print(json.dumps(dict(stdout=stdout, stderr=stderr, saida=saida)), file=arquivo)
+            '''), encoding="utf-8")
+
+        prova = self.rodar("provar", "--raiz", str(self.raiz))
+        dados = self.fecho.read_bytes()
+        self.assertNotIn(segredo.encode(), dados)
+        self.codigo(prova, 3)
+        self.assertEqual(_core.json_estrito(prova.stdout)["veredito"], "UNPROVEN")
+        principal, = _core.json_estrito(dados)["execucoes"]
+        controle, = principal["controles_negativos"]
+        observacoes = []
+        for execucao, modo in ((controle, "controle"), (principal, "normal")):
+            saida = {"modo": modo, "segredo": None}
+            stdout = f'{{"modo": "{modo}", "segredo": null}}\n'
+            observacao = {"stdout": stdout, "stderr": "", "saida": saida}
+            self.assertEqual({campo: execucao[campo] for campo in observacao}, observacao)
+            observacoes.append(observacao)
+
+        verificacao = self.verificar()
+        self.codigo(verificacao, 0)
+        self.assertEqual(_core.json_estrito(verificacao.stdout)["veredito"], "PASS")
+        self.assertEqual(self.ler_rastro(), observacoes * 3)
+        for processo in (prova, verificacao):
+            self.assertNotIn(segredo.encode(), processo.stdout + processo.stderr)
+
     def test_ambientes_isolados(self):
         self.sonda.write_text(dedent(f'''\
             import json
@@ -461,7 +528,7 @@ class ReproducaoIndependenteTest(unittest.TestCase):
         self.ambiente["PYTHONHASHSEED"] = "37"
         self.provar()
         original, = self.ler_rastro()
-        self.assertEqual(original["semente"], "37")
+        self.assertIsNone(original["semente"])
         self.rastro.unlink()
         processo = self.verificar()
         self.codigo(processo, 0)
@@ -471,7 +538,7 @@ class ReproducaoIndependenteTest(unittest.TestCase):
             self.assertTrue(execucao["limpas"] and execucao["copia_limpa"], execucao)
             self.assertTrue(execucao["bytecode"], execucao)
             self.assertEqual(execucao["env_bytecode"], "1")
-            self.assertIn(execucao["semente"], (None, "random"))
+            self.assertIsNone(execucao["semente"])
             self.assertEqual(execucao["tmp"], execucao["pastas"]["TMPDIR"])
             caminhos = set(execucao["pastas"].values()) | {execucao["copia"]}
             raiz_descartavel = Path(execucao["copia"]).parents[2]

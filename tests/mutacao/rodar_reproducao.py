@@ -61,7 +61,7 @@ MUTANTES = {
         outras_trocas=(('from . import _core\n', 'from . import _core, arquivos\n'),),
     ),
     "copia-com-profundidade-um": Mutante(
-        "executor.py", 'Path(temporario) / "execucao" / "pastas" / "candidato"',
+        "executor.py", 'Path(temporario) / "execucao/pastas/candidato"',
         'Path(temporario) / "candidato"',
     ),
     "ambiente-fora-da-raiz": Mutante(
@@ -99,7 +99,7 @@ MUTANTES = {
         '        resultados[1] = resultados[0]\n' + PIOR,
     ),
     "herdar-semente": Mutante(
-        "fluxo.py", 'executar_criterios(copia, antes, documento, ambiente={})',
+        "fluxo.py", 'executar_criterios(copia, antes, documento, ambiente=ambiente_instrumentos())',
         'executar_criterios(copia, antes, documento, ambiente=None)',
     ),
     "herdar-diretorios": Mutante("executor.py", PASTAS, ''),
