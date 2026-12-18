@@ -1,6 +1,7 @@
 """Checa o formato da resposta ao gauntlet."""
 
 import argparse
+from datetime import date
 import json
 from pathlib import Path
 import re
@@ -50,25 +51,21 @@ APROVACAO_MANUAL = re.compile(
 )
 PALAVRA_PASS = re.compile(rf"(?<!\w){letras_tolerantes('pass')}(?!\w)")
 NAO_VERIFICADO = "Não verificado:"
-REPRODUCAO_PENDENTE = re.compile(
-    r"(?:falta[ \t]+(?:a[ \t]+)?reprodução[ \t]+externa|reprodução[ \t]+externa[ \t]+pendente)\b",
-)
-PENDENCIA_NEGADA = re.compile(
-    r"\b(?:(?:não|nada)[ \t]+falta|(?:sem|nenhuma)[ \t]+pendências?|"
-    r"reprodução[ \t]+externa[ \t]+não[ \t]+(?:está[ \t]+)?pendente)\b"
-)
 ITEM = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(\S.*)")
 ANEXO = "Anexo (formato pedido):"
 PREENCHIMENTOS = str.maketrans("", "", "\u115f\u1160\u3164\uffa0\u2800")
 ENFASE_MARKDOWN = str.maketrans("", "", "*_`")
 CODIGOS = {"FAIL": 1, "UNKNOWN": 2, "UNPROVEN": 3}
-MARCAS_MANUAIS = ("UNPROVEN (pronto)", "UNPROVEN (falta prova)")
+CODIGOS_B = {**CODIGOS, "PASS": 0}
 URL = re.compile(
     r"\bhttps?://(?:[^\s<>()`\[\]/?#@]+@)?"
     r"(?:[\w.-]*[^\W_][\w.-]*|\[[0-9a-f:.]*[0-9a-f][0-9a-f:.]*\])"
-    r"(?::[0-9]+)?(?=[\s<>()`\[\]/?#,;]|$)", re.IGNORECASE,
+    r"(?::[0-9]+)?(?=[\s<>()`\[\]/?#,;]|$)"
+    r"(?:[/?#][^\s<>`\"]*)?", re.IGNORECASE,
 )
-OBSERVADO = re.compile(r"\bobservado:[ \t]*\w", re.IGNORECASE)
+DATA_ISO = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b")
+OBSERVADO = re.compile(r"\bobservado:[ \t]*(?:[+\-−][ \t]*)?\w", re.IGNORECASE)
+DIVERGENCIA = re.compile(r"\bdivergencias?\b")
 
 
 def resultado(violacoes, modo=None, veredito=None, codigo=None):
@@ -124,15 +121,56 @@ def normalizar_texto(texto):
     )
 
 
-def verificar(texto, modo_esperado=None):
-    linhas = texto.splitlines()
-    normalizado = normalizar_texto("\n".join(linhas))
-    sem_acentos = "".join(
-        caractere for caractere in unicodedata.normalize("NFD", normalizado.casefold())
+def sem_acentos(texto):
+    return "".join(
+        caractere for caractere in unicodedata.normalize("NFD", texto.casefold())
         if not unicodedata.category(caractere).startswith("M")
     )
+
+
+def tem_pass(linhas):
+    texto = sem_acentos(normalizar_texto("\n".join(linhas)))
+    return PALAVRA_PASS.search(texto.translate(ENFASE_MARKDOWN)) or PALAVRA_PASS.search(texto)
+
+
+def fora_dos_vereditos_b(linhas):
+    """Preserva o texto a inspecionar por declarações de PASS fora do veredito."""
+    corpo = iter(linhas)
+    for linha in corpo:
+        final = FINAL.fullmatch(linha)
+        if final is not None:
+            if final[1] != "PASS":
+                yield linha
+            yield from corpo
+            return
+        dados = LINHA_TABELA.fullmatch(linha.strip())
+        if dados is not None and dados[3].strip() == "PASS":
+            yield dados[0][:dados.start(3)]
+        else:
+            yield linha
+
+
+def tem_data_iso(evidencia):
+    texto = normalizar_texto(URL.sub(" ", evidencia)).translate(ENFASE_MARKDOWN)
+    for data in DATA_ISO.finditer(texto):
+        try:
+            date.fromisoformat(data[0])
+        except ValueError:
+            continue
+        return True
+    return False
+
+
+def verificar(texto, modo_esperado=None):
+    linhas = texto.splitlines()
+    abertura = ABERTURA.fullmatch(linhas[0]) if linhas else None
+    modo_b = abertura is not None and abertura[1] == "B" and modo_esperado != "A"
+    codigos = CODIGOS_B if modo_b else CODIGOS
     violacoes = []
-    if PALAVRA_PASS.search(sem_acentos.translate(ENFASE_MARKDOWN)) or PALAVRA_PASS.search(sem_acentos):
+    if modo_b:
+        if tem_pass(fora_dos_vereditos_b(linhas)):
+            return resultado(["pass_declarado"], "B")
+    elif tem_pass(linhas):
         violacoes.append("pass_declarado")
     if linhas and not linhas[-1].strip():
         linhas.pop()
@@ -141,11 +179,10 @@ def verificar(texto, modo_esperado=None):
         return resultado([*violacoes, "cerca_markdown"])
 
     corpo = iter(linhas)
-    abertura = ABERTURA.fullmatch(next(corpo, ""))
+    next(corpo, "")
     if abertura is None:
         return resultado([*violacoes, "linha1"])
     modo = abertura[1]
-    manual = modo == "B"
     if modo_esperado is not None and modo != modo_esperado:
         violacoes.append("linha1")
 
@@ -171,16 +208,16 @@ def verificar(texto, modo_esperado=None):
             afirmacao, evidencia, veredito_linha = (celula.strip() for celula in celulas.groups())
             if not afirmacao or not evidencia:
                 violacoes.append("tabela")
-            if manual and veredito_linha in MARCAS_MANUAIS:
-                if (veredito_linha == "UNPROVEN (pronto)"
-                        and (not URL.search(evidencia)
-                             or not OBSERVADO.search(evidencia.translate(ENFASE_MARKDOWN)))):
-                    violacoes.append("evidencia_pronto")
-                codigos_tabela.append(CODIGOS["UNPROVEN"])
-            elif veredito_linha not in CODIGOS or (manual and veredito_linha == "UNPROVEN"):
+            if veredito_linha not in codigos:
                 violacoes.append("veredito_linha")
             else:
-                codigos_tabela.append(CODIGOS[veredito_linha])
+                codigos_tabela.append(codigos[veredito_linha])
+                if veredito_linha == "PASS":
+                    conteudo = normalizar_texto(evidencia).translate(ENFASE_MARKDOWN)
+                    if not (URL.search(evidencia) and tem_data_iso(evidencia) and OBSERVADO.search(conteudo)):
+                        violacoes.append("evidencia_pass")
+                    if DIVERGENCIA.search(sem_acentos(conteudo)):
+                        violacoes.append("divergencia_pass")
             if tem_aprovacao_manual(normalizar_texto(veredito_linha).casefold()):
                 violacoes.append("aprovacao_manual")
         linha = next(corpo, "")
@@ -196,8 +233,9 @@ def verificar(texto, modo_esperado=None):
             violacoes.append("aprovacao_manual")
         return resultado(violacoes, modo)
     veredito, numero = final.groups()
-    esperado = CODIGOS.get(veredito)
-    if esperado is None or (codigos_tabela and esperado != min(codigos_tabela)):
+    esperado = codigos.get(veredito)
+    pior = min(codigos_tabela, key=lambda codigo: (codigo == 0, codigo), default=None)
+    if esperado is None or (pior is not None and esperado != pior):
         violacoes.append("veredito_final")
     try:
         codigo = int(numero)
@@ -213,23 +251,13 @@ def verificar(texto, modo_esperado=None):
     if not linha.startswith(NAO_VERIFICADO):
         violacoes.append(erro_estrutura(corpo, NAO_VERIFICADO, "nao_verificado"))
     else:
-        primeira_lacuna = linha[len(NAO_VERIFICADO):].strip()
-        lacunas = [primeira_lacuna] if primeira_lacuna else []
+        tem_lacuna = bool(linha[len(NAO_VERIFICADO):].strip())
         linha = next(corpo, None)
-        while linha is not None and (item := ITEM.fullmatch(linha)):
-            lacunas.append(item[1])
+        while linha is not None and ITEM.fullmatch(linha):
+            tem_lacuna = True
             linha = next(corpo, None)
-        if not lacunas:
+        if not tem_lacuna:
             violacoes.append("nao_verificado")
-        elif manual:
-            lacunas = [normalizar_texto(lacuna).translate(ENFASE_MARKDOWN).casefold()
-                       for lacuna in lacunas]
-            clausulas = [clausula.strip() for lacuna in lacunas
-                         for clausula in re.split(r"[;.]", lacuna)]
-            if ("nada" in clausulas
-                    or not any(REPRODUCAO_PENDENTE.match(clausula) for clausula in clausulas)
-                    or any(PENDENCIA_NEGADA.search(clausula) for clausula in clausulas)):
-                violacoes.append("nao_verificado")
         if linha is not None and not linha.strip():
             linha = proxima_secao(corpo) or None
         if linha not in (None, ANEXO) or not linhas[-1].strip():
