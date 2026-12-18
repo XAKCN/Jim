@@ -99,7 +99,7 @@ do repositório para leitura. A instalação a partir do zip requer rede.
 No **Modo A (terminal/código)**, só `jim verificar --reproduzir`, executado fora do agente,
 emite `PASS`.
 
-No **Modo B (só web)**, um agente paralelo cego que chega ao mesmo resultado permite `PASS`.
+No **Modo B (só web)**, um subagente cego que chega ao mesmo resultado permite `PASS`.
 Sem ferramenta de subagente, a leitura da fonte primária na sessão permite `PASS`. Registre
 em cada linha `PASS` a URL da fonte primária, a data de consulta ISO `AAAA-MM-DD` fora da URL,
 `observado:` com o dado e a confirmação cega, se houve. Marque estimativas e projeções com

@@ -27,7 +27,7 @@ URL_FONTE = "https://example.com/medias"
 EVIDENCIA_WEB = f"{DATA_FONTE}, não guiada, fonte primária lida na sessão: {URL_FONTE}; observado: 2,5"
 
 
-def resposta_b(linhas, veredito="PASS", codigo=0, lacuna="agente paralelo indisponível"):
+def resposta_b(linhas, veredito="PASS", codigo=0, lacuna="subagente cego indisponível"):
     tabela = "\n".join(f"| {afirmacao} | {evidencia} | {valor} |" for afirmacao, evidencia, valor in linhas)
     return (
         "gauntlet armado: modo B; sem teto\nAfirmação: Média é 2,5\n"
@@ -37,7 +37,7 @@ def resposta_b(linhas, veredito="PASS", codigo=0, lacuna="agente paralelo indisp
 
 
 EXEMPLO_B_PENDENTE = resposta_b(
-    [("média", EVIDENCIA_WEB, "UNPROVEN")], "UNPROVEN", 3, "agente paralelo ainda verificando",
+    [("média", EVIDENCIA_WEB, "UNPROVEN")], "UNPROVEN", 3, "subagente cego ainda verificando",
 )
 
 
@@ -234,8 +234,8 @@ class FormatoTest(unittest.TestCase):
                     texto = base + "Anexo (formato pedido):\n" + linha + "\n"
                     self.assertEqual(verificar(texto), dict(RESULTADO_EXEMPLO, modo=modo))
 
-    def test_b_pass_com_agente_paralelo_cego(self):
-        evidencia = EVIDENCIA_WEB + "; agente paralelo cego consultou a fonte e confirmou 2,5"
+    def test_b_pass_com_subagente_cego(self):
+        evidencia = EVIDENCIA_WEB + "; subagente cego consultou a fonte e confirmou 2,5"
         texto = resposta_b([("média", evidencia, "PASS")], lacuna="nada")
         self.assertEqual(verificar(texto, "B"),
                          dict(RESULTADO_EXEMPLO, modo="B", veredito_final="PASS", exit=0))
@@ -350,7 +350,7 @@ class FormatoTest(unittest.TestCase):
                 linha = next(linha for linha in texto.splitlines() if linha.startswith(prefixo))
                 tabela = texto.replace(linha, f"| {linha} | evidência | PASS |")
                 self.assertFalse(verificar(tabela, "B")["ok"])
-        vazio = texto.replace("agente paralelo indisponível", "")
+        vazio = texto.replace("subagente cego indisponível", "")
         self.assertEqual(verificar(vazio, "B")["violacoes"], ["nao_verificado"])
         self.assertIn("pass_declarado",
                       verificar(texto + "Anexo (formato pedido):\nResultado (PASS).\n", "B")["violacoes"])
