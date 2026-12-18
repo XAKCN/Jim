@@ -1,7 +1,10 @@
 from hashlib import sha256
+import json
 from pathlib import Path
 import re
 from shutil import copytree, ignore_patterns
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from urllib.parse import urlsplit
@@ -25,7 +28,7 @@ ARQUIVOS_MINIMOS = ("jim.json", "sonda.py", "valor.txt")
 class DocumentacaoLLMTest(unittest.TestCase):
     def test_entrada_do_gauntlet(self):
         dados = (RAIZ / "llms.txt").read_bytes()
-        self.assertLessEqual(len(dados), 8_991)
+        self.assertLessEqual(len(dados), 8_950)
         texto = dados.decode("utf-8")
         for trecho in (
             "## Antes de enviar",
@@ -42,7 +45,7 @@ class DocumentacaoLLMTest(unittest.TestCase):
         linhas = texto.splitlines()
         self.assertEqual(linhas[0], "# Jim")
         self.assertIn("Verificador roda em outro ambiente.", texto)
-        self.assertIn("Não aprova. Registre sua ausência.", texto)
+        self.assertRegex(texto, r"(?m)^- \*\*Juiz paralelo\.\*\* Em A, .*\bNão aprova\.")
         self.assertIn("(ciclo, hash do contrato, hash do fecho)`. Se o fecho mudar, ambas caducam.", texto)
         for papel in ("Agente", "Juiz paralelo"):
             self.assertRegex(texto, rf"(?m)^- \*\*{papel}\.\*\*.*`jim loop`")
@@ -58,11 +61,12 @@ class DocumentacaoLLMTest(unittest.TestCase):
         self.assertRegex(texto, r"(?m)^\| 3 \| UNPROVEN \| .*J-N2 sai sem JSON antes do gate se o hash externo do contrato diverge")
 
     def test_frase_canonica(self):
-        frase = 'Um PASS só sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.'
+        frase = ("Um PASS só sai com reprodução fora do agente em Modo A. "
+                 "Sem reprodução, o máximo em A é `UNPROVEN`.").encode()
         for nome in ("CONTRATO.md", "AGENTS.md", "llms.txt"):
             with self.subTest(nome=nome):
-                linhas = (RAIZ / nome).read_text(encoding="utf-8").splitlines()
-                self.assertEqual([linha for linha in linhas if linha.startswith("Um PASS só sai")], [frase])
+                linhas = (RAIZ / nome).read_bytes().splitlines(keepends=True)
+                self.assertEqual([linha for linha in linhas if linha.startswith(b"Um PASS s")], [frase + b"\n"])
 
     def test_sonda_http_para_instalacao(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
@@ -128,21 +132,55 @@ class DocumentacaoLLMTest(unittest.TestCase):
         template = trecho[1].split("\n## ", 1)[0]
         for rotulo in ("Afirmação:", "Veredito final:", "Não verificado:", "Anexo (formato pedido):"):
             self.assertIn(rotulo, template)
-        self.assertRegex(template, r"(?m)^6\. `Não verificado:`.*Em B, .+`falta reprodução externa`"
-                                   r" ou `reprodução externa pendente`[^\n]*sem negação")
+        self.assertRegex(template, r"(?m)^6\. `Não verificado:`.*Em B, .+`nada`")
+
+    def test_exemplos_validados_pelo_checador(self):
+        texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
+        self.assertIn("Em B, não copie o exemplo de A", texto)
+        for modo, veredito, codigo in (("A", "UNPROVEN", 3), ("B", "PASS", 0)):
+            with self.subTest(modo=modo):
+                bloco = texto.split(f"Exemplo só em {modo}\n\n```text\n", 1)[1]
+                exemplo = bloco.split("\n```", 1)[0] + "\n"
+                self.assertIn(f"\nVeredito final: {veredito} (exit {codigo})\nNão verificado:", exemplo)
+                if modo == "B":
+                    self.assertRegex(exemplo, r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b")
+                    for trecho in ("não guiada", "fonte primária", "observado:", "agente paralelo cego"):
+                        self.assertIn(trecho, exemplo)
+                processo = subprocess.run(
+                    [sys.executable, str(RAIZ / "tools/checar_formato.py"), "--modo", modo],
+                    input=exemplo, capture_output=True, encoding="utf-8", timeout=30,
+                )
+                self.assertEqual(processo.returncode, 0, processo)
+                self.assertEqual(json.loads(processo.stdout), {
+                    "ok": True, "violacoes": [], "modo": modo, "veredito_final": veredito, "exit": codigo,
+                })
 
     def test_sem_teto_e_sem_pass_do_agente(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
         self.assertIn("`sem teto` significa sem limite de rodadas.", texto)
         self.assertIn("O veredito de `jim provar` é no máximo `UNPROVEN`.", texto)
         self.assertIn("Só inicie outra rodada se indicar qual teste inédito e viável", texto)
-        self.assertIn("Evidência web é triagem, no máximo `UNPROVEN`.", texto)
-        self.assertIn("Nomeie em `Não verificado:` a reprodução externa que falta.", texto)
+        self.assertNotIn("UNPROVEN (pronto)", texto)
+        self.assertNotIn("UNPROVEN (falta prova)", texto)
         self.assertNotIn("Não há teto UNPROVEN", texto)
-        self.assertIn("Não declare aprovação nem escreva a palavra PASS na resposta (nem no anexo).", texto)
+        self.assertIn("Em A, não declare aprovação nem escreva a palavra PASS na resposta (nem no anexo).", texto)
         self.assertIn("Saída 0 de `--help`, `--version` ou `jim cadeia verificar` nunca dá PASS.", texto)
-        self.assertIn("O agente não declara PASS, mesmo que veja saída 0; só vale a reprodução rodada fora dele.",
+        self.assertIn("Em Modo A, o agente não declara PASS, mesmo que veja saída 0.",
                       (RAIZ / "AGENTS.md").read_text(encoding="utf-8"))
+
+    def test_regras_da_evidencia_web(self):
+        texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
+        regras = texto.split("## Evidência web em B\n", 1)[1].split("\n## ", 1)[0]
+        for regra in (
+            r"agente paralelo cego[^\n]*sem ver a conclusão[^\n]*PASS",
+            r"[Ss]em ferramenta de subagente[^\n]*PASS[^\n]*fonte primária lida na sessão",
+            r"estimativa ou projeção[^\n]*fonte[^\n]*data ISO[^\n]*base",
+            r"[Mm]emória[^\n]*UNKNOWN",
+            r"fonte primária contradiz[^\n]*FAIL",
+            r"DIVERGÊNCIA[^\n]*[Bb]loqueie PASS",
+        ):
+            with self.subTest(regra=regra):
+                self.assertRegex(regras, regra)
 
     def test_template_so_no_llms_txt(self):
         for nome in ("GAUNTLET.md", "README.md", "AGENTS.md", "exemplos/minimo/LEIAME.md"):

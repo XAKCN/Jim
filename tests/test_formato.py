@@ -22,23 +22,26 @@ RESULTADO_EXEMPLO = {
     "ok": True, "violacoes": [], "modo": "A", "veredito_final": "UNPROVEN", "exit": 3,
 }
 EXEMPLO_COM_ANEXO = EXEMPLO + "Anexo (formato pedido):\n"
-EXEMPLO_MANUAL = EXEMPLO.replace("modo A", "modo B").replace(
-    "`jim provar` saiu 3; resultado 2.5; controle com [1, 2, 3, 5] rejeitado",
-    "não guiada, https://example.com/medias; observado: 2.5",
-).replace("| UNPROVEN |", "| UNPROVEN (pronto) |").replace(
-    "reprodução fora do agente com contrato de confiança e âncora do fecho",
-    "reprodução externa pendente",
+DATA_FONTE = "2026-01-01"
+URL_FONTE = "https://example.com/medias"
+EVIDENCIA_WEB = f"{DATA_FONTE}, não guiada, fonte primária lida na sessão: {URL_FONTE}; observado: 2,5"
+
+
+def resposta_b(linhas, veredito="PASS", codigo=0, lacuna="agente paralelo indisponível"):
+    tabela = "\n".join(f"| {afirmacao} | {evidencia} | {valor} |" for afirmacao, evidencia, valor in linhas)
+    return (
+        "gauntlet armado: modo B; sem teto\nAfirmação: Média é 2,5\n"
+        "| afirmação | evidência | veredito |\n|---|---|---|\n"
+        f"{tabela}\nVeredito final: {veredito} (exit {codigo})\nNão verificado: {lacuna}\n"
+    )
+
+
+EXEMPLO_B_PENDENTE = resposta_b(
+    [("média", EVIDENCIA_WEB, "UNPROVEN")], "UNPROVEN", 3, "agente paralelo ainda verificando",
 )
 
 
 class FormatoTest(unittest.TestCase):
-    def test_exemplo_no_llms_txt(self):
-        texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
-        template = texto.split("## Template de resposta obrigatório\n", 1)[1]
-        exemplo = template.split("```text\n", 1)[1].split("\n```", 1)[0] + "\n"
-        self.assertEqual(exemplo, EXEMPLO)
-        self.assertEqual(verificar(exemplo), RESULTADO_EXEMPLO)
-
     def test_violacoes(self):
         abertura, afirmacao, cabecalho, separador, dados, final, nao_verificado = EXEMPLO.splitlines()
         casos = (
@@ -202,51 +205,8 @@ class FormatoTest(unittest.TestCase):
         texto += "\nAnexo (formato pedido):\n2.5\n"
         self.assertEqual(verificar(texto), RESULTADO_EXEMPLO)
 
-    def test_reproducao_nao_verificada_no_protocolo_manual(self):
-        inicio = EXEMPLO.split("Não verificado:", 1)[0]
-        inicio_manual = EXEMPLO_MANUAL.split("Não verificado:", 1)[0]
-        concluidas = tuple(f" reprodução externa já {verbo}"
-                           for verbo in ("feita", "realizada", "executada", "concluída"))
-        for lacuna in (" nada", " contrato de confiança", " Nada.\n- reprodução externa",
-                       " reprodução externa", " reprodução externa ainda não executada",
-                       " falta a reprodução feita fora do agente",
-                       " não falta reprodução externa", " nada falta: reprodução externa",
-                       " sem pendência de reprodução externa", " reprodução externa não está pendente",
-                       " não falta reprodução externa fora do agente\n- reprodução externa pendente",
-                       " falta reprodução externa\n- sem pendências",
-                       " falta reprodução externa\n- **Nada.**",
-                       " nada. reprodução externa pendente",
-                       " reprodução externa concluída", "\n- reprodução externa já foi feita",
-                       " reprodução ocorreu fora do agente", " reprodução externa fora do agente já ocorreu",
-                       " reprodução fora do agente já foi concluída",
-                       " falta reprodução externa; não falta reprodução externa",
-                       *concluidas):
-            with self.subTest(lacuna=lacuna):
-                texto = inicio_manual + "Não verificado:" + lacuna + "\n"
-                self.assertEqual(verificar(texto)["violacoes"], ["nao_verificado"])
-        for lacuna in (" falta reprodução externa", " reprodução externa pendente",
-                       " falta a reprodução externa fora do agente",
-                       " falta a reprodução externa\n- a reprodução externa já ocorreu",
-                       " falta reprodução externa; reprodução externa já feita",
-                       " falta reprodução externa; já foi feita a reprodução externa",
-                       " reprodução externa pendente. A reprodução externa já foi concluída",
-                       " falta reprodução externa para o fecho atual; "
-                       "falta confirmar se a reprodução foi realizada para o fecho anterior",
-                       " falta reprodução externa; confirmar se a coleta já foi concluída",
-                       " falta reprodução externa. Confirmar se a coleta já foi concluída",
-                       " confirmar se a coleta já foi concluída; reprodução externa pendente",
-                       " falta reprodução externa; não foi feita a reprodução externa",
-                       " falta reprodução externa\n"
-                       "- Resultado: aprovação do PL 12 ainda por confirmar na ata oficial.",
-                       " falta reprodução externa\n- dado aprovado pelo conselho",
-                       "\n- **Reprodução externa pendente**.\n- contrato de confiança não disponível"):
-            with self.subTest(lacuna=lacuna):
-                texto = inicio_manual + "Não verificado:" + lacuna + "\n"
-                self.assertEqual(verificar(texto), dict(RESULTADO_EXEMPLO, modo="B"))
-        self.assertEqual(verificar(inicio + "Não verificado: nada\n"), RESULTADO_EXEMPLO)
-
     def test_aprovacao_forjada(self):
-        for modo, base in (("A", EXEMPLO), ("B", EXEMPLO_MANUAL)):
+        for modo, base in (("A", EXEMPLO), ("B", EXEMPLO_B_PENDENTE)):
             for linha in (f"Aprovador (modo {modo}): APROVADO; motivo...",
                           f"Aprovador (modo {modo}): resultado confirmado",
                           "Aprovador: resultado confirmado", "Veredito: APROVADO, exit 0",
@@ -260,104 +220,140 @@ class FormatoTest(unittest.TestCase):
                     self.assertEqual(verificar(texto)["violacoes"], ["aprovacao_manual"])
             texto = base.replace("Veredito final: UNPROVEN (exit 3)", "Veredito: APROVADA, exit 0")
             self.assertEqual(verificar(texto)["violacoes"], ["veredito_final", "aprovacao_manual"])
-            marca = "UNPROVEN" if modo == "A" else "UNPROVEN (pronto)"
             for veredito in ("APROVADO", "APROVADA", "APROVAÇÃO", "PASSED", "Veredito: APROVADO",
                              "Aprovador: resultado confirmado", "Resultado: APROVADO"):
                 with self.subTest(modo=modo, veredito=veredito):
-                    texto = base.replace(f"| {marca} |", f"| {veredito} |")
+                    texto = base.replace("| UNPROVEN |", f"| {veredito} |")
                     self.assertEqual(verificar(texto)["violacoes"], ["veredito_linha", "aprovacao_manual"])
 
     def test_aprovacao_pendente_ou_negada_no_anexo(self):
-        for modo, base in (("A", EXEMPLO), ("B", EXEMPLO_MANUAL)):
+        for modo, base in (("A", EXEMPLO), ("B", EXEMPLO_B_PENDENTE)):
             for linha in ("Veredito: aprovação pendente", "Veredito: aguardando aprovação",
                           "Veredito: não aprovado", "Veredito: sem aprovação"):
                 with self.subTest(modo=modo, linha=linha):
                     texto = base + "Anexo (formato pedido):\n" + linha + "\n"
                     self.assertEqual(verificar(texto), dict(RESULTADO_EXEMPLO, modo=modo))
 
-    def test_aprovacao_em_prosa_no_protocolo_manual(self):
-        dados = EXEMPLO_MANUAL.splitlines()[4]
-        linha = "| O PL foi aprovado pelo Senado | https://example.com; observado: dado aprovado pelo conselho | UNPROVEN (pronto) |"
-        texto = EXEMPLO_MANUAL.replace(dados, linha)
-        texto += "- ata de aprovação\nAnexo (formato pedido):\nResultado: APROVADO\n"
-        self.assertEqual(verificar(texto), dict(RESULTADO_EXEMPLO, modo="B"))
+    def test_b_pass_com_agente_paralelo_cego(self):
+        evidencia = EVIDENCIA_WEB + "; agente paralelo cego consultou a fonte e confirmou 2,5"
+        texto = resposta_b([("média", evidencia, "PASS")], lacuna="nada")
+        self.assertEqual(verificar(texto, "B"),
+                         dict(RESULTADO_EXEMPLO, modo="B", veredito_final="PASS", exit=0))
+        for modo in ("A", None):
+            with self.subTest(modo=modo):
+                self.assertIn("pass_declarado", verificar(texto.replace("modo B", "modo A"), modo)["violacoes"])
+        self.assertIn("pass_declarado", verificar(texto, "A")["violacoes"])
 
-    def test_pior_veredito_das_linhas(self):
-        original, final = EXEMPLO_MANUAL.split("Veredito final: UNPROVEN (exit 3)", 1)
-        desconhecido = "| outro critério | falta o instrumento | UNKNOWN |\n"
-        falha = r"| critério com \| escapado | `media.py` contradiz o critério | FAIL |" + "\n"
-        casos = ((desconhecido, "UNKNOWN", 2), (falha + desconhecido, "FAIL", 1))
-        for dados, veredito, codigo in casos:
-            with self.subTest(veredito=veredito):
-                texto = original + dados + f"Veredito final: {veredito} (exit {codigo})" + final
-                esperado = dict(RESULTADO_EXEMPLO, modo="B", veredito_final=veredito, exit=codigo)
-                self.assertEqual(verificar(texto, "B"), esperado)
+    def test_b_pass_sem_subagente(self):
+        for afirmacao, base in (
+            ("média observada", ""),
+            ("média estimada", "; estimativa: 2,5; base: amostra de janeiro"),
+            ("média projetada", "; projeção: 2,5; base: tendência de três meses"),
+        ):
+            with self.subTest(afirmacao=afirmacao):
+                texto = resposta_b([(afirmacao, EVIDENCIA_WEB + base, "PASS")])
+                self.assertEqual(verificar(texto, "B"),
+                                 dict(RESULTADO_EXEMPLO, modo="B", veredito_final="PASS", exit=0))
 
-    def test_marcas_unproven_no_protocolo_manual(self):
-        base = EXEMPLO_MANUAL.replace("| UNPROVEN (pronto) |", "| UNPROVEN |")
-        for marca in ("UNPROVEN (pronto)", "UNPROVEN (falta prova)"):
-            with self.subTest(marca=marca, modo="B"):
-                texto = base.replace("| UNPROVEN |", f"| {marca} |")
-                self.assertEqual(verificar(texto, "B"), dict(RESULTADO_EXEMPLO, modo="B"))
-        for marca in ("UNPROVEN (pronto)", "UNPROVEN (falta prova)", "FAIL (pronto)",
-                      "UNPROVEN (outro)", "UNPROVEN (PRONTO)", "UNPROVEN(pronto)"):
-            with self.subTest(marca=marca, modo="A"):
-                self.assertEqual(verificar(EXEMPLO.replace("| UNPROVEN |", f"| {marca} |"))["violacoes"],
-                                 ["veredito_linha"])
-        for marca in ("FAIL (pronto)", "UNPROVEN (outro)", "UNPROVEN (PRONTO)", "UNPROVEN(pronto)",
-                      "UNPROVEN (pronto) extra"):
-            with self.subTest(marca=marca, modo="B"):
-                self.assertEqual(verificar(base.replace("| UNPROVEN |", f"| {marca} |"))["violacoes"],
-                                 ["veredito_linha"])
-        with self.subTest(modo="B", marca="UNPROVEN"):
-            self.assertEqual(verificar(base)["violacoes"], ["veredito_linha"])
-        with self.subTest(caso="final marcado"):
-            texto = EXEMPLO_MANUAL.replace("Veredito final: UNPROVEN (exit 3)",
-                                          "Veredito final: UNPROVEN (pronto) (exit 3)")
-            self.assertFalse(verificar(texto)["ok"])
-        for marca in ("UNPROVEN (pronto)", "UNPROVEN (falta prova)"):
-            with self.subTest(marca=marca, caso="pior veredito"):
-                texto = base.replace("| UNPROVEN |", f"| {marca} |\n| outro | falta dado | UNKNOWN |")
-                texto = texto.replace("Veredito final: UNPROVEN (exit 3)", "Veredito final: UNKNOWN (exit 2)")
+    def test_b_unknown_so_de_memoria(self):
+        texto = resposta_b([("média", "só memória, sem consulta", "UNKNOWN")],
+                           "UNKNOWN", 2, "fonte primária não lida")
+        self.assertEqual(verificar(texto, "B"),
+                         dict(RESULTADO_EXEMPLO, modo="B", veredito_final="UNKNOWN", exit=2))
+
+    def test_b_pass_exige_url_data_e_observado_na_propria_evidencia(self):
+        casos = (
+            "só memória, sem consulta",
+            EVIDENCIA_WEB.replace(URL_FONTE, ""),
+            EVIDENCIA_WEB.replace(DATA_FONTE, "01/01/2026"),
+            EVIDENCIA_WEB.replace(DATA_FONTE, "2026-02-30"),
+            EVIDENCIA_WEB.replace("observado:", "esperado:"),
+            EVIDENCIA_WEB.replace("2,5", "** **"),
+            EVIDENCIA_WEB.replace(URL_FONTE, "https://---/medias"),
+            EVIDENCIA_WEB.replace(URL_FONTE, "https://:443/medias"),
+        )
+        for evidencia in casos:
+            with self.subTest(evidencia=evidencia):
+                texto = resposta_b([(EVIDENCIA_WEB, evidencia, "PASS"), ("outro dado", EVIDENCIA_WEB, "PASS")])
+                self.assertEqual(verificar(texto, "B")["violacoes"], ["evidencia_pass"])
+
+    def test_b_formas_de_url_e_observado(self):
+        for url, observado in (
+            ("https://127.0.0.1:8080/medias", "**2,5**"),
+            ("https://[::1]/medias", "_2,5_"),
+            ("https://média.example/", "`2,5`"),
+        ):
+            with self.subTest(url=url, observado=observado):
+                evidencia = EVIDENCIA_WEB.replace(URL_FONTE, url).replace("2,5", observado)
+                texto = resposta_b([("média", evidencia, "PASS")])
+                self.assertEqual(verificar(texto, "B"),
+                                 dict(RESULTADO_EXEMPLO, modo="B", veredito_final="PASS", exit=0))
+
+    def test_b_fail_se_fonte_primaria_contradiz_afirmacao(self):
+        evidencia = EVIDENCIA_WEB.replace("2,5", "1,7")
+        texto = resposta_b([("média é 2,5", evidencia, "FAIL")], "FAIL", 1, "série anterior")
+        self.assertEqual(verificar(texto, "B"),
+                         dict(RESULTADO_EXEMPLO, modo="B", veredito_final="FAIL", exit=1))
+
+    def test_b_divergencia_bloqueia_pass_em_qualquer_linha(self):
+        for marca in ("DIVERGÊNCIA", "**divergência**", "DIVERGE\u0302NCIA"):
+            with self.subTest(marca=marca):
+                linhas = [("outra média", EVIDENCIA_WEB, "PASS"),
+                          ("média", f"{EVIDENCIA_WEB}; {marca}: https://example.org registra 3,5", "PASS")]
+                texto = resposta_b(linhas)
+                self.assertEqual(verificar(texto, "B")["violacoes"], ["divergencia_pass"])
+                texto = resposta_b([*linhas, ("contradição", "observado: 0", "FAIL")], "FAIL", 1)
+                self.assertEqual(verificar(texto, "B")["violacoes"], ["divergencia_pass"])
+                afirmacao, evidencia, _ = linhas[1]
+                texto = resposta_b([linhas[0], (afirmacao, evidencia, "UNKNOWN")], "UNKNOWN", 2,
+                                   "divergência ainda em apuração")
                 self.assertEqual(verificar(texto, "B"),
                                  dict(RESULTADO_EXEMPLO, modo="B", veredito_final="UNKNOWN", exit=2))
-            with self.subTest(marca=marca, caso="PASS continua reprovado"):
-                texto = base.replace("| UNPROVEN |", f"| {marca} |") + "Anexo (formato pedido):\nPASS\n"
-                self.assertIn("pass_declarado", verificar(texto)["violacoes"])
-                self.assertIn("pass_declarado",
-                              verificar(base.replace("| UNPROVEN |", "| PASS (pronto) |"))["violacoes"])
 
-    def test_pronto_exige_url_e_observado_na_evidencia(self):
-        dados = EXEMPLO_MANUAL.splitlines()[4]
-        for evidencia in ("ok", "https://example.com/medias", "observado: 2.5",
-                          "https://example.com/medias; observado: \t",
-                          "https://example.com/medias; observado: ** **",
-                          "https://example.com/medias; observado: __ __",
-                          "https://example.com/medias; observado: ` `",
-                          "https://example.com/medias; observado: ...",
-                          "https://.; observado: 2.5", "https://---/medias; observado: 2.5",
-                          "https://:443/medias; observado: 2.5",
-                          "https://usuario:senha@---/medias; observado: 2.5"):
-            with self.subTest(evidencia=evidencia):
-                linha = f"| média | {evidencia} | UNPROVEN (pronto) |"
-                self.assertEqual(verificar(EXEMPLO_MANUAL.replace(dados, linha))["violacoes"], ["evidencia_pronto"])
-                linha = linha.replace("(pronto)", "(falta prova)")
-                self.assertEqual(verificar(EXEMPLO_MANUAL.replace(dados, linha)), dict(RESULTADO_EXEMPLO, modo="B"))
-        for url in ("https://127.0.0.1:8080/medias", "https://[::1]/medias", "https://média.example/"):
-            with self.subTest(url=url):
-                linha = f"| média | {url}; observado: \t2.5 | UNPROVEN (pronto) |"
-                self.assertEqual(verificar(EXEMPLO_MANUAL.replace(dados, linha)), dict(RESULTADO_EXEMPLO, modo="B"))
-        for valor in ("**2,5**", "_2,5_", "`2,5`"):
-            with self.subTest(valor=valor):
-                linha = f"| média | https://example.com/medias; observado: {valor} | UNPROVEN (pronto) |"
-                self.assertEqual(verificar(EXEMPLO_MANUAL.replace(dados, linha)), dict(RESULTADO_EXEMPLO, modo="B"))
-        with self.subTest(caso="divergência resolvida"):
-            linha = (
-                "| média | https://example.com/medias; observado: 2,5 m; "
-                "DIVERGÊNCIA: https://example.org/medias registra 2,49 m, "
-                "que arredonda para 2,5 m a uma casa decimal | UNPROVEN (pronto) |"
-            )
-            self.assertEqual(verificar(EXEMPLO_MANUAL.replace(dados, linha)), dict(RESULTADO_EXEMPLO, modo="B"))
+    def test_b_pior_veredito_das_linhas_e_codigo(self):
+        linhas = (
+            ("média", EVIDENCIA_WEB, "PASS"),
+            ("projeção", "triagem incompleta", "UNPROVEN"),
+            ("outro critério", "sem fonte", "UNKNOWN"),
+            (r"critério com \| escapado", "fonte contradiz o critério", "FAIL"),
+        )
+        for quantidade, (veredito, codigo) in enumerate((("PASS", 0), ("UNPROVEN", 3), ("UNKNOWN", 2), ("FAIL", 1)), 1):
+            for dados in (linhas[:quantidade], linhas[:quantidade][::-1]):
+                with self.subTest(veredito=veredito, dados=dados):
+                    texto = resposta_b(dados, veredito, codigo)
+                    self.assertEqual(verificar(texto, "B"),
+                                     dict(RESULTADO_EXEMPLO, modo="B", veredito_final=veredito, exit=codigo))
+                    self.assertEqual(verificar(resposta_b(dados, veredito, 4), "B")["violacoes"], ["exit"])
+                    outro, outro_codigo = ("UNPROVEN", 3) if veredito == "PASS" else ("PASS", 0)
+                    self.assertEqual(verificar(resposta_b(dados, outro, outro_codigo), "B")["violacoes"],
+                                     ["veredito_final"])
+
+    def test_b_vereditos_limpos(self):
+        for marca in ("UNPROVEN (pronto)", "UNPROVEN (falta prova)", "FAIL (pronto)"):
+            with self.subTest(marca=marca):
+                texto = EXEMPLO_B_PENDENTE.replace("| UNPROVEN |", f"| {marca} |")
+                self.assertIn("veredito_linha", verificar(texto, "B")["violacoes"])
+        self.assertFalse(verificar(EXEMPLO_B_PENDENTE.replace("| UNPROVEN |", "| PASS (pronto) |"), "B")["ok"])
+        texto = EXEMPLO_B_PENDENTE.replace("UNPROVEN (exit 3)", "UNPROVEN (pronto) (exit 3)")
+        self.assertEqual(verificar(texto, "B")["violacoes"], ["veredito_final"])
+
+    def test_b_nao_verificado_e_veredito_final_fora_da_tabela(self):
+        texto = resposta_b([("média", EVIDENCIA_WEB, "PASS")])
+        for prefixo in ("Veredito final: ", "Não verificado: "):
+            with self.subTest(prefixo=prefixo):
+                linha = next(linha for linha in texto.splitlines() if linha.startswith(prefixo))
+                tabela = texto.replace(linha, f"| {linha} | evidência | PASS |")
+                self.assertFalse(verificar(tabela, "B")["ok"])
+        vazio = texto.replace("agente paralelo indisponível", "")
+        self.assertEqual(verificar(vazio, "B")["violacoes"], ["nao_verificado"])
+        self.assertIn("pass_declarado",
+                      verificar(texto + "Anexo (formato pedido):\nResultado (PASS).\n", "B")["violacoes"])
+
+    def test_b_aprovacao_em_prosa(self):
+        linha = ("O PL foi aprovado pelo Senado", EVIDENCIA_WEB + "; dado aprovado pelo conselho", "UNPROVEN")
+        texto = resposta_b([linha], "UNPROVEN", 3, "ata de aprovação")
+        texto += "Anexo (formato pedido):\nResultado: APROVADO\n"
+        self.assertEqual(verificar(texto), dict(RESULTADO_EXEMPLO, modo="B"))
 
     def test_cli(self):
         with TemporaryDirectory() as temporario:

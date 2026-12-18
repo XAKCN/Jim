@@ -1,7 +1,7 @@
 # Agentes no Jim
 
-Um PASS só sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
-O agente não declara PASS, mesmo que veja saída 0; só vale a reprodução rodada fora dele.
+Um PASS só sai com reprodução fora do agente em Modo A. Sem reprodução, o máximo em A é `UNPROVEN`.
+Em Modo A, o agente não declara PASS, mesmo que veja saída 0. Em Modo B, siga C0-15 no [CONTRATO.md](CONTRATO.md#c0-15--modo-b).
 
 Em terminal, registre a evidência com `jim provar` conforme [llms.txt](llms.txt).
 Ao receber `gauntlet`, abra [llms.txt](llms.txt) e responda com o template dele.

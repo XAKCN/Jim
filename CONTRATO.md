@@ -1,6 +1,6 @@
 # CONTRATO — Jim 0.1.0 (sessão C0)
 
-Um PASS só sai com evidência reproduzida fora do agente; sem reprodução, o resultado é `UNPROVEN`, nunca PASS.
+Um PASS só sai com reprodução fora do agente em Modo A. Sem reprodução, o máximo em A é `UNPROVEN`.
 
 Jim é uma cópia enxuta, em Rust + Python, do Gauntlet Loops `v5-alpha` (repositório privado;
 tag `v5-alpha`, commit `f761213`). Ideia central: **o loop obriga o agente a provar.**
@@ -238,6 +238,7 @@ exigido dos dois lados (ver C0-11).
 | C0-12 | 2026-12-16 | Histórico. Introduziu os papéis do Agente e do Juiz, o vínculo por fecho e o limite de três juízes no `llms.txt`. |
 | C0-13 | 2026-12-16 | Torna executável o ciclo de C0-12 via `jim loop`. Mantém C0-12 como histórico e C0-11 para PASS. Valida a régua no núcleo e preserva o leitor legado (§6.5). A revisão de manutenção segue `AGENTS.md`. |
 | C0-14 | 2026-12-16 | Revisão documental. §6 aponta o registro de ambiguidades para §8. O contrato detalhado dos adaptadores e as garantias e limites do loop no Linux ficam no §3 e no complemento de C0-13. O complemento descreve o ambiente das sondas conforme o executor. |
+| C0-15 | 2026-12-18 | Permite PASS no template de Modo B (chat web sem shell) pelas regras do complemento abaixo. A vedação de PASS web de C0-10 cessa em B. O Modo A segue §§3–4 e C0-11. |
 
 Complemento de C0-13. No `jim loop`, FAIL ou UNKNOWN do fecho volta ao construtor com os motivos do gate.
 A primeira devolução com bloqueio pode iniciar outra rodada. A partir da segunda rodada,
@@ -272,3 +273,25 @@ por nome. Se incluir `HOME`, abra sessão nova, por exemplo com `codex exec` sem
 
 Complemento de C0-4. Uma única abertura resolve a raiz e obtém o descritor usado para
 todo o inventário. Renomear um ancestral da raiz depois da abertura não altera a árvore lida.
+
+### C0-15 — Modo B
+
+- Com ferramenta de subagente, um agente paralelo cego verifica a evidência por conta própria, sem
+  ver a conclusão do agente principal. Se chegar ao mesmo resultado, o agente principal pode
+  emitir PASS. Sem ferramenta de subagente, pode emitir PASS com fonte primária lida na sessão.
+- Toda linha PASS traz URL da fonte primária, data ISO `AAAA-MM-DD` e `observado:` com o
+  dado lido, além da confirmação do agente paralelo cego quando usado. Estimativas ou projeções
+  são permitidas quando explicitamente marcadas, com fonte, data ISO e base.
+- Só memória ou ausência de consulta web à fonte primária dá UNKNOWN. Se a fonte primária
+  contradiz a afirmação, use FAIL. Se as fontes divergem na mesma grandeza, marque
+  `DIVERGÊNCIA` na evidência, cite valores, fontes, unidade e base quando conhecidas e bloqueie
+  PASS na linha até resolver. Reserve UNPROVEN para triagem incompleta sem fonte primária ou
+  verificação paralela pendente.
+- A tabela e o veredito final usam PASS (0), FAIL (1), UNKNOWN (2) e UNPROVEN (3), com códigos
+  de referência. O veredito final é o pior da tabela, na ordem FAIL > UNKNOWN > UNPROVEN > PASS.
+  `Veredito final:` e `Não verificado:` ficam fora da tabela. Preencha `Não verificado:` com lacunas
+  honestas ou `nada` após PASS com agente paralelo cego.
+- O checador de formato confere URL, data ISO e `observado:` na evidência de cada linha PASS em B
+  e rejeita PASS nela com `DIVERGÊNCIA`. No Modo A o agente não declara PASS nem aprovação
+  manual no template, inclusive no anexo. O PASS público de terminal só sai por
+  `jim verificar --reproduzir` fora do agente, nas condições do §3 e de C0-11.
