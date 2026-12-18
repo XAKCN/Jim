@@ -51,7 +51,7 @@ as usa é recusado, J-K4).
 
 ## 2. Mapa de módulos
 
-### Rust — crate `jim`, biblioteca `_core`, módulo `jim._core`: tudo que decide PASS/FAIL
+### Rust — crate `jim`, biblioteca `_core`, módulo `jim._core`: tudo que decide PASS/FAIL no Modo A (núcleo/CLI)
 
 | `src/` | Conteúdo | Origem na v5-alpha |
 |---|---|---|
@@ -152,7 +152,7 @@ para stderr, começando pelo código do requisito. A CLI não imprime variáveis
 
 | Valor | Significa | Quem pode emitir |
 |---|---|---|
-| PASS | gate PASS sobre evidência íntegra **e** reprodução fora do agente igual ao gravado | só `jim verificar --reproduzir` emite o PASS público, sob as condições do §3. O PASS de `verificar_fecho` com P7 é interno ao núcleo e pode ser rebaixado pela CLI (C0-11) |
+| PASS | Em Modo A, gate PASS sobre evidência íntegra **e** reprodução fora do agente igual ao gravado | Em Modo A, só `jim verificar --reproduzir` emite o PASS público, sob as condições do §3. O PASS de `verificar_fecho` com P7 é interno ao núcleo e pode ser rebaixado pela CLI (C0-11). Em Modo B, vale [C0-15](#c0-15--modo-b). |
 | UNPROVEN | o gate passaria, mas falta reprodução, ela está incompleta ou não cobre o fecho (J-P2/J-P3), ou duas reproduções aceitas pelo núcleo divergem entre si (J-N3). J-N2 é saída 3 antecipada, sem JSON, antes do gate, por hash externo do contrato divergente | `montar_fecho`, `verificar_fecho`, CLI (J-N3) |
 | FAIL | evidência contradiz o critério, há divergência de integridade (hash, contrato, árvore, stream) ou uma reprodução que cobre o fecho diverge no resultado ou no controle negativo | todas |
 | UNKNOWN | falta informação ou a entrada está malformada | todas |
@@ -239,7 +239,7 @@ exigido dos dois lados (ver C0-11).
 | C0-12 | 2026-12-16 | Histórico. Introduziu os papéis do Agente e do Juiz, o vínculo por fecho e o limite de três juízes no `llms.txt`. |
 | C0-13 | 2026-12-16 | Torna executável o ciclo de C0-12 via `jim loop`. Mantém C0-12 como histórico e C0-11 para PASS. Valida a régua no núcleo e preserva o leitor legado (§6.5). A revisão de manutenção segue `AGENTS.md`. |
 | C0-14 | 2026-12-16 | Revisão documental. §6 aponta o registro de ambiguidades para §8. O contrato detalhado dos adaptadores e as garantias e limites do loop no Linux ficam no §3 e no complemento de C0-13. O complemento descreve o ambiente das sondas conforme o executor. |
-| C0-15 | 2026-12-18 | Emenda o §1 para limitar ao Modo A (núcleo/CLI) a decisão de PASS sem modelo. No Modo B (chat web sem shell), revoga, no escopo do complemento abaixo, a vedação de PASS web e o congelamento de novas regras em prosa no `llms.txt` impostos por C0-10. O Modo A segue §§3–4 e C0-11. |
+| C0-15 | 2026-12-18 | Emenda os §§1, 2 e 4 para limitar ao Modo A (núcleo/CLI) a decisão de PASS sem modelo, o papel decisório do núcleo Rust e as regras da tabela sobre o significado e a emissão de PASS. No Modo B (chat web sem shell), revoga, no escopo do complemento abaixo, a vedação de PASS web e o congelamento de novas regras em prosa no `llms.txt` impostos por C0-10. O Modo A segue §§3–4 e C0-11. |
 
 Complemento de C0-13. No `jim loop`, FAIL ou UNKNOWN do fecho volta ao construtor com os motivos do gate.
 A primeira devolução com bloqueio pode iniciar outra rodada. A partir da segunda rodada,
@@ -277,8 +277,9 @@ todo o inventário. Renomear um ancestral da raiz depois da abertura não altera
 
 ### C0-15 — Modo B
 
-Esta emenda limita ao Modo A (núcleo/CLI) a regra do §1 de que a decisão de PASS roda sem
-modelo. No Modo B (chat web sem shell), a decisão segue as regras abaixo. Para esse escopo, a
+Emenda os §§1, 2 e 4 para limitar ao Modo A (núcleo/CLI) a decisão de PASS sem modelo,
+o papel decisório do núcleo Rust e as regras da tabela sobre o significado e a emissão de PASS.
+No Modo B (chat web sem shell), a decisão segue as regras abaixo. Para esse escopo, a
 emenda revoga tanto a vedação de PASS web quanto o congelamento de novas regras em prosa no
 `llms.txt` impostos por C0-10.
 
