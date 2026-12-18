@@ -22,7 +22,8 @@ Documentos congelados por este contrato: este arquivo, `contract/jim_core.pyi` (
   registros e gate recalculados; reprodução fora do agente.
 - **Cadeia de hashes** JSONL (`cadeia.py`) para o registro local `.jim/cadeia.jsonl`.
 - Orquestrador `jim loop` para construção e revisão cega A/B com até três juízes. Modelos atuam
-  na construção e revisão. Gate, verificação e decisão de PASS rodam sem modelo.
+  na construção e revisão. No Modo A (núcleo/CLI), gate, verificação e decisão de PASS rodam
+  sem modelo. No Modo B (chat web sem shell), a decisão segue [C0-15](#c0-15--modo-b).
 - CLI `jim provar | verificar | loop | cadeia verificar` e testes diferenciais por casos JSON.
 
 ### Fica fora (confirmado, com dois ajustes no fim)
@@ -35,8 +36,8 @@ Documentos congelados por este contrato: este arquivo, `contract/jim_core.pyi` (
 | artefatos versionados (fechos, cadeias, saídas, `EVIDENCIAS.sha256`) | `.jim/` fica fora do git; a prova é refeita, não guardada |
 | `index.html`, `tools/pagina.py` | página do projeto, sem papel na decisão |
 | runner TypeScript (`runner/`, swarm, `trace_swarm`, `ponte_swarm`) | segunda implementação da cadeia e orquestração multiagente; no Jim há uma só (Rust) |
-| juiz Jev/API (`juiz_jev`, `auditor`, `extrator_evidencia`, `comparador_numerico`, `jev_*`) | depende de modelo e API paga; a decisão do Jim não chama modelo |
-| GPU/local (`gpu.py`, `local.py`, alocação, fronteira, Wilson) | escolher modelo não decide PASS |
+| juiz Jev/API (`juiz_jev`, `auditor`, `extrator_evidencia`, `comparador_numerico`, `jev_*`) | depende de modelo e API paga. A decisão do núcleo/CLI em Modo A roda sem modelo |
+| GPU/local (`gpu.py`, `local.py`, alocação, fronteira, Wilson) | em Modo A, a escolha de modelo só afeta a construção e a revisão |
 | `core.gate` 4.2, parada e triagem | substituídos por `gate_43` e pelo veredito do Jim |
 | `trace.py`, `historico*.py` | trace tipado 4.3–4.7; a 0.1 usa a cadeia crua com eventos simples |
 | regras e campanhas de mutação (`sem_sobreviventes*`, `mutar*`, `checar_mutacao45`) | ferramenta de qualidade do Gauntlet, não do loop |
@@ -238,7 +239,7 @@ exigido dos dois lados (ver C0-11).
 | C0-12 | 2026-12-16 | Histórico. Introduziu os papéis do Agente e do Juiz, o vínculo por fecho e o limite de três juízes no `llms.txt`. |
 | C0-13 | 2026-12-16 | Torna executável o ciclo de C0-12 via `jim loop`. Mantém C0-12 como histórico e C0-11 para PASS. Valida a régua no núcleo e preserva o leitor legado (§6.5). A revisão de manutenção segue `AGENTS.md`. |
 | C0-14 | 2026-12-16 | Revisão documental. §6 aponta o registro de ambiguidades para §8. O contrato detalhado dos adaptadores e as garantias e limites do loop no Linux ficam no §3 e no complemento de C0-13. O complemento descreve o ambiente das sondas conforme o executor. |
-| C0-15 | 2026-12-18 | Permite PASS no template de Modo B (chat web sem shell) pelas regras do complemento abaixo. A vedação de PASS web de C0-10 cessa em B. O Modo A segue §§3–4 e C0-11. |
+| C0-15 | 2026-12-18 | Emenda o §1 para limitar ao Modo A (núcleo/CLI) a decisão de PASS sem modelo. No Modo B (chat web sem shell), revoga, no escopo do complemento abaixo, a vedação de PASS web e o congelamento de novas regras em prosa no `llms.txt` impostos por C0-10. O Modo A segue §§3–4 e C0-11. |
 
 Complemento de C0-13. No `jim loop`, FAIL ou UNKNOWN do fecho volta ao construtor com os motivos do gate.
 A primeira devolução com bloqueio pode iniciar outra rodada. A partir da segunda rodada,
@@ -276,12 +277,17 @@ todo o inventário. Renomear um ancestral da raiz depois da abertura não altera
 
 ### C0-15 — Modo B
 
+Esta emenda limita ao Modo A (núcleo/CLI) a regra do §1 de que a decisão de PASS roda sem
+modelo. No Modo B (chat web sem shell), a decisão segue as regras abaixo. Para esse escopo, a
+emenda revoga tanto a vedação de PASS web quanto o congelamento de novas regras em prosa no
+`llms.txt` impostos por C0-10.
+
 - Com ferramenta de subagente, um agente paralelo cego verifica a evidência por conta própria, sem
   ver a conclusão do agente principal. Se chegar ao mesmo resultado, o agente principal pode
   emitir PASS. Sem ferramenta de subagente, pode emitir PASS com fonte primária lida na sessão.
-- Toda linha PASS traz URL da fonte primária, data ISO `AAAA-MM-DD` e `observado:` com o
-  dado lido, além da confirmação do agente paralelo cego quando usado. Estimativas ou projeções
-  são permitidas quando explicitamente marcadas, com fonte, data ISO e base.
+- Toda linha PASS traz URL da fonte primária, data de consulta ISO `AAAA-MM-DD` fora da URL e
+  `observado:` com o dado lido, além da confirmação do agente paralelo cego quando usado.
+  Estimativas ou projeções são permitidas quando explicitamente marcadas, com fonte, data ISO e base.
 - Só memória ou ausência de consulta web à fonte primária dá UNKNOWN. Se a fonte primária
   contradiz a afirmação, use FAIL. Se as fontes divergem na mesma grandeza, marque
   `DIVERGÊNCIA` na evidência, cite valores, fontes, unidade e base quando conhecidas e bloqueie
@@ -291,7 +297,8 @@ todo o inventário. Renomear um ancestral da raiz depois da abertura não altera
   de referência. O veredito final é o pior da tabela, na ordem FAIL > UNKNOWN > UNPROVEN > PASS.
   `Veredito final:` e `Não verificado:` ficam fora da tabela. Preencha `Não verificado:` com lacunas
   honestas ou `nada` após PASS com agente paralelo cego.
-- O checador de formato confere URL, data ISO e `observado:` na evidência de cada linha PASS em B
-  e rejeita PASS nela com `DIVERGÊNCIA`. No Modo A o agente não declara PASS nem aprovação
-  manual no template, inclusive no anexo. O PASS público de terminal só sai por
+- O checador de formato confere URL, data ISO fora da URL e `observado:` na evidência de cada
+  linha PASS em B e rejeita PASS nela com `DIVERGÊNCIA`, incluindo suas variantes de acento e
+  plural. No Modo A o agente não declara PASS nem aprovação manual no template, inclusive no
+  anexo. O PASS público de terminal só sai por
   `jim verificar --reproduzir` fora do agente, nas condições do §3 e de C0-11.

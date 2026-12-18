@@ -60,11 +60,12 @@ CODIGOS_B = {**CODIGOS, "PASS": 0}
 URL = re.compile(
     r"\bhttps?://(?:[^\s<>()`\[\]/?#@]+@)?"
     r"(?:[\w.-]*[^\W_][\w.-]*|\[[0-9a-f:.]*[0-9a-f][0-9a-f:.]*\])"
-    r"(?::[0-9]+)?(?=[\s<>()`\[\]/?#,;]|$)", re.IGNORECASE,
+    r"(?::[0-9]+)?(?=[\s<>()`\[\]/?#,;]|$)"
+    r"(?:[/?#][^\s<>`\"]*)?", re.IGNORECASE,
 )
 DATA_ISO = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b")
 OBSERVADO = re.compile(r"\bobservado:[ \t]*(?:[+\-−][ \t]*)?\w", re.IGNORECASE)
-DIVERGENCIA = re.compile(r"\bdiverg[êe]ncia\b", re.IGNORECASE)
+DIVERGENCIA = re.compile(r"\bdivergencias?\b")
 
 
 def resultado(violacoes, modo=None, veredito=None, codigo=None):
@@ -120,13 +121,16 @@ def normalizar_texto(texto):
     )
 
 
-def tem_pass(linhas):
-    normalizado = normalizar_texto("\n".join(linhas))
-    sem_acentos = "".join(
-        caractere for caractere in unicodedata.normalize("NFD", normalizado.casefold())
+def sem_acentos(texto):
+    return "".join(
+        caractere for caractere in unicodedata.normalize("NFD", texto.casefold())
         if not unicodedata.category(caractere).startswith("M")
     )
-    return PALAVRA_PASS.search(sem_acentos.translate(ENFASE_MARKDOWN)) or PALAVRA_PASS.search(sem_acentos)
+
+
+def tem_pass(linhas):
+    texto = sem_acentos(normalizar_texto("\n".join(linhas)))
+    return PALAVRA_PASS.search(texto.translate(ENFASE_MARKDOWN)) or PALAVRA_PASS.search(texto)
 
 
 def fora_dos_vereditos_b(linhas):
@@ -146,7 +150,8 @@ def fora_dos_vereditos_b(linhas):
             yield linha
 
 
-def tem_data_iso(texto):
+def tem_data_iso(evidencia):
+    texto = normalizar_texto(URL.sub(" ", evidencia)).translate(ENFASE_MARKDOWN)
     for data in DATA_ISO.finditer(texto):
         try:
             date.fromisoformat(data[0])
@@ -209,9 +214,9 @@ def verificar(texto, modo_esperado=None):
                 codigos_tabela.append(codigos[veredito_linha])
                 if veredito_linha == "PASS":
                     conteudo = normalizar_texto(evidencia).translate(ENFASE_MARKDOWN)
-                    if not (URL.search(evidencia) and tem_data_iso(conteudo) and OBSERVADO.search(conteudo)):
+                    if not (URL.search(evidencia) and tem_data_iso(evidencia) and OBSERVADO.search(conteudo)):
                         violacoes.append("evidencia_pass")
-                    if DIVERGENCIA.search(conteudo):
+                    if DIVERGENCIA.search(sem_acentos(conteudo)):
                         violacoes.append("divergencia_pass")
             if tem_aprovacao_manual(normalizar_texto(veredito_linha).casefold()):
                 violacoes.append("aprovacao_manual")

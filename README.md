@@ -14,7 +14,7 @@ protocolo do Jim.
 
 O `jim loop` orquestra o construtor e os juízes cegos. A cadeia de hashes em Rust vincula
 as rodadas aos seus fechos e às revisões. O gate e a verificação conferem a evidência e os
-controles negativos. PASS exige reprodução fora do agente. Os testes diferenciais conferem
+controles negativos. Em Modo A, `PASS` exige reprodução fora do agente. Os testes diferenciais conferem
 a semântica do núcleo e os testes de mutação exercitam a capacidade da suíte de detectar
 regressões. O [CONTRATO.md](CONTRATO.md) define o escopo, a CLI e os vereditos.
 
@@ -96,18 +96,24 @@ Cole o link [GAUNTLET.md](https://raw.githubusercontent.com/XAKCN/Jim/main/GAUNT
 com o pedido `gauntlet`. Também é possível colar o [llms.txt](llms.txt) ou anexar o zip
 do repositório para leitura. A instalação a partir do zip requer rede.
 
-O modo A usa o terminal. Só `jim verificar --reproduzir`, rodado fora do agente,
-pode emitir PASS.
+No **Modo A (terminal/código)**, só `jim verificar --reproduzir`, executado fora do agente,
+emite `PASS`.
 
-O modo B usa só a web para triagem, com resultado no máximo
-`UNPROVEN` e indicação da reprodução externa que falta.
+No **Modo B (só web)**, um agente paralelo cego que chega ao mesmo resultado permite `PASS`.
+Sem ferramenta de subagente, a leitura da fonte primária na sessão permite `PASS`. Registre
+em cada linha `PASS` a URL da fonte primária, a data de consulta ISO `AAAA-MM-DD` fora da URL,
+`observado:` com o dado e a confirmação cega, se houve. Marque estimativas e projeções com
+fonte, data ISO e base. Só memória dá `UNKNOWN`. `DIVERGÊNCIA` bloqueia `PASS` até ser resolvida.
+[Regras da C0-15](CONTRATO.md#c0-15--modo-b)
 
 ## Limites
 
-PASS confirma que o contrato foi reproduzido, não que a afirmação em linguagem natural é verdadeira. Só é confiável com instrumentos revisados por quem verifica.
+Em Modo A, `PASS` atesta apenas a reprodução do contrato. A confiança nessa reprodução
+depende de instrumentos revisados por quem verifica.
 
 A CLI não valida quem operou cada papel definido no [llms.txt](llms.txt).
-`_core.verificar_fecho` confia nas observações recebidas; só vale o PASS de `jim verificar --reproduzir` rodado por quem verifica.
+`_core.verificar_fecho` confia nas observações recebidas. Em Modo A, cabe ao verificador rodar
+`jim verificar --reproduzir` fora do agente.
 
 Cada critério e cada controle negativo rodam em cópias próprias, com pastas descartáveis para
 `TMPDIR`, `HOME`, `XDG_CACHE_HOME` e `XDG_CONFIG_HOME`. Se um critério altera ou apaga um arquivo

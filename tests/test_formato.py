@@ -267,6 +267,8 @@ class FormatoTest(unittest.TestCase):
             EVIDENCIA_WEB.replace(URL_FONTE, ""),
             EVIDENCIA_WEB.replace(DATA_FONTE, "01/01/2026"),
             EVIDENCIA_WEB.replace(DATA_FONTE, "2026-02-30"),
+            "https://a.gov/2026-01-01/x, observado: 2",
+            "https://a.gov/x?data=2026-01-01#serie, https://b.gov/(2026-01-02), observado: 2",
             EVIDENCIA_WEB.replace("observado:", "esperado:"),
             EVIDENCIA_WEB.replace("2,5", "** **"),
             EVIDENCIA_WEB.replace(URL_FONTE, "https://---/medias"),
@@ -282,6 +284,7 @@ class FormatoTest(unittest.TestCase):
             ("https://127.0.0.1:8080/medias", "**2,5**"),
             ("https://[::1]/medias", "_2,5_"),
             ("https://média.example/", "`2,5`"),
+            ("`https://a.gov/2026-02-30/x`", "2,5"),
         ):
             with self.subTest(url=url, observado=observado):
                 evidencia = EVIDENCIA_WEB.replace(URL_FONTE, url).replace("2,5", observado)
@@ -296,7 +299,10 @@ class FormatoTest(unittest.TestCase):
                          dict(RESULTADO_EXEMPLO, modo="B", veredito_final="FAIL", exit=1))
 
     def test_b_divergencia_bloqueia_pass_em_qualquer_linha(self):
-        for marca in ("DIVERGÊNCIA", "**divergência**", "DIVERGE\u0302NCIA"):
+        for marca in (
+            "DIVERGÊNCIA", "**divergência**", "DIVERGE\u0302NCIA",
+            "DIVERGÊNCIAS", "divergencias", "divergéncia",
+        ):
             with self.subTest(marca=marca):
                 linhas = [("outra média", EVIDENCIA_WEB, "PASS"),
                           ("média", f"{EVIDENCIA_WEB}; {marca}: https://example.org registra 3,5", "PASS")]

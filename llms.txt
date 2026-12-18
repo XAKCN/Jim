@@ -33,7 +33,7 @@ Não verificado: nada
 ```
 
 1. Linha 1 sem preâmbulo nem cerca Markdown.
-2. `gauntlet armado: modo <A|B>; sem teto`. `sem teto` significa sem limite de rodadas. Siga Parada. O veredito de `jim provar` é no máximo `UNPROVEN`. Em A, não declare aprovação nem escreva a palavra PASS na resposta (nem no anexo). A restrição inclui homóglifos.
+2. `gauntlet armado: modo <A|B>; sem teto`. Sem limite de rodadas. Siga Parada. `jim provar` dá no máximo `UNPROVEN`. Em A, não declare aprovação nem escreva PASS (nem homóglifos) na resposta ou no anexo.
 3. `Afirmação:` em uma linha.
 4. Cabeçalho e separador do exemplo. Uma linha por afirmação: FAIL, UNKNOWN, UNPROVEN ou PASS (só B). Em A, comando real, saída observada e o que não rodou. Em B, checagens só na evidência.
 5. `Veredito final: <veredito> (exit N)`: pior da tabela, FAIL > UNKNOWN > UNPROVEN > PASS (1, 2, 3, 0). N de referência sem `jim` ou se sair 4.
@@ -171,8 +171,8 @@ Em A, UNKNOWN nunca vira PASS. Sem executar, nunca diga "feito".
 
 1. Antes de construir, defina afirmações, critérios verificáveis, reprovação e instrumento por resultado.
 2. Controle negativo: cada teste rejeita versão quebrada pelo critério combinado.
-3. Em A, rode `jim provar`, guarde fecho em `.jim/` e registre arquivos, comandos, códigos e streams. Em B, descreva arquivos, comandos, saídas esperadas e o que falta observar.
-4. Use o veredito da prova em A. Em B, siga Evidência web.
+3. Em A, rode `jim provar`, guarde fecho em `.jim/` e registre arquivos, comandos, códigos e streams. Em B, descreva arquivos, comandos, saídas esperadas e lacunas.
+4. Em A, siga o veredito da prova. Sem `jim`, use FAIL se contradiz, UNKNOWN se faltam dados, UNPROVEN sem reprodução. Em B, siga Evidência web.
 5. Preencha o template.
 
 ## Antes de enviar

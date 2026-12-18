@@ -157,16 +157,22 @@ class DocumentacaoLLMTest(unittest.TestCase):
 
     def test_sem_teto_e_sem_pass_do_agente(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
-        self.assertIn("`sem teto` significa sem limite de rodadas.", texto)
-        self.assertIn("O veredito de `jim provar` é no máximo `UNPROVEN`.", texto)
+        self.assertIn("`gauntlet armado: modo <A|B>; sem teto`. Sem limite de rodadas.", texto)
+        self.assertIn("`jim provar` dá no máximo `UNPROVEN`.", texto)
         self.assertIn("Só inicie outra rodada se indicar qual teste inédito e viável", texto)
         self.assertNotIn("UNPROVEN (pronto)", texto)
         self.assertNotIn("UNPROVEN (falta prova)", texto)
         self.assertNotIn("Não há teto UNPROVEN", texto)
-        self.assertIn("Em A, não declare aprovação nem escreva a palavra PASS na resposta (nem no anexo).", texto)
+        self.assertIn("Em A, não declare aprovação nem escreva PASS (nem homóglifos) na resposta ou no anexo.", texto)
         self.assertIn("Saída 0 de `--help`, `--version` ou `jim cadeia verificar` nunca dá PASS.", texto)
         self.assertIn("Em Modo A, o agente não declara PASS, mesmo que veja saída 0.",
                       (RAIZ / "AGENTS.md").read_text(encoding="utf-8"))
+
+    def test_veredito_sem_jim_em_modo_a(self):
+        texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
+        passos = texto.split("## Cinco passos em A/B\n", 1)[1].split("\n## ", 1)[0]
+        self.assertRegex(passos, r"(?m)^4\. Em A, [^\n]*Sem `jim`, [^\n]*FAIL se contradiz, "
+                         r"UNKNOWN se faltam dados, UNPROVEN sem reprodução\.")
 
     def test_regras_da_evidencia_web(self):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
