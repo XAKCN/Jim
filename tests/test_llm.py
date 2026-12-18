@@ -144,7 +144,7 @@ class DocumentacaoLLMTest(unittest.TestCase):
                 self.assertIn(f"\nVeredito final: {veredito} (exit {codigo})\nNão verificado:", exemplo)
                 if modo == "B":
                     self.assertRegex(exemplo, r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b")
-                    for trecho in ("não guiada", "fonte primária", "observado:", "agente paralelo cego"):
+                    for trecho in ("não guiada", "fonte primária", "observado:", "subagente cego"):
                         self.assertIn(trecho, exemplo)
                 processo = subprocess.run(
                     [sys.executable, str(RAIZ / "tools/checar_formato.py"), "--modo", modo],
@@ -178,7 +178,7 @@ class DocumentacaoLLMTest(unittest.TestCase):
         texto = (RAIZ / "llms.txt").read_text(encoding="utf-8")
         regras = texto.split("## Evidência web em B\n", 1)[1].split("\n## ", 1)[0]
         for regra in (
-            r"agente paralelo cego[^\n]*sem ver a conclusão[^\n]*PASS",
+            r"subagente cego[^\n]*sem ver a conclusão[^\n]*PASS",
             r"[Ss]em ferramenta de subagente[^\n]*PASS[^\n]*fonte primária lida na sessão",
             r"estimativa ou projeção[^\n]*fonte[^\n]*data ISO[^\n]*base",
             r"[Mm]emória[^\n]*UNKNOWN",

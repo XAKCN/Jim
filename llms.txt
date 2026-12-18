@@ -27,7 +27,7 @@ gauntlet armado: modo B; sem teto
 Afirmação: O valor inicial do exemplo mínimo é 2
 | afirmação | evidência | veredito |
 |---|---|---|
-| Valor inicial é 2 | 2026-01-01, não guiada, fonte primária `https://raw.githubusercontent.com/XAKCN/Jim/main/exemplos/minimo/valor.txt`, observado: 2, confirmado por agente paralelo cego. | PASS |
+| Valor inicial é 2 | 2026-01-01, não guiada, fonte primária `https://raw.githubusercontent.com/XAKCN/Jim/main/exemplos/minimo/valor.txt`, observado: 2, confirmado por subagente cego. | PASS |
 Veredito final: PASS (exit 0)
 Não verificado: nada
 ```
@@ -37,7 +37,7 @@ Não verificado: nada
 3. `Afirmação:` em uma linha.
 4. Cabeçalho e separador do exemplo. Uma linha por afirmação: FAIL, UNKNOWN, UNPROVEN ou PASS (só B). Em A, comando real, saída observada e o que não rodou. Em B, checagens só na evidência.
 5. `Veredito final: <veredito> (exit N)`: pior da tabela, FAIL > UNKNOWN > UNPROVEN > PASS (1, 2, 3, 0). N de referência sem `jim` ou se sair 4.
-6. `Não verificado:` preenchido. Em A, lacunas de `jim provar` e da reprodução externa com contrato de confiança e âncora do fecho (`nada` se fechadas). Em B, lacunas (ex.: agente paralelo indisponível) ou `nada` após PASS com agente paralelo cego.
+6. `Não verificado:` preenchido. Em A, lacunas de `jim provar` e da reprodução externa com contrato de confiança e âncora do fecho (`nada` se fechadas). Em B, lacunas (ex.: subagente cego indisponível) ou `nada` após PASS com subagente cego.
 7. Ordem dos exemplos. `Veredito final:` e `Não verificado:` fora da tabela. `Anexo (formato pedido):` ao fim se pedido, sem checagens.
 
 `gauntlet`: siga o protocolo se Jim estiver no contexto. Senão, peça o link do Jim.
@@ -89,11 +89,11 @@ Em A, vincule reprodução externa e avaliação a `(ciclo, hash do contrato, ha
 
 ## Evidência web em B
 
-Um agente paralelo cego verifica por conta própria, sem ver a conclusão principal. Resultado igual permite PASS.
+Um subagente cego verifica por si, em simultâneo ou isolado, sem ver a conclusão principal. Resultado igual permite PASS.
 Sem ferramenta de subagente, PASS direto com fonte primária lida na sessão. Na evidência de cada PASS, registre URL primária, data ISO AAAA-MM-DD, `observado:` com o dado e confirmação cega, se houve. PASS só nos vereditos.
 Fonte primária produz ou mede o dado. Busca guiada inclui conclusão ou predicado da alegação. Registre guiada ou não guiada.
 Marque estimativa ou projeção com fonte, data ISO e base. Respeite o tempo verbal da alegação.
-Só memória ou sem consulta primária dá UNKNOWN. Se a fonte primária contradiz a afirmação, use FAIL. UNPROVEN para triagem incompleta sem fonte primária ou checagem paralela pendente.
+Só memória ou sem consulta primária dá UNKNOWN. Se a fonte primária contradiz a afirmação, use FAIL. UNPROVEN para triagem incompleta sem fonte primária ou checagem do subagente pendente.
 Marque `DIVERGÊNCIA` se fontes divergem na mesma grandeza. Bloqueie PASS na linha até resolver. Cite valores, fontes, unidade e base se conhecidas. Demonstre arredondamento ou convergência.
 
 ## Parada

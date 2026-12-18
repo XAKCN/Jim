@@ -283,21 +283,22 @@ No Modo B (chat web sem shell), a decisão segue as regras abaixo. Para esse esc
 emenda revoga tanto a vedação de PASS web quanto o congelamento de novas regras em prosa no
 `llms.txt` impostos por C0-10.
 
-- Com ferramenta de subagente, um agente paralelo cego verifica a evidência por conta própria, sem
-  ver a conclusão do agente principal. Se chegar ao mesmo resultado, o agente principal pode
-  emitir PASS. Sem ferramenta de subagente, pode emitir PASS com fonte primária lida na sessão.
+- Com ferramenta de subagente, um subagente cego verifica a evidência por conta própria,
+  simultaneamente ou em execução isolada (por exemplo, em sequência), sem ver a conclusão do
+  agente principal. Se chegar ao mesmo resultado, o agente principal pode emitir PASS. Sem
+  ferramenta de subagente, pode emitir PASS com fonte primária lida na sessão.
 - Toda linha PASS traz URL da fonte primária, data de consulta ISO `AAAA-MM-DD` fora da URL e
-  `observado:` com o dado lido, além da confirmação do agente paralelo cego quando usado.
+  `observado:` com o dado lido, além da confirmação do subagente cego quando usado.
   Estimativas ou projeções são permitidas quando explicitamente marcadas, com fonte, data ISO e base.
 - Só memória ou ausência de consulta web à fonte primária dá UNKNOWN. Se a fonte primária
   contradiz a afirmação, use FAIL. Se as fontes divergem na mesma grandeza, marque
   `DIVERGÊNCIA` na evidência, cite valores, fontes, unidade e base quando conhecidas e bloqueie
   PASS na linha até resolver. Reserve UNPROVEN para triagem incompleta sem fonte primária ou
-  verificação paralela pendente.
+  verificação pendente pelo subagente cego.
 - A tabela e o veredito final usam PASS (0), FAIL (1), UNKNOWN (2) e UNPROVEN (3), com códigos
   de referência. O veredito final é o pior da tabela, na ordem FAIL > UNKNOWN > UNPROVEN > PASS.
   `Veredito final:` e `Não verificado:` ficam fora da tabela. Preencha `Não verificado:` com lacunas
-  honestas ou `nada` após PASS com agente paralelo cego.
+  honestas ou `nada` após PASS com subagente cego.
 - O checador de formato confere URL, data ISO fora da URL e `observado:` na evidência de cada
   linha PASS em B e rejeita PASS nela com `DIVERGÊNCIA`, incluindo suas variantes de acento e
   plural. No Modo A o agente não declara PASS nem aprovação manual no template, inclusive no
