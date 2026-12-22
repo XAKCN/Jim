@@ -1,9 +1,10 @@
 """Prepara e supervisiona agentes em cópias descartáveis."""
 
 from base64 import b64decode, b64encode
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext, suppress
 import json
 import os
-from contextlib import suppress
 from ctypes import CDLL, c_ulong, get_errno, memset, string_at
 from pathlib import Path
 import re
@@ -12,7 +13,9 @@ import signal
 import stat
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import mkdtemp, TemporaryDirectory
+from threading import current_thread, Event, main_thread
+from time import monotonic, sleep
 from uuid import uuid4
 
 from . import _core, apresentacao, executor
@@ -25,12 +28,21 @@ _preexistentes = frozenset()
 
 
 def listar_filhos():
-    try:
-        # WNOWAIT consulta sem recolher o estado de saída.
-        os.waitid(os.P_ALL, 0, os.WEXITED | os.WNOHANG | os.WNOWAIT)
-    except ChildProcessError:
-        return frozenset()
-    return frozenset(map(int, Path("/proc/thread-self/children").read_bytes().split()))
+    tarefas = Path("/proc/self/task")
+    while True:
+        try:
+            # WNOWAIT consulta sem recolher o estado de saída.
+            os.waitid(os.P_ALL, 0, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        except ChildProcessError:
+            return frozenset()
+        try:
+            antes = list(tarefas.iterdir())
+            filhos = {int(pid) for tarefa in antes for pid in (tarefa / "children").read_bytes().split()}
+            # Uma thread que sai pode transferir filhos para outra já lida.
+            if filhos and set(antes) == set(tarefas.iterdir()):
+                return frozenset(filhos)
+        except (FileNotFoundError, ProcessLookupError):
+            continue
 
 
 def proteger_loop():
@@ -113,10 +125,34 @@ def ler_config(caminho):
     return config
 
 
-def lancar(perfil, entrada, cwd, saida=None):
+def _esperar(processo, prazo, cancelar):
+    if cancelar is None:
+        return processo.wait(timeout=prazo)
+    limite = monotonic() + prazo
+    while not cancelar():
+        restante = limite - monotonic()
+        if restante <= 0:
+            return processo.wait(timeout=0)
+        codigo = processo.poll()
+        if codigo is not None:
+            return codigo
+        sleep(min(restante, 0.05))
+
+
+def _pasta_temporaria(prefixo, pasta_lote):
+    if pasta_lote is None:
+        return TemporaryDirectory(prefix=prefixo)
+    # A raiz do lote só é removida depois de recolher os descendentes.
+    return nullcontext(mkdtemp(prefix=prefixo, dir=pasta_lote))
+
+
+def lancar(perfil, entrada, cwd, saida=None, *, cancelar=None, pasta_lote=None):
+    """Executa um agente. Com cancelamento, o lote assume o recolhimento global."""
+    if cancelar is not None and cancelar():
+        return "execucao"
     argumentos = {"{entrada}": str(entrada), "{saida}": str(saida)}
     argv = [argumentos.get(a, a) for a in perfil["argv"]]
-    with TemporaryDirectory(prefix="jim-env-") as pasta:
+    with _pasta_temporaria("jim-env-", pasta_lote) as pasta:
         privados = ("HOME", "TMPDIR", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
                     "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "XDG_CONFIG_DIRS", "XDG_DATA_DIRS")
         env = {}
@@ -131,7 +167,7 @@ def lancar(perfil, entrada, cwd, saida=None):
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                   start_new_session=True) as processo:
                 try:
-                    return None if processo.wait(timeout=perfil["prazo_s"]) == 0 else "exit"
+                    return None if _esperar(processo, perfil["prazo_s"], cancelar) == 0 else "exit"
                 finally:
                     with suppress(ProcessLookupError):
                         os.killpg(processo.pid, signal.SIGKILL)
@@ -140,7 +176,8 @@ def lancar(perfil, entrada, cwd, saida=None):
         except OSError:
             return "execucao"
         finally:
-            recolher_descendentes()
+            if cancelar is None:
+                recolher_descendentes()
 
 
 def medir(entrada, caminhos):
@@ -303,8 +340,8 @@ def resposta_valida(valor, lados, criterios):
     return True
 
 
-def julgar(perfil, inicio, artefato, inventario, alteracoes):
-    with TemporaryDirectory(prefix="jim-juiz-") as pasta:
+def julgar(perfil, inicio, artefato, inventario, alteracoes, *, cancelar=None, pasta_lote=None):
+    with _pasta_temporaria("jim-juiz-", pasta_lote) as pasta:
         entrada, saida = Path(pasta) / "entrada", Path(pasta) / "saida.json"
         identificador, real = uuid4().hex, choice(("A", "B"))
         outro = "B" if real == "A" else "A"
@@ -330,7 +367,7 @@ def julgar(perfil, inicio, artefato, inventario, alteracoes):
                     continue
                 os.utime(caminho, (0, 0))
             saida.touch(mode=0o600)
-            erro = lancar(perfil, entrada, entrada, saida)
+            erro = lancar(perfil, entrada, entrada, saida, cancelar=cancelar, pasta_lote=pasta_lote)
             dados = b""
             try:
                 fd = os.open(saida, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -348,3 +385,65 @@ def julgar(perfil, inicio, artefato, inventario, alteracoes):
     return {"id": identificador, "perfil": perfil["perfil"], "papel": papel, "entrada": manifesto,
             "entrada_sha256": _core.sha256_hex(_core.json_canonico(manifesto)),
             "gabarito": real, "resposta": resposta, "erro": erro}
+
+
+@contextmanager
+def _adiar_interrupcao():
+    # O tratador original só interrompe o loop depois da junção e do recolhimento.
+    recebido = None
+    anteriores = {}
+
+    def interromper(sinal, quadro):
+        nonlocal recebido
+        if recebido is None:
+            recebido = sinal, quadro
+
+    try:
+        if current_thread() is main_thread():
+            for nome in ("SIGINT", "SIGTERM", "SIGHUP"):
+                sinal = getattr(signal, nome, None)
+                if sinal is not None and callable(anterior := signal.getsignal(sinal)):
+                    anteriores[sinal] = anterior
+                    signal.signal(sinal, interromper)
+        yield lambda: recebido is not None
+    finally:
+        for sinal, anterior in anteriores.items():
+            signal.signal(sinal, anterior)
+        if recebido is not None:
+            sinal, quadro = recebido
+            anteriores[sinal](sinal, quadro)
+
+
+def julgar_lote(juizes, inicio, artefato, inventario, alteracoes):
+    if len(juizes) == 1:
+        observado = julgar(juizes[0], inicio, artefato, inventario, alteracoes)
+        return [] if observado is None else [observado]
+    # O controle idêntico faria o primeiro julgar retornar None antes de lançar o juiz.
+    if all(texto is not None and inventario.get(caminho) == _core.sha256_hex(texto.encode("utf-8"))
+           for caminho, texto in alteracoes.items()):
+        if medir(artefato, inventario) != inventario:
+            raise ErroArquivos("R-3.13: inventário da cópia diverge da origem")
+        return []
+
+    with _adiar_interrupcao() as interrompido, TemporaryDirectory(prefix="jim-lote-") as pasta_lote:
+        cancelado = Event()
+
+        def cancelar():
+            return cancelado.is_set() or interrompido()
+
+        def executar(perfil):
+            try:
+                return julgar(perfil, inicio, artefato, inventario, alteracoes,
+                              cancelar=cancelar, pasta_lote=pasta_lote)
+            except BaseException:
+                cancelado.set()
+                raise
+
+        try:
+            with ThreadPoolExecutor(max_workers=len(juizes)) as pool:
+                try:
+                    return list(pool.map(executar, juizes))
+                finally:
+                    cancelado.set()
+        finally:
+            recolher_descendentes()

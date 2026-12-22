@@ -161,6 +161,51 @@ if modo == "pass":
     resposta["veredito"] = "PASS"
 if modo == "timeout":
     time.sleep(4)
+if modo.startswith("paralelo"):
+    papel = json.loads(regua)["papel"]
+    pasta = Path(os.environ["JIM_SINAL"])
+    codigo = "import time; time.sleep(30)"
+    if modo == "paralelo":
+        codigo = """
+import os, time
+from pathlib import Path
+gravar = Path(os.environ['JIM_SINAL']) / 'gravar'
+limite = time.monotonic() + 10
+while not gravar.exists() and time.monotonic() < limite:
+    time.sleep(0.01)
+tmpdir = Path(os.environ['TMPDIR'])
+i = 0
+while time.monotonic() < limite:
+    (tmpdir / f'apos-saida-{i}').touch()
+    i += 1
+    time.sleep(0.01)
+"""
+    filho = subprocess.Popen([sys.executable, "-c", codigo], start_new_session=True)
+    marcador = pasta / f"{papel}.json"
+    pronto = marcador.with_suffix(".tmp")
+    pronto.write_text(json.dumps({"pid": os.getpid(), "filho": filho.pid, "entrada": str(entrada),
+                                  "home": os.environ["HOME"], "tmpdir": os.environ["TMPDIR"]}))
+    pronto.replace(marcador)
+    marcadores = [pasta / f"papel{i}.json" for i in range(3)]
+    limite = time.monotonic() + 3
+    while not all(p.exists() for p in marcadores):
+        assert time.monotonic() < limite, "juízes não iniciaram juntos"
+        time.sleep(0.01)
+    if modo == "paralelo_sinal" or modo == "paralelo_timeout" and papel == "papel0":
+        time.sleep(30)
+
+    # Força a ordem de saída inversa e mantém irmãos vivos após a saída do primeiro.
+    for marcador in marcadores[int(papel[-1]) + 1:]:
+        outro = json.loads(marcador.read_text())
+        while Path("/proc", str(outro["pid"])).exists():
+            assert time.monotonic() < limite, "o juiz seguinte não terminou"
+            time.sleep(0.01)
+        assert Path("/proc", str(outro["filho"])).exists(), "recolhimento antes do fim do lote"
+    if papel == "papel0":
+        if modo == "paralelo_exit":
+            sys.exit(1)
+        if modo == "paralelo_protocolo":
+            modo = "resumo"
 if modo == "duplicado":
     saida.write_text('{"escolha":"A","escolha":"B","veredito":null,"criticas":[]}')
 elif modo == "resumo":
