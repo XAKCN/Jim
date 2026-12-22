@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import suppress
+import json
 import os
 import re
 import select
@@ -9,7 +10,7 @@ import signal
 import sys
 from pathlib import Path
 
-from . import __version__, _core, fluxo, registro
+from . import __version__, _core, apresentacao, fluxo, registro
 from .arquivos import ErroArquivos
 
 _ERRO = 4
@@ -17,6 +18,10 @@ _SEM_REPRODUCAO = {"FAIL": 1, "UNKNOWN": 2, "UNPROVEN": 3}
 _COM_REPRODUCAO = {"PASS": 0, **_SEM_REPRODUCAO}
 _LIMITE_RESUMO = 512
 _R34 = "R-3.4: controles negativos exigem alterações de artefatos do critério: "
+_COLUNAS_RESUMO = (
+    "Colunas: critério, gate, motivo, esperado, observado, observado é stdout, aviso, exit, stderr, controles"
+)
+_COLUNAS_CONTROLE = "Controle negativo (na ordem): alterado, exit, observado, observado é stdout, stderr"
 
 
 class ErroUso(ValueError):
@@ -135,15 +140,57 @@ def valor_resumido(valor):
 
 
 def resultado_resumido(gate):
+    return _formatar_resultado(*campos_resultado(gate))
+
+
+def campos_resultado(gate):
     resultado = "aprovado no gate" if gate["resultado"] == "PASS" else gate["resultado"]
-    motivo = valor_resumido(gate["motivo"]) if gate["motivo"] is not None else "nenhum"
+    return resultado, valor_resumido(gate["motivo"]) if gate["motivo"] is not None else "nenhum"
+
+
+def _formatar_resultado(resultado, motivo):
     return f"{resultado}. Motivo: {motivo}"
 
 
-def observado_resumido(execucao):
+def campos_observado(execucao):
     if execucao["saida"] is None:
-        return f"Observado (stdout): {valor_resumido(execucao['stdout'])}"
-    return f"Observado: {valor_resumido(execucao['saida'])}"
+        return valor_resumido(execucao["stdout"]), True
+    return valor_resumido(execucao["saida"]), False
+
+
+def _formatar_observado(observado, eh_stdout):
+    rotulo = "Observado (stdout)" if eh_stdout else "Observado"
+    return f"{rotulo}: {observado}"
+
+
+def _entradas_resumo(fecho, criterios):
+    for execucao in fecho["execucoes"]:
+        nome = execucao["criterio"]
+        criterio = criterios[nome]
+        esperado = valor_resumido(criterio["esperado"]) if "esperado" in criterio else criterio["regra"]
+        observado, eh_stdout = campos_observado(execucao)
+        aviso = ""
+        if (execucao["saida"] is not None and "esperado" in criterio
+                and not _core.iguais(criterio["esperado"], execucao["saida"])
+                and esperado == observado):
+            aviso = "ATENÇÃO: esperado e observado diferem no trecho omitido (veja o fecho)"
+        controles = [
+            (c["alterado"], c["exit_code"], *campos_observado(c), valor_resumido(c["stderr"]))
+            for c in execucao.get("controles_negativos", ())
+        ]
+        yield (nome, *campos_resultado(fecho["gate"]["criterios"][nome]), esperado, observado,
+               eh_stdout, aviso, execucao["exit_code"], valor_resumido(execucao["stderr"]), controles)
+
+
+def _formatar_entradas(entradas):
+    for nome, gate, motivo, esperado, observado, eh_stdout, aviso, exit_code, stderr, controles in entradas:
+        yield f"Critério {nome!r}: {_formatar_resultado(gate, motivo)}"
+        detalhe = f" | {aviso}" if aviso else ""
+        yield (f"  Esperado: {esperado} | {_formatar_observado(observado, eh_stdout)}{detalhe}"
+               f" | exit {exit_code} | stderr: {stderr}")
+        for indice, (alterado, exit_c, observado_c, eh_stdout_c, stderr_c) in enumerate(controles, 1):
+            yield (f"  Controle negativo {indice}: alterado={str(alterado).lower()}"
+                   f" | exit {exit_c} | {_formatar_observado(observado_c, eh_stdout_c)} | stderr: {stderr_c}")
 
 
 def linhas_resumo(caminho, fecho, criterios):
@@ -156,23 +203,62 @@ def linhas_resumo(caminho, fecho, criterios):
     for chave, rotulo in (("contrato", "Contrato"), ("integracao", "Integração")):
         if gate[chave]["resultado"] != "PASS":
             yield f"{rotulo}: {resultado_resumido(gate[chave])}"
-    for execucao in fecho["execucoes"]:
-        nome = execucao["criterio"]
-        criterio = criterios[nome]
-        esperado = valor_resumido(criterio["esperado"]) if "esperado" in criterio else criterio["regra"]
-        yield f"Critério {nome!r}: {resultado_resumido(gate['criterios'][nome])}"
-        observado = observado_resumido(execucao)
-        aviso = ""
-        if (execucao["saida"] is not None and "esperado" in criterio
-                and not _core.iguais(criterio["esperado"], execucao["saida"])
-                and valor_resumido(criterio["esperado"]) == valor_resumido(execucao["saida"])):
-            aviso = " | ATENÇÃO: esperado e observado diferem no trecho omitido (veja o fecho)"
-        yield (f"  Esperado: {esperado} | {observado}{aviso}"
-               f" | exit {execucao['exit_code']} | stderr: {valor_resumido(execucao['stderr'])}")
-        for indice, controle in enumerate(execucao.get("controles_negativos", ()), 1):
-            yield (f"  Controle negativo {indice}: alterado={str(controle['alterado']).lower()}"
-                   f" | exit {controle['exit_code']} | {observado_resumido(controle)}"
-                   f" | stderr: {valor_resumido(controle['stderr'])}")
+    entradas = list(_entradas_resumo(fecho, criterios))
+    if reprovados < 2:
+        yield from _formatar_entradas(entradas)
+        return
+    linhas = list(_formatar_entradas(entradas))
+    original = "\n".join(linhas).encode("utf-8")
+    compacto = b"\n".join([_COLUNAS_RESUMO.encode(), _COLUNAS_CONTROLE.encode(),
+                           *(apresentacao.json_bytes(e) for e in entradas)])
+    if apresentacao.menor(original, compacto) == compacto:
+        compactas = compacto.decode().split("\n")
+        if _compactas_cabem_no_stderr(compactas, linhas):
+            linhas = compactas
+    yield from linhas
+
+
+def _compactas_cabem_no_stderr(compactas, linhas):
+    codificacao = getattr(sys.stderr, "encoding", None) or "utf-8"
+    if codificacao.lower() == "utf-8":
+        return True
+    if "\n".encode(codificacao) != b"\n":
+        return False
+    try:
+        dados = [(linha + "\n").encode(codificacao) for linha in compactas]
+    except UnicodeEncodeError:
+        return False
+    if any(dado.decode(codificacao) != linha + "\n" for dado, linha in zip(dados, compactas)):
+        return False
+    tamanho_original = sum(len((linha + "\n").encode(codificacao, errors="backslashreplace")) for linha in linhas)
+    return sum(map(len, dados)) < tamanho_original
+
+
+def expandir_resumo(texto):
+    """Restaura o resumo de referência a partir das linhas JSON de `jim provar`."""
+    linhas = texto.split("\n")
+    indice = 3
+    while indice < len(linhas) and linhas[indice].startswith(("Contrato: ", "Integração: ")):
+        indice += 1
+    if linhas[indice:indice + 2] != [_COLUNAS_RESUMO, _COLUNAS_CONTROLE]:
+        return texto
+    fim = linhas[-1] == ""
+    registros = linhas[indice + 2:-1] if fim else linhas[indice + 2:]
+    expandidas = _formatar_entradas(map(json.loads, registros))
+    return "\n".join([*linhas[:indice], *expandidas]) + ("\n" if fim else "")
+
+
+def apresentar_verificacao(resultado, original):
+    """Tenta compactar a linha JSON canônica de verificação para um adaptador."""
+    criterios = (resultado.get("gate") or {}).get("criterios", {})
+    if sum(c["resultado"] in ("FAIL", "UNKNOWN") for c in criterios.values()) < 2:
+        return original
+    caminho = ("gate", "criterios")
+    compacto = apresentacao.agrupar_campo(resultado, caminho)
+    expandido = apresentacao.expandir_campo(compacto, caminho)
+    if _core.json_canonico(expandido) + b"\n" != original:
+        return original
+    return apresentacao.menor(original, _core.json_canonico(compacto) + b"\n")
 
 
 def imprimir_detalhes(linhas):

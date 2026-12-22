@@ -6,6 +6,8 @@ import subprocess
 import sys
 import time
 
+from jim import agentes, apresentacao
+
 entrada = Path(sys.argv[1])
 modo = os.environ["JIM_MODO" if len(sys.argv) == 2 else "JIM_MODO_JUIZ"]
 assert os.environ["PYTHONDONTWRITEBYTECODE"] == "1"
@@ -21,9 +23,11 @@ if modo == "proc_env":
 
 if len(sys.argv) == 2:
     assert Path.cwd() == entrada / "artefato"
-    documento = json.loads((entrada / "entrada.json").read_bytes())
+    pacote = agentes.apresentar_construtor(entrada)
+    documento = json.loads(pacote["entrada.json"])
     rodada = documento["rodada"]
-    contrato = json.loads((entrada / "contrato.json").read_bytes())
+    contrato = apresentacao.expandir_campo(json.loads(pacote["contrato.json"]), ("criterios",))
+    assert contrato == json.loads((entrada / "contrato.json").read_bytes())
     assert contrato["esquema"] == "jim-contrato/1"
     if modo == "env":
         assert os.environ["FAKE_SECRET"] == "segredo-de-teste"
@@ -36,11 +40,12 @@ if len(sys.argv) == 2:
     if modo == "falha":
         Path("valor.txt").write_text("8\n" if rodada == 1 else "2\n")
     if modo == "gate_unknown" and rodada > 1:
-        feedback = json.loads((entrada / "criticas.json").read_bytes())
+        feedback = apresentacao.expandir_campo(json.loads(pacote["criticas.json"]), ("criticas",))
         critica, = feedback["criticas"]
         assert critica["bloqueante"] and critica["porque"].startswith("R-2.9")
     if modo in ("falha", "melhora") and rodada > 1:
-        feedback = json.loads((entrada / "criticas.json").read_bytes())
+        feedback = apresentacao.expandir_campo(json.loads(pacote["criticas.json"]), ("criticas",))
+        assert feedback == json.loads((entrada / "criticas.json").read_bytes())
         assert feedback["rodada"] == rodada - 1
         tamanhos = [c["tamanho"] for c in feedback["criticas"]]
         n = len(tamanhos) // 3
@@ -107,6 +112,9 @@ assert saida.parent != entrada and saida.read_bytes() == b""
 assert {p.name for p in entrada.iterdir()} == {"A", "B", "regua.json"}
 regua = (entrada / "regua.json").read_text()
 assert "controles_negativos" not in regua
+for lado, arquivos in agentes.expandir_lados(agentes.apresentar_lados(entrada)).items():
+    raiz = entrada / lado
+    assert arquivos == {p.relative_to(raiz).as_posix(): p.read_bytes() for p in raiz.rglob("*") if p.is_file()}
 if modo == "observado":
     sinal = Path(os.environ["JIM_SINAL"])
     pronto = sinal.with_suffix(".tmp")
