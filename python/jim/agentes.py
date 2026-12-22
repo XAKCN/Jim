@@ -1,5 +1,7 @@
 """Prepara e supervisiona agentes em cópias descartáveis."""
 
+from base64 import b64decode, b64encode
+import json
 import os
 from contextlib import suppress
 from ctypes import CDLL, c_ulong, get_errno, memset, string_at
@@ -13,7 +15,7 @@ import sys
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from . import _core, executor
+from . import _core, apresentacao, executor
 from .arquivos import ErroArquivos, caminho_regular, inventariar_restantes
 
 LIMITE = 65536
@@ -143,6 +145,69 @@ def lancar(perfil, entrada, cwd, saida=None):
 
 def medir(entrada, caminhos):
     return _core.inventariar(str(entrada), sorted(caminhos))
+
+
+def apresentar_construtor(entrada):
+    """Lê os documentos do pacote para envio ao modelo pelo adaptador."""
+    entrada = Path(entrada)
+    pacote = {
+        "entrada.json": (entrada / "entrada.json").read_bytes(),
+        "contrato.json": apresentacao.compactar_documento(
+            (entrada / "contrato.json").read_bytes(), ("criterios",)),
+    }
+    feedback = entrada / "criticas.json"
+    if feedback.is_file():
+        pacote[feedback.name] = apresentacao.compactar_documento(
+            feedback.read_bytes(), ("criticas",), tabela_apenas=True)
+    return pacote
+
+
+def _representar_arquivo(dados):
+    try:
+        return dados.decode("utf-8")
+    except UnicodeDecodeError:
+        return {"base64": b64encode(dados).decode("ascii")}
+
+
+def apresentar_lados(entrada, *, compacto=True):
+    """Serializa os arquivos de A/B do juiz ativo para envio como dados ao modelo."""
+    lados = {}
+    for lado in ("A", "B"):
+        raiz = Path(entrada) / lado
+        if not stat.S_ISDIR(raiz.lstat().st_mode):
+            raise ErroArquivos("J-L4: raiz do lado inválida")
+        arquivos = lados[lado] = {}
+        for diretorio, pastas, nomes in os.walk(raiz, onerror=_falha):
+            if any(not stat.S_ISDIR((Path(diretorio) / pasta).lstat().st_mode) for pasta in pastas):
+                raise ErroArquivos("J-L4: lado contém diretório inválido")
+            for nome in nomes:
+                caminho = Path(diretorio) / nome
+                if not stat.S_ISREG(caminho.lstat().st_mode):
+                    raise ErroArquivos("J-L4: lado contém link ou arquivo especial")
+                arquivos[caminho.relative_to(raiz).as_posix()] = caminho.read_bytes()
+    comum = {}
+    a, b = lados["A"], lados["B"]
+    if compacto:
+        comum = {p: a[p] for p in a.keys() & b.keys() if a[p] == b[p]}
+    planos = {lado: {p: _representar_arquivo(dados) for p, dados in sorted(arquivos.items())}
+              for lado, arquivos in lados.items()}
+    original = apresentacao.json_bytes(planos)
+    if not comum:
+        return original
+    candidato = {"comum a A e B": {p: planos["A"][p] for p in sorted(comum)}}
+    candidato.update({lado: {p: dados for p, dados in arquivos.items() if p not in comum}
+                      for lado, arquivos in planos.items()})
+    return apresentacao.menor(original, apresentacao.json_bytes(candidato))
+
+
+def expandir_lados(dados):
+    pacote = json.loads(dados)
+    comum = pacote.get("comum a A e B", {})
+    return {
+        lado: {p: texto.encode("utf-8") if isinstance(texto, str) else b64decode(texto["base64"])
+               for p, texto in sorted({**comum, **pacote[lado]}.items())}
+        for lado in ("A", "B")
+    }
 
 
 def construir(perfil, entrada, artefato, inicio, rodada, inventario, feedback):

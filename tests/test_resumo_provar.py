@@ -104,7 +104,7 @@ class ResumoProvarTest(unittest.TestCase):
 
     def entradas(self, resumo):
         """Identifica linhas de gate e inclui as linhas de detalhe de cada entrada."""
-        linhas = resumo.splitlines()
+        linhas = cli.expandir_resumo(resumo).splitlines()
         inicios = []
         for indice, linha in enumerate(linhas):
             nome = NOME_CRITERIO.search(linha)
@@ -325,7 +325,7 @@ class ResumoProvarTest(unittest.TestCase):
                 os.close(escritor)
             fio.join(30)
         self.assertEqual(processo.returncode, EXITS["FAIL"])
-        texto = recebido.decode("utf-8")
+        texto = cli.expandir_resumo(recebido.decode("utf-8"))
         for indice in range(falhas):
             with self.subTest(criterio=indice):
                 self.assertIn(f"Critério 'nb-{indice:02d}'", texto)

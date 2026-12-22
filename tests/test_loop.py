@@ -77,12 +77,22 @@ class LoopTest(unittest.TestCase):
         self.assertIn("J-L3: falha ao executar o construtor", processo.stderr)
 
     def test_falha_devolve_e_reprova_com_contrato_fixado(self):
-        fim, (_, falha, revisao, fecho, ultima), _ = self.rodar("falha", n=3, codigo=3)
+        fim, (inicio, falha, revisao, fecho, ultima), _ = self.rodar("falha", n=3, codigo=3)
         self.assertEqual((falha["veredito"], revisao["juizes"], revisao["progresso"]["saldo"]), ("FAIL", [], 3))
         self.assertEqual(fecho["loop"]["construtor"]["criticas_recebidas_sha256"], revisao["devolucao_sha256"])
         self.assertEqual((fim["rodada"], fim["motivo"], ultima["progresso"]["ganho"]), (2, "sem_bloqueio", 3))
         self.assertEqual(len({j["id"] for j in ultima["juizes"]}), 3)
-        fecho = _core.json_estrito((Path(fim["saida"]) / "rodadas/1/fecho.json").read_bytes())
+        rodada = Path(fim["saida"]) / "rodadas"
+        for juiz in ultima["juizes"]:
+            real = juiz["gabarito"]
+            controle = "B" if real == "A" else "A"
+            esperado = {f"{lado}/{p}": digest for p, digest in fecho["loop"]["arquivos"].items()
+                        for lado in ("A", "B")}
+            esperado[f"{controle}/valor.txt"] = _core.sha256_hex(b"3\n")
+            esperado["regua.json"] = _core.sha256_hex(_core.regua_revisao(inicio, juiz["papel"]))
+            self.assertEqual(juiz["entrada"], esperado)
+            self.assertEqual(juiz["entrada_sha256"], _core.sha256_hex(_core.json_canonico(esperado)))
+        fecho = _core.json_estrito((rodada / "1/fecho.json").read_bytes())
         critica, = revisao["criticas"]
         self.assertEqual(critica["porque"], fecho["gate"]["criterios"]["dobro"]["motivo"])
         self.assertEqual(critica["local"], {"ponteiro": "/criterios/dobro"})
@@ -257,7 +267,8 @@ class LoopTest(unittest.TestCase):
             ("normal", "misto", 4, "revisao_inconclusiva", 3, None),
         ):
             with self.subTest(construtor=construtor, juiz=juiz, motivo=motivo):
-                fim, eventos, _ = self.rodar(construtor, juiz, n=2 if juiz == "misto" else 1, orcamento=orcamento)
+                n = {"misto": 2, "melhora": 3}.get(juiz, 1)
+                fim, eventos, _ = self.rodar(construtor, juiz, n=n, orcamento=orcamento)
                 p = eventos[-1]["progresso"]
                 self.assertEqual((fim["motivo"], p["saldo"], p["ganho"]), (motivo, saldo, ganho))
 

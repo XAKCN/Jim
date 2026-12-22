@@ -188,6 +188,20 @@ class DocumentacaoLLMTest(unittest.TestCase):
             with self.subTest(regra=regra):
                 self.assertRegex(regras, regra)
 
+    def test_modo_b_contexto_e_orcamento(self):
+        dados = (RAIZ / "llms.txt").read_bytes()
+        self.assertLessEqual(len(dados), 8_950)
+        regras = dados.decode("utf-8").split("## Evidência web em B\n", 1)[1].split("\n## ", 1)[0]
+        for regra in (
+            r"Em B, basta `llms\.txt`\. Dispense `CONTRATO\.md`",
+            r"extração limpa em Markdown[^\n]*Firecrawl[^\n]*quando disponível[^\n]*busca web nativa",
+            r"resumos multi-assunto[^\n]*1–2 buscas de fonte primária por alegação",
+            r"portal travar[^\n]*feche logo a triagem da linha com UNPROVEN",
+            r"data de consulta ISO AAAA-MM-DD fora da URL",
+        ):
+            with self.subTest(regra=regra):
+                self.assertRegex(regras, regra)
+
     def test_template_so_no_llms_txt(self):
         for nome in ("GAUNTLET.md", "README.md", "AGENTS.md", "exemplos/minimo/LEIAME.md"):
             with self.subTest(arquivo=nome):
