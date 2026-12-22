@@ -160,11 +160,7 @@ def _rodar_loop(args, raiz):
             agentes.recolher_descendentes()
         observados = []
         if prova["veredito"] == "UNPROVEN":
-            for juiz in juizes:
-                observado = agentes.julgar(juiz, inicio, artefato, inventario, controles[indice - 1])
-                if observado is None:
-                    break
-                observados.append(observado)
+            observados = agentes.julgar_lote(juizes, inicio, artefato, inventario, controles[indice - 1])
         revisao = _core.preparar_revisao(registro.ler(cadeia), observados)
         with registro.preparar_evento(cadeia, revisao, prova["ancora_cadeia"]) as ancora:
             pass

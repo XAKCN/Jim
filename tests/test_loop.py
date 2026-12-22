@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from copy import deepcopy
 from functools import partial
@@ -9,6 +10,7 @@ import sys
 from time import monotonic, sleep
 from tempfile import TemporaryDirectory
 from textwrap import dedent
+from threading import Barrier, Event, get_native_id
 import unittest
 from unittest.mock import patch
 
@@ -27,7 +29,7 @@ INICIAR_COM_SINAIS_PADRAO = (
 
 class LoopTest(unittest.TestCase):
     def rodar(self, construtor="normal", juiz="normal", n=1, orcamento=4, controles=None, controle=None,
-              *, env=(), codigo=None, globs=(), campo_perfil=None, saida=".jim/saida", prazo=1):
+              *, env=(), env_juiz=(), codigo=None, globs=(), campo_perfil=None, saida=".jim/saida", prazo=1):
         pasta = TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
         raiz = Path(pasta.name)
@@ -42,7 +44,7 @@ class LoopTest(unittest.TestCase):
         config = {"esquema": "jim-agentes/1",
                   "construtor": {**perfil, "perfil": "autor", "env": ["JIM_MODO", *env]},
                   "juizes": [{**perfil, "argv": [*perfil["argv"], "{saida}"], "perfil": f"juiz{i}",
-                              "papel": f"papel{i}", "env": ["JIM_MODO_JUIZ"]}
+                              "papel": f"papel{i}", "env": ["JIM_MODO_JUIZ", *env_juiz]}
                              for i in range(n)]}
         if campo_perfil is not None:
             funcao, campo, valor = campo_perfil
@@ -290,6 +292,152 @@ class LoopTest(unittest.TestCase):
         self.assertEqual(juiz["entrada"][f"{variante}/valor.txt"], _core.sha256_hex(b"4\n"))
         self.assertIn("J-L4", self.rodar("link", codigo=4).stderr)
 
+    def test_controle_identico_pula_lote(self):
+        fim, eventos, _ = self.rodar(n=3, controles=[{"valor.txt": "2\n"}], codigo=2)
+        self.assertEqual([evento["tipo"] for evento in eventos],
+                         ["loop", "fecho", "revisao", "fecho", "revisao"])
+        self.assertEqual(fim["motivo"], "sem_ganho")
+        for evento in eventos[2::2]:
+            self.assertEqual((evento["juizes"], evento["veredito_combinado"]), ([], "UNKNOWN"))
+
+        # O gate normalmente detecta este caso antes de chegar ao lote.
+        with TemporaryDirectory() as pasta, patch("jim.agentes.ThreadPoolExecutor") as pool:
+            artefato = Path(pasta)
+            (artefato / "valor.txt").write_bytes(b"2\n")
+            inventario = agentes.medir(artefato, ["valor.txt"])
+            self.assertEqual(agentes.julgar_lote([{}, {}, {}], {}, artefato, inventario,
+                                                {"valor.txt": "2\n"}), [])
+            pool.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == "linux" and Path("/proc/thread-self/children").is_file(),
+                         "exige lista de filhos do /proc no Linux")
+    def test_juizes_paralelos_preservam_ordem_isolamento_e_erros(self):
+        codigo = dedent("""
+            import json, os, sys
+            from pathlib import Path
+            from time import monotonic, sleep
+            from jim import _core, agentes, cli
+            pasta = Path(os.environ["JIM_SINAL"])
+            preparar = _core.preparar_revisao
+            recolher = agentes.recolher_descendentes
+
+            def recolher_com_escrita():
+                try:
+                    if os.environ["JIM_MODO_JUIZ"] == "paralelo" and not (pasta / "gravar").exists():
+                        dados = [json.loads(m.read_text()) for m in pasta.glob("papel*.json")]
+                        if dados:
+                            assert len(dados) == 3
+                            for juiz in dados:
+                                assert not Path("/proc", str(juiz["pid"])).exists()
+                                assert Path(juiz["entrada"]).is_dir()
+                                assert Path(juiz["tmpdir"]).is_dir()
+                            (pasta / "gravar").touch()
+                            limite = monotonic() + 3
+                            while not all((Path(j["tmpdir"]) / "apos-saida-0").is_file() for j in dados):
+                                assert monotonic() < limite, "descendente não escreveu após a saída do juiz"
+                                sleep(0.01)
+                finally:
+                    recolher()
+
+            def conferir(*args):
+                marcadores = pasta.glob("papel*.json")
+                for marcador in marcadores:
+                    dados = json.loads(marcador.read_text())
+                    assert not Path("/proc", str(dados["filho"])).exists()
+                return preparar(*args)
+
+            _core.preparar_revisao = conferir
+            agentes.recolher_descendentes = recolher_com_escrita
+            sys.exit(cli.main())
+        """)
+
+        def chamar_com_inspecao(*args, raiz):
+            return subprocess.run([sys.executable, "-B", "-c", codigo, *args], cwd=raiz,
+                                  capture_output=True, encoding="utf-8", timeout=15)
+
+        for erro in (None, "timeout", "exit", "protocolo"):
+            with self.subTest(erro=erro), TemporaryDirectory() as pasta, \
+                    patch.dict(os.environ, {"JIM_SINAL": pasta}), \
+                    patch(f"{__name__}.chamar", chamar_com_inspecao):
+                try:
+                    _, eventos, _ = self.rodar(juiz=f"paralelo_{erro}" if erro else "paralelo",
+                                               n=3, codigo=2 if erro else 3, prazo=5, env_juiz=("JIM_SINAL",),
+                                               campo_perfil=("juiz", "prazo_s", 2) if erro == "timeout" else None)
+                    self.assertEqual([(j["papel"], j["erro"]) for j in eventos[-1]["juizes"]],
+                                     [("papel0", erro), ("papel1", None), ("papel2", None)])
+                finally:
+                    marcadores = [_core.json_estrito(p.read_bytes()) for p in Path(pasta).glob("papel*.json")]
+                    self.conferir_recolhimento([m["filho"] for m in marcadores])
+                for chave, prefixo in (("entrada", "jim-juiz-"), ("home", "jim-env-")):
+                    diretorios = {Path(m[chave]).parent for m in marcadores}
+                    self.assertEqual(len(diretorios), 3)
+                    self.assertTrue(all(d.name.startswith(prefixo) for d in diretorios))
+                    self.assertTrue(all(not d.exists() for d in diretorios))
+
+    def test_excecao_de_juiz_propaga_apos_encerrar_irmao(self):
+        for falha in range(3):
+            with self.subTest(falha=falha):
+                iniciados = Barrier(3, timeout=3)
+                encerrados = [Event() for _ in range(3)]
+                erro = RuntimeError("falha do juiz")
+
+                def julgar(perfil, *_args, cancelar, **_kwargs):
+                    iniciados.wait()
+                    if perfil == falha:
+                        raise erro
+                    limite = monotonic() + 2
+                    while monotonic() < limite:
+                        if cancelar():
+                            encerrados[perfil].set()
+                            return
+                        sleep(0.01)
+
+                def recolher():
+                    self.assertTrue(all(e.is_set() for i, e in enumerate(encerrados) if i != falha))
+
+                alteracoes = {"valor.txt": "3\n"}
+                with patch.object(agentes, "julgar", julgar), \
+                        patch.object(agentes, "recolher_descendentes", side_effect=recolher) as coleta:
+                    with self.assertRaises(RuntimeError) as capturado:
+                        agentes.julgar_lote(range(3), {}, None, {}, alteracoes)
+                coleta.assert_called_once_with()
+                self.assertIs(capturado.exception, erro)
+
+    @unittest.skipUnless(sys.platform == "linux" and Path("/proc/thread-self/children").is_file(),
+                         "exige lista de filhos do /proc no Linux")
+    def test_sinais_interrompem_lote_e_recolhem_descendentes(self):
+        for sinal in (signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(sinal=sinal.name), TemporaryDirectory() as pasta:
+                def interromper(*args, raiz):
+                    with subprocess.Popen([sys.executable, "-B", "-c", INICIAR_COM_SINAIS_PADRAO, *args],
+                                          cwd=raiz, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                          encoding="utf-8") as processo:
+                        try:
+                            limite = monotonic() + 5
+                            while processo.poll() is None and monotonic() < limite:
+                                if len(list(Path(pasta).glob("papel*.json"))) == 3:
+                                    break
+                                sleep(0.01)
+                            self.assertEqual(len(list(Path(pasta).glob("papel*.json"))), 3)
+                            processo.send_signal(sinal)
+                            stdout, stderr = processo.communicate(timeout=5)
+                        finally:
+                            if processo.poll() is None:
+                                processo.kill()
+                        return subprocess.CompletedProcess(processo.args, processo.returncode, stdout, stderr)
+
+                with patch.dict(os.environ, {"JIM_SINAL": pasta}), patch(f"{__name__}.chamar", interromper):
+                    try:
+                        processo = self.rodar(juiz="paralelo_sinal", n=3, prazo=30,
+                                              env_juiz=("JIM_SINAL",), codigo=4)
+                    finally:
+                        marcadores = [_core.json_estrito(p.read_bytes()) for p in Path(pasta).glob("papel*.json")]
+                        self.conferir_recolhimento([m[chave] for m in marcadores for chave in ("pid", "filho")])
+                self.assertEqual(processo.stderr, f"J-L3: jim loop interrompido por {sinal.name}\n")
+                for juiz in marcadores:
+                    self.assertFalse(Path(juiz["entrada"]).parent.exists())
+                    self.assertFalse(Path(juiz["home"]).parent.exists())
+
     def test_ajuda_loop_com_stdout_falhando(self):
         self.assertEqual(chamar("loop", "--help").returncode, 4)
         with open("/dev/full", "wb") as cheio:
@@ -325,17 +473,56 @@ class LoopTest(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "linux" and Path("/proc/thread-self/children").is_file(),
                          "exige lista de filhos do /proc no Linux")
+    def test_listar_filhos_repete_leitura_apos_saida_de_thread(self):
+        tarefas = Path("/proc/self/task")
+        principal = tarefas / str(get_native_id())
+        ler, listar = Path.read_bytes, Path.iterdir
+
+        def lancar():
+            return subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
+
+        def listar_principal_primeiro(pasta):
+            if pasta == tarefas:
+                return iter(sorted(listar(pasta), key=lambda tarefa: tarefa != principal))
+            return listar(pasta)
+
+        with ThreadPoolExecutor(max_workers=1) as pool, lancar() as filho_principal:
+            tid, filho = pool.submit(lambda: (get_native_id(), lancar())).result()
+            with filho:
+                trabalhadora = tarefas / str(tid)
+
+                def ler_com_saida(caminho):
+                    dados = ler(caminho)
+                    if caminho == principal / "children" and trabalhadora.exists():
+                        pool.shutdown()
+                        limite = monotonic() + 3
+                        while trabalhadora.exists():
+                            self.assertLess(monotonic(), limite, "thread ainda visível em /proc")
+                            sleep(0.01)
+                    return dados
+
+                with patch.object(Path, "iterdir", listar_principal_primeiro), \
+                        patch.object(Path, "read_bytes", ler_com_saida):
+                    self.assertEqual(agentes.listar_filhos(), {filho_principal.pid, filho.pid})
+
+    @unittest.skipUnless(sys.platform == "linux" and Path("/proc/thread-self/children").is_file(),
+                         "exige lista de filhos do /proc no Linux")
     def test_recolhimento_poupa_filhos_anteriores_ao_loop(self):
         codigo = """
+from concurrent.futures import ThreadPoolExecutor
 from subprocess import PIPE, Popen
 import sys
-from jim import cli
-vivo = Popen([sys.executable, "-c", "input()"], stdin=PIPE)
-findo = Popen([sys.executable, "-c", "raise SystemExit(7)"])
-codigo = cli.main()
-assert vivo.poll() is None, "filho anterior morto"
-vivo.communicate(b"\\n")
-assert (vivo.returncode, findo.wait()) == (0, 7), "estado de saída perdido"
+from jim import agentes, cli
+with ThreadPoolExecutor(max_workers=1) as pool:
+    vivo = pool.submit(Popen, [sys.executable, "-c", "input()"], stdin=PIPE).result()
+    findo = Popen([sys.executable, "-c", "raise SystemExit(7)"])
+    try:
+        assert {vivo.pid, findo.pid} <= agentes.listar_filhos()
+        codigo = cli.main()
+        assert vivo.poll() is None, "filho anterior morto"
+    finally:
+        vivo.communicate(b"\\n")
+        assert (vivo.returncode, findo.wait()) == (0, 7), "estado de saída perdido"
 sys.exit(codigo)
 """
 
