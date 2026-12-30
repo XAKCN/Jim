@@ -240,6 +240,7 @@ exigido dos dois lados (ver C0-11).
 | C0-13 | 2026-12-16 | Torna executável o ciclo de C0-12 via `jim loop`. Mantém C0-12 como histórico e C0-11 para PASS. Valida a régua no núcleo e preserva o leitor legado (§6.5). A revisão de manutenção segue `AGENTS.md`. |
 | C0-14 | 2026-12-16 | Revisão documental. §6 aponta o registro de ambiguidades para §8. O contrato detalhado dos adaptadores e as garantias e limites do loop no Linux ficam no §3 e no complemento de C0-13. O complemento descreve o ambiente das sondas conforme o executor. |
 | C0-15 | 2026-12-18 | Emenda os §§1, 2 e 4 para limitar ao Modo A (núcleo/CLI) a decisão de PASS sem modelo, o papel decisório do núcleo Rust e as regras da tabela sobre o significado e a emissão de PASS. No Modo B (chat web sem shell), revoga, no escopo do complemento abaixo, a vedação de PASS web e o congelamento de novas regras em prosa no `llms.txt` impostos por C0-10. O Modo A segue §§3–4 e C0-11. |
+| C0-16 | 2026-12-30 | O construtor recebe `criticas.json` enxuto, sem `papel`, com `porque` limitado aos primeiros 200 pontos de código da primeira linha e “…” quando cortado. A revisão na cadeia mantém as críticas completas e seu `devolucao_sha256`. A validação vincula `criticas_recebidas_sha256` ao hash da devolução enxuta (§6.5). Veto, parada e PASS inalterados. |
 
 Complemento de C0-13. No `jim loop`, FAIL ou UNKNOWN do fecho volta ao construtor com os motivos do gate.
 A primeira devolução com bloqueio pode iniciar outra rodada. A partir da segunda rodada,

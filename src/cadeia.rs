@@ -459,6 +459,34 @@ fn derivar(eventos: &[Valor], criterios: &Valor, juizes: &Valor) -> Result<Valor
     Ok(Valor::Objeto(revisao))
 }
 
+// C0-16: projeção para o construtor, espelhada em agentes.feedback_enxuto.
+fn feedback_enxuto(revisao: &Valor) -> Result<Valor, String> {
+    let completas = campo(revisao, "criticas").como_lista().ok_or(L6)?;
+    let mut criticas: Vec<_> = completas.iter().map(|c| {
+        let motivo = texto(c, "porque");
+        let (linha, multilinea) = motivo.split_once('\n').map_or((motivo, false), |(linha, _)| (linha, true));
+        let linha = linha.strip_suffix('\r').unwrap_or(linha);
+        let corte = linha.char_indices().nth(200).map(|(i, _)| i);
+        let mut porque = linha[..corte.unwrap_or(linha.len())].to_owned();
+        if multilinea || corte.is_some() { porque.push('…'); }
+
+        let mut campos = ["lado", "criterio", "local", "bloqueante", "tamanho", "indice"]
+            .into_iter().map(|k| (k, campo(c, k).clone())).collect::<Vec<_>>();
+        campos.push(("porque", Valor::Texto(porque)));
+        objeto(campos)
+    }).collect();
+    criticas.sort_by_cached_key(|c| (
+        texto(c, "lado") != "real", !matches!(campo(c, "bloqueante"), Valor::Bool(true)),
+        -inteiro(c, "tamanho"), texto(c, "criterio").to_owned(), json_canonico(campo(c, "local")),
+        json_canonico(c),
+    ));
+    Ok(objeto(vec![
+        ("rodada", campo(revisao, "rodada").clone()),
+        ("fecho_sha256", campo(revisao, "fecho_sha256").clone()),
+        ("criticas", Valor::Lista(criticas)),
+    ]))
+}
+
 /// Confere cadeias com gênese jim-loop/1. A escrita aceita prefixos em andamento.
 pub fn validar_revisoes(eventos: &[Valor], exigir_terminal: bool) -> Result<(), String> {
     let Some(inicio) = eventos.first().filter(|e| inicio_loop(e)) else { return Ok(()); };
@@ -525,8 +553,10 @@ pub fn validar_revisoes(eventos: &[Valor], exigir_terminal: bool) -> Result<(), 
             exigir(iguais(campo(r, k), campo(&esperado, k)), erro)?;
         }
         exigir(iguais(r, &esperado), L2)?;
-        feedback = campo(r, "devolucao_sha256").clone();
         continua = matches!(campo(campo(r, "progresso"), "continua"), Valor::Bool(true));
+        if continua {
+            feedback = Valor::Texto(hash_json(&feedback_enxuto(&esperado)?, true));
+        }
     }
     exigir(!exigir_terminal || !continua, L1)
 }

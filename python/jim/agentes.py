@@ -86,6 +86,24 @@ def json_linha(valor):
     return _core.json_canonico(valor) + b"\n"
 
 
+def feedback_enxuto(revisao):
+    """Serializa a projeção C0-16 validada por feedback_enxuto em src/cadeia.rs."""
+    criticas = []
+    for critica in revisao["criticas"]:
+        linha, lf, _ = critica["porque"].partition("\n")
+        linha = linha.removesuffix("\r")
+        enxuta = {k: critica[k] for k in ("lado", "criterio", "local", "bloqueante", "tamanho", "indice")}
+        enxuta["porque"] = linha[:200] + ("…" if lf or len(linha) > 200 else "")
+        criticas.append(enxuta)
+
+    criticas.sort(key=lambda c: (
+        c["lado"] != "real", not c["bloqueante"], -c["tamanho"], c["criterio"],
+        _core.json_canonico(c["local"]), _core.json_canonico(c),
+    ))
+    return json_linha({"rodada": revisao["rodada"], "fecho_sha256": revisao["fecho_sha256"],
+                       "criticas": criticas})
+
+
 def chaves(valor, nomes):
     return isinstance(valor, dict) and valor.keys() == set(nomes.split())
 

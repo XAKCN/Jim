@@ -176,7 +176,7 @@ def _rodar_loop(args, raiz):
             return {"saida": str(saida), "rodada": rodada, "motivo": progresso["motivo"],
                     "veredito": revisao["veredito_combinado"], "fecho_sha256": prova["fecho_sha256"],
                     "ancora_cadeia": ancora}
-        feedback = agentes.json_linha({k: revisao[k] for k in ("rodada", "fecho_sha256", "criticas")})
+        feedback = agentes.feedback_enxuto(revisao)
 
 
 def observar_atuais(raiz, dados):

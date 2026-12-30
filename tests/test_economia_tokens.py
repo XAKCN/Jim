@@ -48,7 +48,7 @@ class EconomiaTokensTest(unittest.TestCase):
             h = _core.json_estrito(prova.stdout.encode())["fecho_sha256"]
             criticas = [
                 {"bloqueante": True, "criterio": nome, "indice": i, "lado": "real",
-                 "local": {"ponteiro": f"/criterios/{nome}"}, "papel": "",
+                 "local": {"ponteiro": f"/criterios/{nome}"},
                  "porque": gate["motivo"], "tamanho": 3}
                 for i, (nome, gate) in enumerate(fecho["gate"]["criterios"].items())
             ]

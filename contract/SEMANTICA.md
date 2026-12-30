@@ -520,7 +520,13 @@ canônico, papel e índice. O saldo soma o maior tamanho bloqueante por critéri
 Ganho é nulo na estreia e depois vale a queda positiva de saldo em árvore inédita, zero no restante.
 Pare na primeira condição aplicável: todos os juízes inválidos ou controle idêntico em revisão
 (`revisao_inconclusiva`), saldo zero, ganho zero, orçamento ou erro de parte dos juízes.
-O hash da devolução cobre JSON canônico com LF e vincula as rodadas consecutivas.
+`devolucao_sha256` cobre a devolução completa da revisão em JSON canônico com LF.
+Para a rodada seguinte, `criticas.json` mantém `rodada`, `fecho_sha256` e todas as críticas,
+sem `papel`. Em `porque`, tome o texto antes do primeiro LF e remova um CR final.
+Mantenha até 200 pontos de código dessa linha e acrescente “…” se havia LF ou se a linha excedia
+200 pontos de código. Preserve as chaves de ordem até o local canônico e desempate pelo JSON
+canônico da crítica enxuta. O hash do JSON canônico com LF da devolução enxuta vincula
+`criticas_recebidas_sha256` e `criticas.json` no manifesto do construtor da rodada seguinte.
 Os casos do loop são exercitados fora do corpus diferencial congelado.
 
 ## §7 Casos-limite obrigatórios (viram casos em tests/diferencial)
