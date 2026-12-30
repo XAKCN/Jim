@@ -9,7 +9,7 @@ from .arquivos import ErroArquivos, inventariar_restantes
 def ler_config(caminho, inventario):
     if caminho is None:
         return []
-    if caminho.resolve() in {p.resolve() for p in inventario}:
+    if any(p.samefile(caminho) for p in inventario):
         raise ErroArquivos("J-L8: configuração de sondas não pode pertencer ao artefato")
     cfg = _core.json_estrito(caminho.read_bytes())
     if not isinstance(cfg, dict) or set(cfg) != {"esquema", "sondas"} or cfg["esquema"] != "jim-sondas/1":
@@ -26,7 +26,7 @@ def ler_config(caminho, inventario):
         if not script.is_file() or script.stat().st_size > 32768:
             raise ErroArquivos("J-L8: script auxiliar indisponível ou acima do limite")
         # Não pode vir de arquivo que o construtor recebe/editava.
-        if any((p.resolve() == script) for p in inventario):
+        if any(p.samefile(script) for p in inventario):
             raise ErroArquivos("J-L8: sonda auxiliar não pode pertencer ao artefato")
         try:
             dados = script.read_bytes()

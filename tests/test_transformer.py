@@ -1,7 +1,11 @@
 """Regressões do transformer experimental, pela CLI pública."""
 from copy import deepcopy
 import unittest
-from jim import _core
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import os
+from jim import _core, agentes, sondas
+from jim.arquivos import ErroArquivos
 import tests.test_loop as base_loop
 
 SONDA = """import json
@@ -22,6 +26,15 @@ class TransformerTest(unittest.TestCase):
         self.assertEqual(fim["veredito"], "UNPROVEN")
         self.assertTrue(_core.verificar_cadeia(dados, fim["ancora_cadeia"], loop=True)["integra"])
 
+    def test_reprovados_ordem_lexical_contrato_nao_canonico(self):
+        from tests.candidato import CONTRATO
+        # A ordem de inserção do contrato é dobro, aaa; o evento é aaa, dobro.
+        fim,eventos,_ = self.rodar("falha", transformer=2, codigo=3,
+            contrato_extra={"aaa":deepcopy(CONTRATO["criterios"]["dobro"])},
+            contrato_ordem_original=True)
+        self.assertEqual([c for c,_ in eventos[1]["loop"]["reprovados"]], ["aaa","dobro"])
+        self.assertEqual(fim["checkpoint"]["rodada"],2)
+
     def test_sonda_reproduzida_resolve_memoria(self):
         fim, eventos, _ = self.rodar("v2_aux", "v2_evidencia", transformer=2,
                                     auxiliares=[(SONDA,{})], codigo=3)
@@ -31,6 +44,33 @@ class TransformerTest(unittest.TestCase):
         self.assertEqual(t2["memoria"], [])
         self.assertEqual(t2["estados"]["sonda:aux0"]["resultado"], "PASS")
         self.assertEqual(fim["motivo"], "sem_bloqueio")
+
+    def test_feedback_real_omite_dados_internos_de_sonda(self):
+        fim, eventos, _ = self.rodar("v2_aux", "v2_evidencia", transformer=2,
+            auxiliares=[(SONDA,{})], env=("JIM_SAIDA",), codigo=3)
+        feedback = (Path(fim["saida"]) / "criticas-2.json").read_bytes()
+        lido = _core.json_estrito(feedback)
+        self.assertEqual(set(lido), {"rodada","fecho_sha256","criticas"})
+        for campo in ("transformer","estados","checkpoint","memoria","papel","evidencia","esperado",
+                      "observado","aux0","script_utf8","script_sha256"):
+            self.assertNotIn(('"' + campo + '"').encode(), feedback)
+        self.assertTrue(any("Sonda de desenvolvimento" in c["porque"] for c in lido["criticas"]))
+        self.assertTrue(eventos[2]["transformer"]["memoria"])
+        self.assertEqual(eventos[3]["loop"]["construtor"]["criticas_recebidas_sha256"], _core.sha256_hex(feedback))
+        self.assertNotEqual(eventos[2]["devolucao_sha256"], _core.sha256_hex(feedback))
+
+    def test_feedback_omite_marcadores_internos_e_lembra_criterio(self):
+        c = {"lado":"real","criterio":"x","local":{"ponteiro":"/criterios/x"},"porque":"reparar",
+             "bloqueante":True,"tamanho":3,"indice":1,"papel":"SEGREDO_JUIZ",
+             "evidencia":{"esperado":"SEGREDO_ESPERADO","observado":"SEGREDO_OBSERVADO",
+                          "sonda":"SEGREDO_ID","reproducao":"SEGREDO_COMANDO"}}
+        f = agentes.feedback_enxuto({"rodada":1,"fecho_sha256":"f","criticas":[],
+            "transformer":{"memoria":[{"critica":c,"sonda":"SEGREDO_ID"}],
+            "estados":{"sonda:SEGREDO_ID":{"criterio":"x","resultado":"FAIL","esperado":"SEGREDO_ESPERADO",
+                                       "observado":"SEGREDO_OBSERVADO"}},"checkpoint":"SEGREDO_CHECKPOINT"}})
+        self.assertNotIn(b"SEGREDO_",f)
+        self.assertIn(b"reparar",f)
+        self.assertIn(b"Sonda de desenvolvimento",f)
 
     def test_memoria_nao_verificada_nao_some(self):
         fim, eventos, _ = self.rodar("v2_aux", "v2_nao_verificada", transformer=2,
@@ -126,7 +166,24 @@ class TransformerTest(unittest.TestCase):
 
     def test_config_sondas_invalida(self):
         self.rodar(transformer=2,auxiliares=[(SONDA,{"indice":99})],codigo=4)
+        self.rodar(transformer=2,auxiliares=[(SONDA,{"holdout":True})],codigo=4)
         self.rodar(transformer=2,auxiliares=[(SONDA,{"id":"duplicada"}),(SONDA,{"id":"duplicada"})],codigo=4)
+
+    def test_sonda_e_config_nao_podem_ser_hardlink_do_artefato(self):
+        with TemporaryDirectory() as d:
+            raiz = Path(d)
+            script = raiz / "aux.sonda"
+            script.write_text(SONDA)
+            config = raiz / "config.json"
+            config.write_bytes(agentes.json_linha({"esquema":"jim-sondas/1","sondas":[
+                {"id":"aux","criterio":"dobro","indice":1,"script":"aux.sonda",
+                 "esperado":{"valor":4},"timeout_s":1}]}))
+            for original in (script,config):
+                alias = raiz / "alias.txt"
+                os.link(original,alias)
+                with self.assertRaises(ErroArquivos):
+                    sondas.ler_config(config,[alias])
+                alias.unlink()
 
     def test_sonda_sem_controle_discriminante(self):
         script = 'print(\'{"valor":4}\')'

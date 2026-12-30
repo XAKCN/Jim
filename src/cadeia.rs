@@ -224,7 +224,7 @@ fn contrato_loop(inicio: &Valor) -> Result<Valor, String> {
 }
 
 fn inicio_loop(inicio: &Valor) -> bool {
-    texto(inicio, "tipo") == "loop" && ["jim-loop/1", "jim-loop/2"].contains(&texto(inicio, "esquema"))
+    texto(inicio, "tipo") == "loop" && ["jim-loop/1", "jim-loop/1.1", "jim-loop/2"].contains(&texto(inicio, "esquema"))
 }
 fn v2(inicio: &Valor) -> bool { texto(inicio, "esquema") == "jim-loop/2" }
 
@@ -481,6 +481,59 @@ fn derivar(eventos: &[Valor], criterios: &Valor, juizes: &Valor) -> Result<Valor
     Ok(Valor::Objeto(revisao))
 }
 
+// C0-16: projeção para o construtor, espelhada em agentes.feedback_enxuto.
+fn feedback_enxuto(revisao: &Valor) -> Result<Valor, String> {
+    let mut completas = campo(revisao, "criticas").como_lista().ok_or(L6)?.clone();
+    let transformer = campo(revisao,"transformer");
+    let experimental = transformer.como_objeto().is_some();
+    if experimental {
+        for m in campo(transformer,"memoria").como_lista().ok_or(L6)? {
+            let c = campo(m,"critica");
+            if c.como_objeto().is_some_and(|o| ["lado","criterio","local","bloqueante","tamanho","indice"].iter().all(|k| o.contem(k))) {
+                completas.push(c.clone());
+            } else {
+                completas.push(sintetica(texto(c,"criterio"),"Critica anterior ainda nao resolvida.",""));
+            }
+        }
+        let mut criterios = std::collections::BTreeSet::new();
+        for (k,e) in campo(transformer,"estados").como_objeto().ok_or(L6)?.iter() {
+            if k.starts_with("sonda:") && texto(e,"resultado") != "PASS" {
+                criterios.insert(texto(e,"criterio"));
+            }
+        }
+        for criterio in criterios {
+            completas.push(sintetica(criterio,"Sonda de desenvolvimento nao aprovada; reavalie o criterio e preserve acertos.",""));
+        }
+    }
+    let mut criticas: Vec<_> = completas.iter().map(|c| {
+        let motivo = texto(c, "porque");
+        let (linha, multilinea) = motivo.split_once('\n').map_or((motivo, false), |(linha, _)| (linha, true));
+        let linha = linha.strip_suffix('\r').unwrap_or(linha);
+        let corte = linha.char_indices().nth(200).map(|(i, _)| i);
+        let mut porque = linha[..corte.unwrap_or(linha.len())].to_owned();
+        if multilinea || corte.is_some() { porque.push('…'); }
+
+        let mut campos = ["lado", "criterio", "local", "bloqueante", "tamanho", "indice"]
+            .into_iter().map(|k| (k, campo(c, k).clone())).collect::<Vec<_>>();
+        campos.push(("porque", Valor::Texto(porque)));
+        objeto(campos)
+    }).collect();
+    criticas.sort_by_cached_key(|c| (
+        texto(c, "lado") != "real", !matches!(campo(c, "bloqueante"), Valor::Bool(true)),
+        -inteiro(c, "tamanho"), texto(c, "criterio").to_owned(), json_canonico(campo(c, "local")),
+        json_canonico(c),
+    ));
+    if experimental {
+        let mut vistos = HashSet::new();
+        criticas.retain(|c| vistos.insert(json_canonico(c)));
+    }
+    Ok(objeto(vec![
+        ("rodada", campo(revisao, "rodada").clone()),
+        ("fecho_sha256", campo(revisao, "fecho_sha256").clone()),
+        ("criticas", Valor::Lista(criticas)),
+    ]))
+}
+
 /// Confere cadeias com gênese jim-loop/1. A escrita aceita prefixos em andamento.
 pub fn validar_revisoes(eventos: &[Valor], exigir_terminal: bool) -> Result<(), String> {
     let Some(inicio) = eventos.first().filter(|e| inicio_loop(e)) else { return Ok(()); };
@@ -557,8 +610,13 @@ pub fn validar_revisoes(eventos: &[Valor], exigir_terminal: bool) -> Result<(), 
         if v2(inicio) && matches!(campo(campo(r, "transformer"), "admitida"), Valor::Bool(true)) {
             fonte = campo(ctx, "arquivos");
         }
-        feedback = campo(r, "devolucao_sha256").clone();
+
         continua = matches!(campo(campo(r, "progresso"), "continua"), Valor::Bool(true));
+        if continua {
+            feedback = if texto(inicio,"esquema") == "jim-loop/1" {
+                campo(&esperado,"devolucao_sha256").clone()
+            } else { Valor::Texto(hash_json(&feedback_enxuto(&esperado)?, true)) };
+        }
     }
     exigir(!exigir_terminal || !continua, L1)
 }

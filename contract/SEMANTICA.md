@@ -497,7 +497,7 @@ evento dá 65 na linha → recusa). Devolve `linha = texto + b"\n"` e
 ### §6.5 Loop (C0-13)
 
 `jim-loop/1` registra `loop (fecho revisao)+`. As regras valem quando o primeiro evento tem
-`tipo: "loop"` e `esquema: "jim-loop/1"`. As demais cadeias mantêm §§6.1–6.4, mesmo com evento
+`tipo: "loop"` e `esquema: "jim-loop/1"`. O esquema `jim-loop/1.1` usa as mesmas regras de encerramento com devolução C0-16. O esquema histórico `jim-loop/1` vincula a devolução completa às rodadas seguintes. As demais cadeias mantêm §§6.1–6.4, mesmo com evento
 `tipo: "loop"` em outra posição. O append do loop aceita prefixos em andamento e exige a âncora
 anterior, inclusive a âncora da gênese vazia. A leitura pública do loop exige revisão terminal.
 `jim cadeia verificar --loop` exige também a gênese na primeira linha e recusa `tipo: "loop"`
@@ -520,7 +520,13 @@ canônico, papel e índice. O saldo soma o maior tamanho bloqueante por critéri
 Ganho é nulo na estreia e depois vale a queda positiva de saldo em árvore inédita, zero no restante.
 Pare na primeira condição aplicável: todos os juízes inválidos ou controle idêntico em revisão
 (`revisao_inconclusiva`), saldo zero, ganho zero, orçamento ou erro de parte dos juízes.
-O hash da devolução cobre JSON canônico com LF e vincula as rodadas consecutivas.
+`devolucao_sha256` cobre a devolução completa da revisão em JSON canônico com LF.
+Para cadeias novas `jim-loop/1.1` (C0-16), na rodada seguinte `criticas.json` mantém `rodada`, `fecho_sha256` e todas as críticas,
+sem `papel`. Em `porque`, tome o texto antes do primeiro LF e remova um CR final.
+Mantenha até 200 pontos de código dessa linha e acrescente “…” se havia LF ou se a linha excedia
+200 pontos de código. Preserve as chaves de ordem até o local canônico e desempate pelo JSON
+canônico da crítica enxuta. O hash do JSON canônico com LF da devolução enxuta vincula
+`criticas_recebidas_sha256` e `criticas.json` no manifesto do construtor da rodada seguinte.
 Os casos do loop são exercitados fora do corpus diferencial congelado.
 
 ## §7 Casos-limite obrigatórios (viram casos em tests/diferencial)
@@ -587,7 +593,7 @@ Todas tornam o Jim mais restritivo ou só mudam o formato; nenhuma cria PASS ond
 | J-V8 | verificador compara os controles declarados com os gravados durante a reexecução | o fecho confere presença e quantidade antes da reprodução | validar o fecho contra o contrato antes de usar a evidência gravada |
 | J-P | PASS do gate encerra | PASS só com reprodução (§5.4) | ideia central do Jim |
 
-### §6.6 Transformer 2.0 (C0-16, experimental)
+### §6.6 Transformer 2.0 (C0-17, experimental)
 
 O esquema `jim-loop/2` estende, sem substituir, §6.5. A gênese
 acrescenta `sondas` (lista, máximo 8), cada uma com `id`, `criterio`,
@@ -601,7 +607,7 @@ Cada evento fecho estende seu objeto `loop` com `fecho_utf8` (bytes
 canônicos representados como texto) e `sondas` (observações na ordem
 da gênese: ID, candidato, fecho_sha256, script_sha256, real, controle).
 Cada lista real/controle tem exatamente duas observações com
-exit_code, stdout, stderr, integro, alterado. A validação inclui
+exit_code, stdout, stderr, integro, alterado; streams de até 8192 bytes UTF-8 cada. A validação inclui
 V3–V9, igualdade da árvore vinculada, hash do fecho e correspondência
 dos motivos sintéticos com o gate recalculado. Uma sonda auxiliar
 tem estado interno PASS se ambas as observações de cada lado
@@ -627,7 +633,13 @@ estados dos gates, não por memória textual. Erro de juiz ou controle
 idêntico precedem a admissão. Parada por regressão, árvore repetida,
 sem ganho, sem bloqueio ou orçamento mantém o checkpoint selecionado.
 O hash de devolução abrange as quatro chaves, incluindo transformer.
-O manifesto do construtor vincula a árvore admitida; neste algoritmo
+O manifesto vincula a projeção enxuta (C0-16) das críticas atuais e
+memória de bloqueios, sem evidência estruturada ou identidade de juiz,
+acrescida de uma indicação genérica por critério com sonda de
+desenvolvimento não aprovada. Não inclui estados, esperado, observado,
+ID de sonda, checkpoint ou progresso numérico. O hash da projeção
+é recalculado pelo leitor de cadeia, não confundido com o hash da
+revisão completa. O manifesto do construtor vincula a árvore admitida; neste algoritmo
 rejeição para o loop, sem reiniciar por estratégia alternativa.
 
 Um veredito combinado UNPROVEN é rebaixado a UNKNOWN quando há
@@ -639,3 +651,13 @@ As árvores publicadas da tentativa terminal e do checkpoint são
 conferidas contra seus respectivos fechos. A cadeia permanece
 subordinada à âncora de confiança independente e a verificação final
 a C0-11. Erro de validação específico: J-L8.
+
+Cadeias jim-loop/2 geradas no protótipo não publicado antes da projeção C0-17 não ficam compatíveis; o formato é experimental.
+
+O holdout de avaliação final é externo: congelado antes do
+experimento, sem acesso dos modelos, executado somente após o
+encerramento no candidato selecionado. Não pode ser cadastrado
+em `sondas`, nem usado para selecionar/reparar o checkpoint. O
+holdout pode ser avaliado por operador separado; o Jim não oferece
+sandbox de arquivos externos. Sondas da gênese são estritamente
+de desenvolvimento, não teste cego de generalização.

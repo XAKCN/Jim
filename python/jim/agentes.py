@@ -86,6 +86,46 @@ def json_linha(valor):
     return _core.json_canonico(valor) + b"\n"
 
 
+def feedback_enxuto(revisao):
+    """Serializa a projeção C0-16 validada por feedback_enxuto em src/cadeia.rs."""
+    completas = list(revisao["criticas"])
+    transformer = revisao.get("transformer")
+    if transformer is not None:
+        def generica(criterio, porque):
+            return {"lado": "real", "criterio": criterio,
+                    "local": {"ponteiro": "/criterios/" + escapar_ponteiro(criterio)},
+                    "bloqueante": True, "tamanho": 3, "indice": 0, "porque": porque}
+        for m in transformer["memoria"]:
+            c = m["critica"]
+            if all(k in c for k in ("lado", "criterio", "local", "bloqueante", "tamanho", "indice")):
+                completas.append(c)
+            else:
+                completas.append(generica(c["criterio"], "Critica anterior ainda nao resolvida."))
+        criterios = sorted({e["criterio"] for k, e in transformer["estados"].items()
+                            if k.startswith("sonda:") and e["resultado"] != "PASS"})
+        for criterio in criterios:
+            completas.append(generica(criterio, "Sonda de desenvolvimento nao aprovada; reavalie o criterio e preserve acertos."))
+    criticas = []
+    for critica in completas:
+        linha, lf, _ = critica["porque"].partition("\n")
+        linha = linha.removesuffix("\r")
+        enxuta = {k: critica[k] for k in ("lado", "criterio", "local", "bloqueante", "tamanho", "indice")}
+        enxuta["porque"] = linha[:200] + ("…" if lf or len(linha) > 200 else "")
+        criticas.append(enxuta)
+
+    criticas.sort(key=lambda c: (
+        c["lado"] != "real", not c["bloqueante"], -c["tamanho"], c["criterio"],
+        _core.json_canonico(c["local"]), _core.json_canonico(c),
+    ))
+    if transformer is not None:
+        unicas = {}
+        for c in criticas:
+            unicas.setdefault(_core.json_canonico(c), c)
+        criticas = list(unicas.values())
+    return json_linha({"rodada": revisao["rodada"], "fecho_sha256": revisao["fecho_sha256"],
+                       "criticas": criticas})
+
+
 def chaves(valor, nomes):
     return isinstance(valor, dict) and valor.keys() == set(nomes.split())
 

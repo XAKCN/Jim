@@ -88,7 +88,7 @@ resultado inclui a última tentativa e o checkpoint separadamente.
 A versão 1 continua padrão. O orçamento da v2 é de 1 a 20 rodadas,
 com padrão 4.
 
-Opcionalmente, congele sondas independentes antes do loop em
+Opcionalmente, congele sondas de desenvolvimento independentes antes do loop em
 `sondas.json`:
 
 ```json
@@ -113,7 +113,7 @@ artefato, e um controle negativo já previsto no contrato. A saída
 final deve ser um objeto JSON. São feitas duas execuções do
 candidato e duas do controle, em cópias separadas; o conteúdo e o
 hash do script ficam fixados na gênese. Não há sandbox de
-arquivos externos. O leitor compara os registros e recalcula
+arquivos externos. O feedback ao construtor é enxuto: não inclui os estados brutos das sondas, seus IDs ou valores esperados/observados. O leitor compara os registros e recalcula
 a decisão, não reexecuta os instrumentos auxiliares.
 
 Críticas podem incluir uma evidência mínima: esperado, observado,
@@ -123,7 +123,7 @@ reproduzida só é resolvida pelo teste vinculado em candidato
 admitido. Não se executam comandos sugeridos por juízes nem se
 altera o contrato entre rodadas. Não há reinício automático após
 uma regressão. O ganho de qualidade e custo com modelos reais
-ainda precisa de benchmark A/B.
+ainda precisa de benchmark A/B pareado e holdout externo executado só depois da seleção, sem entrada para os modelos. Cadeias v1 históricas jim-loop/1 continuam legíveis; novas cadeias v1 usam jim-loop/1.1 (feedback enxuto C0-16).
 
 **`jim loop` nunca sai com 0.**
 

@@ -147,7 +147,7 @@ def _rodar_loop(args, raiz):
     saida.mkdir(parents=True)
     cadeia = saida / "cadeia.jsonl"
     construtor, juizes = config["construtor"], config["juizes"]
-    inicio = {"tipo": "loop", "esquema": "jim-loop/2" if v2 else "jim-loop/1", "id": identificador, "meta": meta,
+    inicio = {"tipo": "loop", "esquema": "jim-loop/2" if v2 else "jim-loop/1.1", "id": identificador, "meta": meta,
               "contrato_utf8": dados.decode("utf-8"), "contrato_sha256": hc, "semente": inventario,
               "controle": {"criterio": nome, "indice": indice}, "orcamento_rodadas": orcamento,
               "perfis": {"construtor": construtor["perfil"], "juizes": {j["papel"]: j["perfil"] for j in juizes}}}
@@ -199,13 +199,13 @@ def _rodar_loop(args, raiz):
                     conferir_publicados(saida, checkpoint["rodada"], contrato, checkpoint["fecho_sha256"])
                 resultado["checkpoint"] = checkpoint
             return resultado
-        chaves = ("rodada", "fecho_sha256", "criticas", "transformer") if v2 else ("rodada", "fecho_sha256", "criticas")
-        feedback = agentes.json_linha({k: revisao[k] for k in chaves})
+        feedback = agentes.feedback_enxuto(revisao)
         if v2:
             checkpoint = revisao["transformer"]["checkpoint"]
             conferir_publicados(saida, checkpoint["rodada"], contrato, checkpoint["fecho_sha256"])
             artefato = saida / "rodadas" / str(checkpoint["rodada"]) / "artefato"
             inventario = agentes.medir(artefato, resolver_arquivos(artefato, contrato))
+
 
 
 def observar_atuais(raiz, dados):

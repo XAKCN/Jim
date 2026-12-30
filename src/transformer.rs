@@ -1,4 +1,4 @@
-//! Decisão experimental C0-16. Nenhum resultado eleva o veredito a PASS.
+//! Decisão experimental C0-17. Nenhum resultado eleva o veredito a PASS.
 use std::collections::BTreeSet;
 use crate::cadeia::{campo, chaves, exigir, inteiro, inventario, texto, veredito};
 use crate::fecho::{gate_do_fecho, Veredito};
@@ -43,6 +43,7 @@ fn observacao(o: &Valor, controle: bool) -> Result<Option<Valor>, String> {
         && campo(o,"exit_code").como_int().is_some()
         && campo(o,"stdout").como_texto().is_some()
         && campo(o,"stderr").como_texto().is_some()
+        && texto(o,"stdout").len() <= 8192 && texto(o,"stderr").len() <= 8192
         && matches!(campo(o,"integro"),Valor::Bool(_))
         && matches!(campo(o,"alterado"),Valor::Bool(_)), ERRO)?;
     if !verdadeiro(campo(o,"integro")) || verdadeiro(campo(o,"alterado")) != controle
@@ -88,8 +89,11 @@ pub(crate) fn estados(inicio: &Valor, evento: &Valor) -> Result<Valor, String> {
         let m = if matches!(m,Valor::Nulo) { campo(campo(&gate,"integracao"),"motivo") } else { m };
         reprovados.push(Valor::Lista(vec![Valor::Nulo,m.clone()]));
     }
-    // A ordem do mapa em fecho canônico é lexical; JSON canônico da lista
-    // Python usa a mesma ordem. Compare também o conteúdo, nunca apenas a contagem.
+    // A reconstrução usa a ordem do contrato original (que pode não ser
+    // canônico); o transporte Python ordena os pares por critério.
+    reprovados.sort_by_cached_key(|v| v.como_lista().and_then(|l| l.first())
+        .and_then(Valor::como_texto).unwrap_or("").to_owned());
+    // Compare também o conteúdo, nunca apenas a contagem.
     exigir(iguais(&Valor::Lista(reprovados),campo(ctx,"reprovados")),ERRO)?;
     let specs = lista(campo(inicio,"sondas"))?;
     let provas = lista(campo(ctx,"sondas"))?;
@@ -154,10 +158,18 @@ fn comparar(anterior: &Valor, atual: &Valor) -> Result<(i64,bool),String> {
 
 pub(crate) fn decidir(eventos: &[Valor], devolucao: &Valor, juizes: &[Valor],
     combinado: Veredito, inconclusiva: bool) -> Result<(Valor,Veredito),String> {
-    let inicio = &eventos[0];
+    let inicio = eventos.first().ok_or(ERRO)?;
+    let evento = eventos.last().ok_or(ERRO)?;
+    let estado = estados(inicio,evento)?;
+    decidir_com_estados(eventos,devolucao,juizes,combinado,inconclusiva,estado)
+}
+
+// Função pura, exercitada diretamente por testes Rust; estados chegam de estados().
+fn decidir_com_estados(eventos: &[Valor], devolucao: &Valor, juizes: &[Valor],
+    combinado: Veredito, inconclusiva: bool, estado: Valor) -> Result<(Valor,Veredito),String> {
+    let inicio = eventos.first().ok_or(ERRO)?;
     let evento = eventos.last().ok_or(ERRO)?;
     let rodada = inteiro(devolucao,"rodada");
-    let estado = estados(inicio,evento)?;
     let anterior = eventos.get(eventos.len().saturating_sub(2)).filter(|_| rodada > 1)
         .map(|r| campo(r,"transformer")).unwrap_or(&Valor::Nulo);
     let checkpoint = campo(anterior,"checkpoint");
@@ -229,3 +241,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "transformer_tests.rs"]
+mod direct_tests;
