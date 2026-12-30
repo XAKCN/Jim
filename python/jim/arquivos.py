@@ -136,14 +136,16 @@ def inventariar_restantes(raiz, caminhos):
     return _core.inventariar(str(raiz), restantes)
 
 
-def gravar_atomico(destino, dados):
+def gravar_atomico(destino, dados, *, sincronizar=True):
+    """Publica por troca atômica, com fsync por padrão."""
     destino.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=destino.parent, delete=False) as arquivo:
         temporario = Path(arquivo.name)
         try:
             arquivo.write(dados)
             arquivo.flush()
-            os.fsync(arquivo.fileno())
+            if sincronizar:
+                os.fsync(arquivo.fileno())
             arquivo.close()
             os.replace(temporario, destino)
         finally:

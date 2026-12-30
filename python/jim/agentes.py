@@ -6,9 +6,11 @@ from contextlib import contextmanager, nullcontext, suppress
 import json
 import os
 from ctypes import CDLL, c_ulong, get_errno, memset, string_at
+from math import ceil
 from pathlib import Path
 import re
 from secrets import choice
+import select
 import signal
 import stat
 import subprocess
@@ -42,7 +44,9 @@ def listar_filhos():
             if filhos and set(antes) == set(tarefas.iterdir()):
                 return frozenset(filhos)
         except (FileNotFoundError, ProcessLookupError):
-            continue
+            pass
+        # Aguarde outra leitura completa se /proc mudou ou omitiu os filhos.
+        sleep(0.001)
 
 
 def proteger_loop():
@@ -129,14 +133,41 @@ def _esperar(processo, prazo, cancelar):
     if cancelar is None:
         return processo.wait(timeout=prazo)
     limite = monotonic() + prazo
-    while not cancelar():
-        restante = limite - monotonic()
-        if restante <= 0:
-            return processo.wait(timeout=0)
-        codigo = processo.poll()
-        if codigo is not None:
-            return codigo
-        sleep(min(restante, 0.05))
+    pidfd, espera = None, None
+    try:
+        if hasattr(os, "pidfd_open") and not cancelar():
+            with suppress(OSError):
+                pidfd = os.pidfd_open(processo.pid)
+                seletor = select.poll()
+                seletor.register(pidfd, select.POLLIN)
+                espera = seletor
+        # A primeira consulta também resolve uma saída durante a abertura do pidfd.
+        consultar = True
+        while not cancelar():
+            restante = limite - monotonic()
+            if restante <= 0:
+                return processo.wait(timeout=0)
+            if consultar or espera is None:
+                codigo = processo.poll()
+                if codigo is not None:
+                    return codigo
+                consultar = False
+            intervalo = min(restante, 0.05)
+            if espera is None:
+                sleep(intervalo)
+                continue
+            try:
+                prontos = espera.poll(ceil(intervalo * 1000))
+            except OSError:
+                espera = None
+                continue
+            if prontos:
+                consultar = True
+                if not prontos[0][1] & select.POLLIN:
+                    espera = None
+    finally:
+        if pidfd is not None:
+            os.close(pidfd)
 
 
 def _pasta_temporaria(prefixo, pasta_lote):
@@ -353,12 +384,28 @@ def julgar(perfil, inicio, artefato, inventario, alteracoes, *, cancelar=None, p
             controle = entrada / outro
             if not executor.aplicar_controle(controle, alteracoes):
                 return None
-            hashes = inventariar_restantes(controle, inventario)
-            lados = {real: (entrada / real, inventario), outro: (controle, hashes)}
             (entrada / "regua.json").write_bytes(regua)
-            manifesto = medir(entrada, ["regua.json", *(f"{real}/{p}" for p in inventario),
-                                       *(f"{outro}/{p}" for p in hashes)])
-            for caminho in [*sorted(entrada.rglob("*"), reverse=True), entrada]:
+            caminhos = sorted(entrada.rglob("*"), reverse=True)
+            hashes = {p: h for p, h in inventario.items() if p not in alteracoes or alteracoes[p] is not None}
+            nomes = {p.as_posix() for p in caminhos}
+            base = controle.as_posix()
+            # As duas cópias já foram medidas. Confirme os nomes reais antes de
+            # reutilizar hashes, pois o sistema de arquivos pode aceitar aliases.
+            if alteracoes.keys() <= inventario.keys() and all(f"{base}/{p}" in nomes for p in hashes):
+                medidos = medir(entrada, ["regua.json", *(f"{outro}/{p}" for p in alteracoes if p in hashes)])
+                for p in alteracoes.keys() & hashes.keys():
+                    hashes[p] = medidos[f"{outro}/{p}"]
+                manifesto = dict(sorted({
+                    "regua.json": medidos["regua.json"],
+                    **{f"{real}/{p}": h for p, h in inventario.items()},
+                    **{f"{outro}/{p}": h for p, h in hashes.items()},
+                }.items()))
+            else:
+                hashes = inventariar_restantes(controle, inventario)
+                manifesto = medir(entrada, ["regua.json", *(f"{real}/{p}" for p in inventario),
+                                           *(f"{outro}/{p}" for p in hashes)])
+            lados = {real: (entrada / real, inventario), outro: (controle, hashes)}
+            for caminho in [*caminhos, entrada]:
                 if caminho.is_file():
                     caminho.chmod(0o444)
                 elif caminho.is_relative_to(controle) and caminho != controle and not any(caminho.iterdir()):

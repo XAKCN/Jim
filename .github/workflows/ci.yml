@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -10,8 +11,54 @@ permissions:
 env:
   PYTHONDONTWRITEBYTECODE: "1"
 
+concurrency:
+  # Um grupo por push também protege rodadas pendentes da main.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        id: python
+        with:
+          python-version: "3.9"
+      - name: Rust 1.85.1
+        run: |
+          rustup toolchain install 1.85.1 --profile minimal
+          rustup override set 1.85.1
+      - name: Cache de downloads do Cargo e do pip
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/pip
+          key: downloads-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('pyproject.toml') }}
+      - name: Cache de compilação do Cargo
+        uses: actions/cache@v4
+        with:
+          path: target
+          key: target-${{ runner.os }}-${{ runner.arch }}-rust1.85.1-py${{ steps.python.outputs.python-version }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml', 'pyproject.toml', 'src/**', 'demo/jim.json') }}
+      - name: Núcleo Rust
+        run: cargo test --locked --no-default-features
+      - name: Construir wheel abi3
+        env:
+          MATURIN_PEP517_ARGS: --locked
+        run: python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/wheels" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ github.sha }}
+          path: ${{ runner.temp }}/wheels/*.whl
+          if-no-files-found: error
+          overwrite: true
+
   testes:
+    needs: build
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -24,21 +71,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Rust 1.85
-        run: |
-          rustup toolchain install 1.85.1 --profile minimal
-          rustup override set 1.85.1
-      - name: Núcleo Rust
-        run: cargo test --locked --no-default-features
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheel-${{ github.sha }}
+          path: ${{ runner.temp }}/wheels
       - name: Instalar o Jim
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install .
+          .venv/bin/python -m pip install --no-index "$RUNNER_TEMP"/wheels/*.whl
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: Suíte Python
         run: python -m unittest discover -v
-      - name: Comparador diferencial com vigia
-        run: python -m unittest -v tests.diferencial.test_diferencial
       - name: Demonstração
         run: python -B demo/rodar.py
 
