@@ -586,3 +586,56 @@ Todas tornam o Jim mais restritivo ou só mudam o formato; nenhuma cria PASS ond
 | J-R1 | `repr` com tabela Unicode do Python | tabela fixa para não-ASCII | texto não-ASCII não é normativo |
 | J-V8 | verificador compara os controles declarados com os gravados durante a reexecução | o fecho confere presença e quantidade antes da reprodução | validar o fecho contra o contrato antes de usar a evidência gravada |
 | J-P | PASS do gate encerra | PASS só com reprodução (§5.4) | ideia central do Jim |
+
+### §6.6 Transformer 2.0 (C0-16, experimental)
+
+O esquema `jim-loop/2` estende, sem substituir, §6.5. A gênese
+acrescenta `sondas` (lista, máximo 8), cada uma com `id`, `criterio`,
+`indice` de controle negativo já contratado (a partir de 1),
+`script_utf8`, `script_sha256`, `esperado` (objeto JSON), `timeout_s`
+(1–120). O script tem até 32768 bytes e fica fixado na gênese. O
+orçamento é inteiro de 1 a 20. A execução das sondas é opcional;
+lista vazia significa só os gates oficiais.
+
+Cada evento fecho estende seu objeto `loop` com `fecho_utf8` (bytes
+canônicos representados como texto) e `sondas` (observações na ordem
+da gênese: ID, candidato, fecho_sha256, script_sha256, real, controle).
+Cada lista real/controle tem exatamente duas observações com
+exit_code, stdout, stderr, integro, alterado. A validação inclui
+V3–V9, igualdade da árvore vinculada, hash do fecho e correspondência
+dos motivos sintéticos com o gate recalculado. Uma sonda auxiliar
+tem estado interno PASS se ambas as observações de cada lado
+coincidem integralmente, código 0, arquivo e inventário íntegros,
+controle alterado e saída JSON final do candidato igual à esperada,
+diferente da saída do controle. FAIL se satisfaz as mesmas condições
+de observabilidade mas a saída real difere da esperada e do controle,
+que também difere do esperado; nos demais casos UNKNOWN. Não é
+PASS público. Apenas a decisão é reproduzida pelo leitor da cadeia,
+não a execução física dos instrumentos.
+
+A revisão estende o objeto de devolução com `transformer`:
+admitida (bool), checkpoint (null ou rodada, candidato, fecho_sha256,
+estados), estados da tentativa, memoria (críticas reais bloqueantes,
+com ID de sonda quando confirmado ou null), progresso. Estados
+incluem contrato, integração, cada critério e cada sonda. A admissão
+posterior à linha de base requer árvore inédita, ganho estritamente
+positivo em estados não PASS → PASS e nenhuma perda de estado PASS.
+A memória só remove testemunho reproduzido se a sonda correspondente
+passa em tentativa admitida; crítica sem testemunho e UNKNOWN
+explícito persistem. Fichas sintéticas de gates são cobertas pelos
+estados dos gates, não por memória textual. Erro de juiz ou controle
+idêntico precedem a admissão. Parada por regressão, árvore repetida,
+sem ganho, sem bloqueio ou orçamento mantém o checkpoint selecionado.
+O hash de devolução abrange as quatro chaves, incluindo transformer.
+O manifesto do construtor vincula a árvore admitida; neste algoritmo
+rejeição para o loop, sem reiniciar por estratégia alternativa.
+
+Um veredito combinado UNPROVEN é rebaixado a UNKNOWN quando há
+memória ativa, estado auxiliar não aprovado, ou revisão inconclusiva;
+FAIL e UNKNOWN do fecho não são elevados. Um registro rejeitado não
+pode alterar a seleção anterior. O resultado da CLI inclui
+`checkpoint` separado de `rodada` e `veredito` (tentativa final).
+As árvores publicadas da tentativa terminal e do checkpoint são
+conferidas contra seus respectivos fechos. A cadeia permanece
+subordinada à âncora de confiança independente e a verificação final
+a C0-11. Erro de validação específico: J-L8.

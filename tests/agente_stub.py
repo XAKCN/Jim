@@ -39,6 +39,15 @@ if len(sys.argv) == 2:
         sys.exit(1)
     if modo == "falha":
         Path("valor.txt").write_text("8\n" if rodada == 1 else "2\n")
+    if modo == "v2_aux":
+        Path("extra.txt").write_text("7" if rodada == 1 else "4")
+    if modo == "v2_parcial":
+        Path("extra.txt").write_text("7" if rodada == 1 else "4")
+        Path("extra2.txt").write_text("7" if rodada < 3 else "4")
+    if modo == "v2_regride":
+        Path("extra.txt").write_text("7" if rodada == 1 else "4")
+        if rodada > 1:
+            Path("valor.txt").write_text("8\n")
     if modo == "gate_unknown" and rodada > 1:
         feedback = apresentacao.expandir_campo(json.loads(pacote["criticas.json"]), ("criticas",))
         critica, = feedback["criticas"]
@@ -155,6 +164,13 @@ if modo == "bloqueio" or modo == "melhora" and "# rodada 2" not in (entrada / re
     for lado, tamanho in ((controle, 2), (real, 1), (real, 3)):
         resposta["criticas"].append({"lado": lado, "criterio": "dobro", "local": {"arquivo": "sonda.py", "linha": 1},
                                      "porque": "Crítica do stub.", "bloqueante": True, "tamanho": tamanho})
+if modo == "v2_unknown":
+    resposta["veredito"] = "UNKNOWN"
+if modo in ("v2_evidencia", "v2_nao_verificada") and (entrada / real / "extra.txt").read_text() == "7":
+    resposta["criticas"].append({"lado": real, "criterio": "dobro", "local": {"arquivo":"extra.txt","linha":1},
+        "porque":"Valor auxiliar incorreto.", "bloqueante":True,"tamanho":3,
+        "evidencia":{"esperado":{"valor":4},"observado":{"valor":7},"reproducao":"ler extra.txt",
+                     "sonda":"aux0" if modo=="v2_evidencia" else None}})
 if modo == "veto":
     resposta["escolha"] = controle
 if modo == "pass":

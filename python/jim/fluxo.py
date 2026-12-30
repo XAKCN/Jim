@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from . import _core, agentes, registro
+from . import _core, agentes, registro, sondas
 from .arquivos import (
     ErroArquivos,
     PadraoSemArquivos,
@@ -28,7 +28,7 @@ def ler_contrato(caminho):
 
 
 def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None,
-           loop=None, ancora=None, contrato_fixado=None):
+           loop=None, ancora=None, contrato_fixado=None, inicio_v2=None):
     origem_contrato = contrato.resolve() if contrato_fixado is None else contrato
     dados = ler_contrato(origem_contrato) if contrato_fixado is None else contrato_fixado
     documento = _core.json_estrito(dados)
@@ -75,6 +75,13 @@ def provar(raiz, contrato, fecho, cadeia, *, ao_concluir=None, ao_rejeitar=None,
                           if criterio["resultado"] in ("FAIL", "UNKNOWN")]
             if not reprovados:
                 reprovados = [[None, gate["contrato"]["motivo"] or gate["integracao"]["motivo"]]]
+        if inicio_v2 is not None:
+            # Fecho canônico e observações vinculados à mesma árvore.
+            reprovados.sort(key=lambda item: item[0] or "")
+            agentes.recolher_descendentes()
+            loop = {**loop, "fecho_utf8": montado["dados"].decode("utf-8"),
+                    "sondas": sondas.executar(raiz, inventario, inicio_v2, montado["sha256"],
+                                            evento["candidato"], documento)}
         evento_cadeia["loop"] = {**loop, "reprovados": reprovados}
     with registro.preparar_evento(cadeia, evento_cadeia, ancora) as ancora:
         gravar_atomico(fecho, montado["dados"])
@@ -105,6 +112,12 @@ def loop(args, raiz):
 
 def _rodar_loop(args, raiz):
     config = agentes.ler_config(args.agentes)
+    v2 = args.transformer == "2"
+    if not v2 and args.sondas_auxiliares is not None:
+        raise ErroArquivos("J-L8: sondas auxiliares exigem --transformer 2")
+    orcamento = (args.orcamento_rodadas or 4) if v2 else args.orcamento_rodadas
+    if v2 and not 1 <= orcamento <= 20:
+        raise ErroArquivos("J-L8: orçamento v2 deve ser de 1 a 20 rodadas")
     try:
         meta = args.meta.read_bytes().decode("utf-8")
     except UnicodeDecodeError as erro:
@@ -126,6 +139,7 @@ def _rodar_loop(args, raiz):
     if not 1 <= indice <= len(controles):
         raise ErroArquivos("J-L2: controle inexistente")
     artefato, inventario = raiz, agentes.medir(raiz, caminhos)
+    especificacoes = sondas.ler_config(args.sondas_auxiliares, [raiz / p for p in inventario]) if v2 else None
     identificador = uuid4().hex
     saida = (args.saida or raiz / ".jim/loop" / identificador).resolve()
     if saida.is_relative_to(raiz) and not saida.is_relative_to(raiz / ".jim"):
@@ -133,10 +147,12 @@ def _rodar_loop(args, raiz):
     saida.mkdir(parents=True)
     cadeia = saida / "cadeia.jsonl"
     construtor, juizes = config["construtor"], config["juizes"]
-    inicio = {"tipo": "loop", "esquema": "jim-loop/1", "id": identificador, "meta": meta,
+    inicio = {"tipo": "loop", "esquema": "jim-loop/2" if v2 else "jim-loop/1", "id": identificador, "meta": meta,
               "contrato_utf8": dados.decode("utf-8"), "contrato_sha256": hc, "semente": inventario,
-              "controle": {"criterio": nome, "indice": indice}, "orcamento_rodadas": args.orcamento_rodadas,
+              "controle": {"criterio": nome, "indice": indice}, "orcamento_rodadas": orcamento,
               "perfis": {"construtor": construtor["perfil"], "juizes": {j["papel"]: j["perfil"] for j in juizes}}}
+    if v2:
+        inicio["sondas"] = especificacoes
     with registro.preparar_evento(cadeia, inicio, {"n": 0, "cabeca": _core.GENESE}) as ancora:
         pass
     rodada, feedback = 0, None
@@ -154,7 +170,8 @@ def _rodar_loop(args, raiz):
         gravar_atomico(fixado, dados, sincronizar=False)
         try:
             prova = provar(artefato, fixado, pasta / "fecho.json", cadeia, ancora=ancora, contrato_fixado=dados,
-                           loop={"rodada": rodada, "contrato_sha256": hc, "arquivos": inventario, "construtor": autor})
+                           loop={"rodada": rodada, "contrato_sha256": hc, "arquivos": inventario, "construtor": autor},
+                           inicio_v2=inicio if v2 else None)
         finally:
             # O construtor edita os instrumentos, que também podem deixar descendentes.
             agentes.recolher_descendentes()
@@ -173,10 +190,22 @@ def _rodar_loop(args, raiz):
         progresso = revisao["progresso"]
         if not progresso["continua"]:
             conferir_publicados(saida, rodada, contrato, prova["fecho_sha256"])
-            return {"saida": str(saida), "rodada": rodada, "motivo": progresso["motivo"],
-                    "veredito": revisao["veredito_combinado"], "fecho_sha256": prova["fecho_sha256"],
-                    "ancora_cadeia": ancora}
-        feedback = agentes.json_linha({k: revisao[k] for k in ("rodada", "fecho_sha256", "criticas")})
+            resultado = {"saida": str(saida), "rodada": rodada, "motivo": progresso["motivo"],
+                         "veredito": revisao["veredito_combinado"], "fecho_sha256": prova["fecho_sha256"],
+                         "ancora_cadeia": ancora}
+            if v2:
+                checkpoint = revisao["transformer"]["checkpoint"]
+                if checkpoint is not None:
+                    conferir_publicados(saida, checkpoint["rodada"], contrato, checkpoint["fecho_sha256"])
+                resultado["checkpoint"] = checkpoint
+            return resultado
+        chaves = ("rodada", "fecho_sha256", "criticas", "transformer") if v2 else ("rodada", "fecho_sha256", "criticas")
+        feedback = agentes.json_linha({k: revisao[k] for k in chaves})
+        if v2:
+            checkpoint = revisao["transformer"]["checkpoint"]
+            conferir_publicados(saida, checkpoint["rodada"], contrato, checkpoint["fecho_sha256"])
+            artefato = saida / "rodadas" / str(checkpoint["rodada"]) / "artefato"
+            inventario = agentes.medir(artefato, resolver_arquivos(artefato, contrato))
 
 
 def observar_atuais(raiz, dados):

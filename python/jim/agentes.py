@@ -334,13 +334,18 @@ def ponteiro_existe(criterio, ponteiro):
     return True
 
 
-def resposta_valida(valor, lados, criterios):
+def resposta_valida(valor, lados, criterios, *, transformer=False):
     if not (chaves(valor, "escolha veredito criticas") and valor["escolha"] in ("A", "B", "empate")
             and valor["veredito"] in (None, "UNKNOWN") and isinstance(valor["criticas"], list)
             and len(valor["criticas"]) <= 32):
         return False
     for critica in valor["criticas"]:
-        if not (chaves(critica, "lado criterio local porque bloqueante tamanho")
+        if not ((chaves(critica, "lado criterio local porque bloqueante tamanho")
+                 or (transformer and chaves(critica, "lado criterio local porque bloqueante tamanho evidencia")
+                     and chaves(critica["evidencia"], "esperado observado reproducao sonda")
+                     and texto(critica["evidencia"]["reproducao"])
+                     and len(critica["evidencia"]["reproducao"].encode("utf-8")) <= 2000
+                     and (critica["evidencia"]["sonda"] is None or texto(critica["evidencia"]["sonda"]))))
                 and critica["lado"] in ("A", "B") and texto(critica["criterio"])
                 and critica["criterio"] in criterios
                 and texto(critica["porque"]) and len(critica["porque"].encode("utf-8")) <= 1000
@@ -423,7 +428,7 @@ def julgar(perfil, inicio, artefato, inventario, alteracoes, *, cancelar=None, p
                         dados = arquivo.read(LIMITE + 1)
                 resposta = _core.json_estrito(dados) if not erro and len(dados) <= LIMITE else None
                 # As críticas por linha se referem aos bytes do manifesto entregue ao juiz.
-                if not resposta_valida(resposta, lados, criterios) or medir(entrada, manifesto) != manifesto:
+                if not resposta_valida(resposta, lados, criterios, transformer=inicio.get("esquema") == "jim-loop/2") or medir(entrada, manifesto) != manifesto:
                     erro = erro or "protocolo"
             except (OSError, UnicodeError, _core.EntradaInvalida):
                 erro = erro or "protocolo"

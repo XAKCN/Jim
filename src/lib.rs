@@ -11,6 +11,7 @@ pub mod gate;
 pub mod hash;
 pub mod json;
 pub mod registros;
+mod transformer;
 
 pub const VERSAO: &str = "0.1.0";
 

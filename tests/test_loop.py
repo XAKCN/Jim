@@ -29,7 +29,7 @@ INICIAR_COM_SINAIS_PADRAO = (
 
 class LoopTest(unittest.TestCase):
     def rodar(self, construtor="normal", juiz="normal", n=1, orcamento=4, controles=None, controle=None,
-              *, env=(), env_juiz=(), codigo=None, globs=(), campo_perfil=None, saida=".jim/saida", prazo=1):
+              *, env=(), env_juiz=(), codigo=None, globs=(), campo_perfil=None, saida=".jim/saida", prazo=1, transformer=None, auxiliares=None, contrato_extra=None):
         pasta = TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
         raiz = Path(pasta.name)
@@ -37,6 +37,8 @@ class LoopTest(unittest.TestCase):
         contrato["arquivos"].extend(globs)
         if controles is not None:
             contrato["criterios"]["dobro"]["controles_negativos"] = controles
+        if contrato_extra is not None:
+            contrato["criterios"].update(contrato_extra)
         preparar(raiz, contrato)
         (raiz / "meta.txt").write_text("Dobrar a entrada.")
         stub = str(Path(__file__).with_name("agente_stub.py"))
@@ -53,6 +55,17 @@ class LoopTest(unittest.TestCase):
         (raiz / "agentes.json").write_bytes(agentes.json_linha(config))
         hc = _core.sha256_hex((raiz / "jim.json").read_bytes())
         opcoes = ("--controle", controle) if controle else ()
+        if transformer is not None:
+            opcoes += ("--transformer", str(transformer))
+        if auxiliares is not None:
+            specs = []
+            for i, (script, spec) in enumerate(auxiliares):
+                nome = f"auxiliar-{i}.sonda"
+                (raiz / nome).write_text(script, encoding="utf-8")
+                specs.append({"id": f"aux{i}", "criterio": "dobro", "indice": 1,
+                              "script": nome, "esperado": {"valor": 4}, "timeout_s": 2, **spec})
+            (raiz / "auxiliares.json").write_bytes(agentes.json_linha({"esquema": "jim-sondas/1", "sondas": specs}))
+            opcoes += ("--sondas-auxiliares", "auxiliares.json")
         with patch.dict(os.environ, {"JIM_MODO": construtor, "JIM_MODO_JUIZ": juiz,
                                      "FAKE_SECRET": "segredo-de-teste", "HOME": "/home/stub",
                                      "JIM_SAIDA": str(raiz / saida)}):

@@ -78,6 +78,53 @@ jim loop --agentes jim-agentes.json --meta meta.txt --contrato jim.json \
 O loop fixa a meta e o contrato. O construtor edita uma cópia por rodada e recebe
 os motivos de `FAIL` ou `UNKNOWN`. Em `UNPROVEN`, de um a três juízes cegos comparam
 o candidato e o controle negativo em A/B, sem elevar o veredito.
+#### Transformer 2.0 (experimental, opt-in)
+
+Use `--transformer 2` para preservar a melhor árvore admitida e
+medir progresso por estados dos gates, em vez do saldo de tamanho
+das críticas. A primeira revisão conclusiva cria o checkpoint.
+Revisões seguintes exigem ganho verificável sem regressão; o
+resultado inclui a última tentativa e o checkpoint separadamente.
+A versão 1 continua padrão. O orçamento da v2 é de 1 a 20 rodadas,
+com padrão 4.
+
+Opcionalmente, congele sondas independentes antes do loop em
+`sondas.json`:
+
+```json
+{
+  "esquema": "jim-sondas/1",
+  "sondas": [
+    {
+      "id": "contraexemplo",
+      "criterio": "dobro",
+      "indice": 1,
+      "script": "auxiliar.py",
+      "esperado": {"dobro": 4},
+      "timeout_s": 10
+    }
+  ]
+}
+```
+
+Acrescente `--sondas-auxiliares sondas.json` ao comando com
+`--transformer 2`. Use um script confiável, fora dos globs do
+artefato, e um controle negativo já previsto no contrato. A saída
+final deve ser um objeto JSON. São feitas duas execuções do
+candidato e duas do controle, em cópias separadas; o conteúdo e o
+hash do script ficam fixados na gênese. Não há sandbox de
+arquivos externos. O leitor compara os registros e recalcula
+a decisão, não reexecuta os instrumentos auxiliares.
+
+Críticas podem incluir uma evidência mínima: esperado, observado,
+reprodução e ID opcional de sonda, além do local e critério.
+A memória não desaparece quando um juiz se cala; uma contraprova
+reproduzida só é resolvida pelo teste vinculado em candidato
+admitido. Não se executam comandos sugeridos por juízes nem se
+altera o contrato entre rodadas. Não há reinício automático após
+uma regressão. O ganho de qualidade e custo com modelos reais
+ainda precisa de benchmark A/B.
+
 **`jim loop` nunca sai com 0.**
 
 Por padrão, `saida` é `.jim/loop/<id>/`. Para reproduzir a última rodada, use o
