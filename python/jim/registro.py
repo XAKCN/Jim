@@ -40,9 +40,12 @@ def caminho_trava(caminho):
 
 @contextmanager
 def preparar_evento(caminho, evento, ancora=None):
+    """Aceita o evento ou uma função que o deriva dos bytes lidos sob o lock."""
     caminho.parent.mkdir(parents=True, exist_ok=True)
     with bloquear(caminho_trava(caminho)):
         dados = ler(caminho)
+        if callable(evento):
+            evento = evento(dados)
         proxima = (_core.proxima_linha(dados, evento) if ancora is None
                    else _core.proxima_linha(dados, evento, ancora))
         yield proxima["ancora"]

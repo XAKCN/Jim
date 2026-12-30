@@ -151,7 +151,7 @@ def _rodar_loop(args, raiz):
                 with copiar(editavel, inventario, pasta / "artefato") as (artefato, _):
                     pass
         fixado = artefato / ".jim/contrato.json"
-        gravar_atomico(fixado, dados)
+        gravar_atomico(fixado, dados, sincronizar=False)
         try:
             prova = provar(artefato, fixado, pasta / "fecho.json", cadeia, ancora=ancora, contrato_fixado=dados,
                            loop={"rodada": rodada, "contrato_sha256": hc, "arquivos": inventario, "construtor": autor})
@@ -161,8 +161,14 @@ def _rodar_loop(args, raiz):
         observados = []
         if prova["veredito"] == "UNPROVEN":
             observados = agentes.julgar_lote(juizes, inicio, artefato, inventario, controles[indice - 1])
-        revisao = _core.preparar_revisao(registro.ler(cadeia), observados)
-        with registro.preparar_evento(cadeia, revisao, prova["ancora_cadeia"]) as ancora:
+        revisao = None
+
+        def preparar_revisao(dados_cadeia):
+            nonlocal revisao
+            revisao = _core.preparar_revisao(dados_cadeia, observados)
+            return revisao
+
+        with registro.preparar_evento(cadeia, preparar_revisao, prova["ancora_cadeia"]) as ancora:
             pass
         progresso = revisao["progresso"]
         if not progresso["continua"]:

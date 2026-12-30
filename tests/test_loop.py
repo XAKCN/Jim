@@ -405,6 +405,59 @@ class LoopTest(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "linux" and Path("/proc/thread-self/children").is_file(),
                          "exige lista de filhos do /proc no Linux")
+    def test_excecao_cancela_juiz_em_execucao_e_recolhe_descendente(self):
+        juiz = dedent("""
+            import os, subprocess, sys
+            from pathlib import Path
+            from time import sleep
+
+            filho = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"],
+                                     start_new_session=True)
+            marcador = Path(sys.argv[1])
+            temporario = marcador.with_suffix(".tmp")
+            temporario.write_text(f"{os.getpid()} {filho.pid}")
+            temporario.replace(marcador)
+            sleep(30)
+        """)
+        lote = dedent("""
+            import sys
+            from pathlib import Path
+            from time import monotonic, sleep
+            from jim import agentes
+
+            agentes.proteger_loop()
+            marcador = Path(sys.argv[1])
+            perfil = {"argv": [sys.executable, "-c", sys.argv[2], str(marcador)], "prazo_s": 20, "env": []}
+            falha = RuntimeError("falha no outro juiz")
+
+            def julgar(numero, *_args, cancelar, pasta_lote):
+                if numero == 1:
+                    return agentes.lancar(perfil, marcador.parent, marcador.parent,
+                                          cancelar=cancelar, pasta_lote=pasta_lote)
+                limite = monotonic() + 5
+                while not marcador.exists():
+                    assert monotonic() < limite, "irmão não iniciou"
+                    sleep(0.01)
+                raise falha
+
+            agentes.julgar = julgar
+            try:
+                agentes.julgar_lote([0, 1], {}, None, {}, {"dados": "novo"})
+            except RuntimeError as erro:
+                assert erro is falha
+                for pid in marcador.read_text().split():
+                    assert not Path("/proc", pid).exists(), f"processo {pid} ainda existe"
+            else:
+                raise AssertionError("a falha não propagou")
+        """)
+        with TemporaryDirectory() as pasta:
+            marcador = Path(pasta) / "pids"
+            processo = subprocess.run([sys.executable, "-B", "-c", lote, str(marcador), juiz],
+                                       capture_output=True, encoding="utf-8", timeout=10)
+        self.assertEqual(processo.returncode, 0, processo.stderr)
+
+    @unittest.skipUnless(sys.platform == "linux" and Path("/proc/thread-self/children").is_file(),
+                         "exige lista de filhos do /proc no Linux")
     def test_sinais_interrompem_lote_e_recolhem_descendentes(self):
         for sinal in (signal.SIGTERM, signal.SIGHUP):
             with self.subTest(sinal=sinal.name), TemporaryDirectory() as pasta:
@@ -502,8 +555,10 @@ class LoopTest(unittest.TestCase):
                     return dados
 
                 with patch.object(Path, "iterdir", listar_principal_primeiro), \
-                        patch.object(Path, "read_bytes", ler_com_saida):
+                        patch.object(Path, "read_bytes", ler_com_saida), \
+                        patch.object(agentes, "sleep", wraps=sleep) as pausa:
                     self.assertEqual(agentes.listar_filhos(), {filho_principal.pid, filho.pid})
+                    pausa.assert_called()
 
     @unittest.skipUnless(sys.platform == "linux" and Path("/proc/thread-self/children").is_file(),
                          "exige lista de filhos do /proc no Linux")

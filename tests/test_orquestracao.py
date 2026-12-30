@@ -1,6 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
+import errno
 import hashlib
+import os
 from pathlib import Path
+import stat
 from tempfile import TemporaryDirectory
+from threading import Barrier
 import unittest
 from unittest.mock import call, patch
 
@@ -99,6 +104,96 @@ class OrquestracaoTest(unittest.TestCase):
                 with registro.preparar_evento(cadeia, {"tipo": "teste"}):
                     self.fail("a cadeia recusada liberou a gravação do fecho")
         self.assertEqual(cadeia.read_bytes(), b"anterior\n")
+
+    def test_append_preserva_bytes_e_ancoras_da_reescrita(self):
+        cadeia = self.raiz / "nova" / "cadeia.jsonl"
+        esperado, ancora = b"", None
+        for indice in range(4):
+            evento = {"tipo": "teste", "índice": indice}
+            proxima = _core.proxima_linha(esperado, evento, ancora)
+            with registro.preparar_evento(cadeia, evento, ancora) as ancora:
+                self.assertEqual(registro.ler(cadeia), esperado)
+            esperado += proxima["linha"]
+            self.assertEqual(cadeia.read_bytes(), esperado)
+            self.assertEqual(ancora, proxima["ancora"])
+        resultado = registro.verificar(cadeia, ancora)
+        self.assertTrue(resultado["integra"] and resultado["ancorada"])
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(cadeia.stat().st_mode), 0o600)
+
+    def test_excecao_no_corpo_nao_grava_evento(self):
+        cadeia = self.raiz / "cadeia.jsonl"
+        evento = {"tipo": "teste"}
+        for existente in (False, True):
+            with self.subTest(existente=existente):
+                if existente:
+                    cadeia.write_bytes(_core.proxima_linha(b"", evento)["linha"])
+                antes = registro.ler(cadeia)
+                with self.assertRaisesRegex(RuntimeError, "fecho indisponível"):
+                    with registro.preparar_evento(cadeia, evento):
+                        raise RuntimeError("fecho indisponível")
+                self.assertEqual(cadeia.exists(), existente)
+                self.assertEqual(registro.ler(cadeia), antes)
+
+    def test_publicacoes_concorrentes_derivam_eventos_sob_lock(self):
+        cadeia = self.raiz / "cadeia.jsonl"
+        largada = Barrier(4, timeout=5)
+
+        def gravar(numero):
+            largada.wait()
+            for indice in range(5):
+                def evento(dados):
+                    return {"escritor": numero, "indice": indice, "anteriores": dados.count(b"\n")}
+
+                with registro.preparar_evento(cadeia, evento) as ancora:
+                    pass
+            return ancora
+
+        with patch.object(registro, "ler", wraps=registro.ler) as ler, ThreadPoolExecutor(4) as pool:
+            ancora = max(pool.map(gravar, range(4)), key=lambda a: a["n"])
+        eventos = _core.eventos_cadeia(cadeia.read_bytes(), ancora)
+        self.assertEqual(ler.call_count, 20)
+        self.assertEqual([evento["anteriores"] for evento in eventos], list(range(20)))
+        self.assertEqual({(e["escritor"], e["indice"]) for e in eventos},
+                         {(n, i) for n in range(4) for i in range(5)})
+
+    def test_falha_de_escrita_ou_fsync_preserva_cadeia_publicada(self):
+        cadeia = self.raiz / "cadeia.jsonl"
+        evento = {"tipo": "teste"}
+        with registro.preparar_evento(cadeia, evento) as ancora_anterior:
+            pass
+        anterior = cadeia.read_bytes()
+        abrir_temporario = arquivos.NamedTemporaryFile
+
+        def temporario_com_falha(*args, **kwargs):
+            arquivo = abrir_temporario(*args, **kwargs)
+            escrever = arquivo.write
+
+            def escrita_parcial(dados):
+                escrever(dados[:10])
+                arquivo.flush()
+                self.assertEqual(cadeia.read_bytes(), anterior)
+                raise OSError(errno.EIO, "falha após escrita parcial")
+
+            arquivo.write = escrita_parcial
+            return arquivo
+
+        falhas = (
+            (patch.object(arquivos, "NamedTemporaryFile", temporario_com_falha), errno.EIO),
+            (patch.object(os, "fsync", side_effect=OSError(errno.ENOSPC, "disco cheio")), errno.ENOSPC),
+        )
+        for falha, codigo in falhas:
+            with self.subTest(codigo=codigo), falha:
+                with self.assertRaises(OSError) as capturado:
+                    with registro.preparar_evento(cadeia, evento, ancora_anterior):
+                        pass
+                self.assertEqual(capturado.exception.errno, codigo)
+                self.assertEqual(cadeia.read_bytes(), anterior)
+        with patch.object(os, "fsync", wraps=os.fsync) as sincronizar:
+            with registro.preparar_evento(cadeia, evento, ancora_anterior) as ancora:
+                pass
+            sincronizar.assert_called_once()
+        self.assertTrue(registro.verificar(cadeia, ancora)["ancorada"])
 
     def test_provar_entrega_observacoes_e_preserva_saida_do_nucleo(self):
         contrato = self.raiz / "jim.json"
