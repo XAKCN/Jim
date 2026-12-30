@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from copy import deepcopy
 from functools import partial
+import json
 import os
 from pathlib import Path
 import signal
@@ -14,7 +15,7 @@ from threading import Barrier, Event, get_native_id
 import unittest
 from unittest.mock import patch
 
-from jim import _core, agentes
+from jim import _core, agentes, apresentacao
 from tests.candidato import CONTRATO, SONDA, preparar
 from tests.test_cli import chamar
 
@@ -29,7 +30,7 @@ INICIAR_COM_SINAIS_PADRAO = (
 
 class LoopTest(unittest.TestCase):
     def rodar(self, construtor="normal", juiz="normal", n=1, orcamento=4, controles=None, controle=None,
-              *, env=(), env_juiz=(), codigo=None, globs=(), campo_perfil=None, saida=".jim/saida", prazo=1):
+              *, env=(), env_juiz=(), codigo=None, globs=(), campo_perfil=None, saida=".jim/saida", prazo=1, transformer=None, auxiliares=None, contrato_extra=None, contrato_ordem_original=False):
         pasta = TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
         raiz = Path(pasta.name)
@@ -37,7 +38,11 @@ class LoopTest(unittest.TestCase):
         contrato["arquivos"].extend(globs)
         if controles is not None:
             contrato["criterios"]["dobro"]["controles_negativos"] = controles
+        if contrato_extra is not None:
+            contrato["criterios"].update(contrato_extra)
         preparar(raiz, contrato)
+        if contrato_ordem_original:
+            (raiz / "jim.json").write_text(json.dumps(contrato, ensure_ascii=False) + "\n", encoding="utf-8")
         (raiz / "meta.txt").write_text("Dobrar a entrada.")
         stub = str(Path(__file__).with_name("agente_stub.py"))
         perfil = {"argv": [sys.executable, stub, "{entrada}"], "prazo_s": prazo}
@@ -53,6 +58,17 @@ class LoopTest(unittest.TestCase):
         (raiz / "agentes.json").write_bytes(agentes.json_linha(config))
         hc = _core.sha256_hex((raiz / "jim.json").read_bytes())
         opcoes = ("--controle", controle) if controle else ()
+        if transformer is not None:
+            opcoes += ("--transformer", str(transformer))
+        if auxiliares is not None:
+            specs = []
+            for i, (script, spec) in enumerate(auxiliares):
+                nome = f"auxiliar-{i}.sonda"
+                (raiz / nome).write_text(script, encoding="utf-8")
+                specs.append({"id": f"aux{i}", "criterio": "dobro", "indice": 1,
+                              "script": nome, "esperado": {"valor": 4}, "timeout_s": 2, **spec})
+            (raiz / "auxiliares.json").write_bytes(agentes.json_linha({"esquema": "jim-sondas/1", "sondas": specs}))
+            opcoes += ("--sondas-auxiliares", "auxiliares.json")
         with patch.dict(os.environ, {"JIM_MODO": construtor, "JIM_MODO_JUIZ": juiz,
                                      "FAKE_SECRET": "segredo-de-teste", "HOME": "/home/stub",
                                      "JIM_SAIDA": str(raiz / saida)}):
@@ -73,15 +89,33 @@ class LoopTest(unittest.TestCase):
         eventos = _core.eventos_cadeia(dados, resultado["ancora_cadeia"])
         return resultado, eventos, dados
 
+    def conferir_feedback(self, fim, revisao, fecho, criticas):
+        pasta = Path(fim["saida"])
+        rodada = fecho["loop"]["rodada"]
+        recebido = (pasta / f"criticas-{rodada}.json").read_bytes()
+        pacote = _core.json_estrito((pasta / f"pacote-{rodada}.json").read_bytes())
+        apresentado = apresentacao.expandir_campo(
+            _core.json_estrito(pacote["criticas.json"].encode()), ("criticas",))
+        esperado = {"rodada": rodada - 1, "fecho_sha256": revisao["fecho_sha256"], "criticas": criticas}
+        self.assertEqual(recebido, agentes.json_linha(esperado))
+        self.assertEqual(apresentado, esperado)
+        self.assertEqual(fecho["loop"]["construtor"]["criticas_recebidas_sha256"], _core.sha256_hex(recebido))
+        completa = dict(esperado, criticas=revisao["criticas"])
+        self.assertEqual(revisao["devolucao_sha256"], _core.sha256_hex(agentes.json_linha(completa)))
+        self.assertNotEqual(revisao["devolucao_sha256"], _core.sha256_hex(recebido))
+        return recebido, pacote
+
     def test_b5_1_sigchld_ignorado_preserva_falha_do_construtor(self):
         with patch(f"{__name__}.chamar", partial(chamar, ignorar_sigchld=True)):
             processo = self.rodar("exit_1", codigo=4)
         self.assertIn("J-L3: falha ao executar o construtor", processo.stderr)
 
     def test_falha_devolve_e_reprova_com_contrato_fixado(self):
-        fim, (inicio, falha, revisao, fecho, ultima), _ = self.rodar("falha", n=3, codigo=3)
+        fim, (inicio, falha, revisao, fecho, ultima), _ = self.rodar("falha", n=3, env=("JIM_SAIDA",), codigo=3)
         self.assertEqual((falha["veredito"], revisao["juizes"], revisao["progresso"]["saldo"]), ("FAIL", [], 3))
-        self.assertEqual(fecho["loop"]["construtor"]["criticas_recebidas_sha256"], revisao["devolucao_sha256"])
+        self.conferir_feedback(fim, revisao, fecho, [
+            {k: v for k, v in critica.items() if k != "papel"} for critica in revisao["criticas"]
+        ])
         self.assertEqual((fim["rodada"], fim["motivo"], ultima["progresso"]["ganho"]), (2, "sem_bloqueio", 3))
         self.assertEqual(len({j["id"] for j in ultima["juizes"]}), 3)
         rodada = Path(fim["saida"]) / "rodadas"
@@ -106,7 +140,7 @@ class LoopTest(unittest.TestCase):
 
     def test_controle_alterado_sem_rejeicao_devolve_unknown(self):
         fim, (inicio, prova, revisao, segunda, ultima), _ = self.rodar(
-            "gate_unknown", controles=[{"valor.txt": "02\n"}], codigo=2)
+            "gate_unknown", controles=[{"valor.txt": "02\n"}], env=("JIM_SAIDA",), codigo=2)
         fecho = _core.json_estrito((Path(fim["saida"]) / "rodadas/1/fecho.json").read_bytes())
         controle, = fecho["execucoes"][0]["controles_negativos"]
         self.assertTrue(controle["alterado"])
@@ -115,8 +149,90 @@ class LoopTest(unittest.TestCase):
         critica, = revisao["criticas"]
         self.assertEqual(critica["porque"], fecho["gate"]["criterios"]["dobro"]["motivo"])
         self.assertEqual((critica["criterio"], critica["bloqueante"], critica["tamanho"]), ("dobro", True, 3))
-        self.assertEqual(segunda["loop"]["construtor"]["criticas_recebidas_sha256"], revisao["devolucao_sha256"])
+        self.conferir_feedback(fim, revisao, segunda, [{k: v for k, v in critica.items() if k != "papel"}])
         self.assertEqual((fim["rodada"], fim["motivo"]), (2, "sem_ganho"))
+
+    def test_cadeia_v1_historica_permanece_verificavel(self):
+        fim, eventos, _ = self.rodar("falha", codigo=3)
+        self.assertEqual(eventos[0]["esquema"], "jim-loop/1.1")
+        eventos = deepcopy(eventos)
+        inicio, primeiro, revisao, segundo, ultima = eventos
+        inicio["esquema"] = "jim-loop/1"
+        completo = revisao["devolucao_sha256"]
+        autor = segundo["loop"]["construtor"]
+        autor["criticas_recebidas_sha256"] = completo
+        manifesto = {
+            "entrada.json": _core.sha256_hex(agentes.json_linha({"meta": inicio["meta"], "rodada": 2})),
+            "contrato.json": inicio["contrato_sha256"],
+            "criticas.json": completo,
+            **{f"artefato/{p}": h for p, h in primeiro["loop"]["arquivos"].items()},
+        }
+        autor["entrada_sha256"] = _core.sha256_hex(_core.json_canonico(manifesto))
+        dados = b""
+        ancora = {"n": 0, "cabeca": _core.GENESE}
+        for evento in eventos:
+            linha = _core.proxima_linha(dados, evento, ancora)
+            dados += linha["linha"]
+            ancora = linha["ancora"]
+        self.assertTrue(_core.verificar_cadeia(dados, ancora, loop=True)["integra"])
+
+    def test_feedback_enxuto_ignora_identidade_e_texto_cortado(self):
+        limite = "🐍" * 200
+        longa = "é" * 200
+        combinada = "e\u0301" * 100
+        motivos_a = ["Z  detalhe \nmais\nlinhas", limite, "C  motivo \t\r\nsegunda", "Mesmo\ntexto A", "fim\n"]
+        motivos_b = ["A início\noutra linha", longa + "🔍", "D \nsegunda", "Mesmo\ntexto B", combinada + "\r\nde novo"]
+        esperados = [
+            ("A início…", "Z  detalhe …"), (longa + "…", limite), ("C  motivo \t…", "D …"),
+            ("Mesmo…", "Mesmo…"), (combinada + "…", "fim…"),
+        ]
+        criticas = [
+            {"lado": "real", "criterio": "dobro", "local": {"arquivo": "sonda.py", "linha": 1},
+             "bloqueante": True, "tamanho": 3, "indice": indice, "porque": porque}
+            for indice, par in enumerate(esperados, 1) for porque in par
+        ]
+        motivos_novos = [motivo.split("\n", 1)[0] + "\nredação diferente" if "\n" in motivo else motivo
+                         for motivo in motivos_a]
+        motivos_b_novos = motivos_b.copy()
+        motivos_b_novos[1] = longa + "a"
+        anterior = None
+        for variante, motivos, campo_perfil in (
+            ("original", {"papel0": motivos_a, "papel1": motivos_b}, None),
+            ("redação", {"papel0": motivos_novos, "papel1": motivos_b_novos}, None),
+            ("papel", {"z-papel": motivos_a, "papel1": motivos_b}, ("juiz", "papel", "z-papel")),
+            ("perfil", {"papel0": motivos_a, "papel1": motivos_b}, ("juiz", "perfil", "outro-perfil")),
+        ):
+            with self.subTest(variante=variante):
+                with patch.dict(os.environ, {"JIM_MOTIVOS": agentes.json_linha(motivos).decode()}), \
+                        patch(f"{__name__}.chamar", partial(chamar, relogio_fixo=True)):
+                    fim, (_, _, revisao, fecho, ultima), _ = self.rodar(
+                        "feedback", "feedback", n=2, env=("JIM_SAIDA",), env_juiz=("JIM_MOTIVOS",), codigo=3,
+                        campo_perfil=campo_perfil,
+                    )
+                self.assertEqual((fim["rodada"], fim["motivo"], fim["veredito"]), (2, "sem_bloqueio", "UNPROVEN"))
+                self.assertEqual((revisao["progresso"]["saldo"], ultima["progresso"]["ganho"]), (3, 3))
+                self.assertEqual([(c["papel"], c["porque"]) for c in revisao["criticas"]],
+                                 [(p, m) for p in sorted(motivos) for m in motivos[p]])
+                recebido, pacote = self.conferir_feedback(fim, revisao, fecho, criticas)
+                for juiz in revisao["juizes"]:
+                    for k in ("id", "papel", "perfil"):
+                        self.assertNotIn(juiz[k].encode(), recebido)
+                        self.assertTrue(all(juiz[k] not in documento for documento in pacote.values()))
+                if anterior is not None:
+                    self.assertEqual((recebido, pacote), anterior)
+                anterior = (recebido, pacote)
+
+        pasta = Path(fim["saida"])
+        ancora = fim["ancora_cadeia"]
+        proc = chamar("cadeia", "verificar", str(pasta / "cadeia.jsonl"), "--loop", "--ancora",
+                      f"{ancora['n']}:{ancora['cabeca']}")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        rodada = pasta / "rodadas/2"
+        proc = chamar("verificar", "--fecho", str(rodada / "fecho.json"), "--contrato", ".jim/contrato.json",
+                      "--contrato-sha256", revisao["contrato_sha256"], "--ancora", fim["fecho_sha256"],
+                      raiz=rodada / "artefato")
+        self.assertEqual(proc.returncode, 3, proc.stderr)
+        self.assertEqual(_core.json_estrito(proc.stdout.encode())["veredito"], "UNPROVEN")
 
     def test_prova_usa_bytes_fixados_apos_sonda_trocar_contrato(self):
         fim, eventos, _ = self.rodar("troca_contrato", env=("JIM_SAIDA",), codigo=3)
@@ -259,20 +375,21 @@ class LoopTest(unittest.TestCase):
         self.assertEqual(eventos[-1]["criticas"][0]["local"], {"ponteiro": "/criterios/dobro/esperado/dobro"})
 
     def test_parada_e_criticas_ordenadas(self):
-        for construtor, juiz, orcamento, motivo, saldo, ganho in (
-            ("normal", "bloqueio", 1, "orcamento", 3, None),
-            ("normal", "bloqueio", 4, "sem_ganho", 3, 0),
-            ("inédito", "bloqueio", 4, "sem_ganho", 3, 0),
-            ("melhora", "melhora", 4, "sem_bloqueio", 0, 3),
-            ("normal", "veto", 1, "orcamento", 3, None),
-            ("normal", "misto", 1, "orcamento", 3, None),
-            ("normal", "misto", 4, "revisao_inconclusiva", 3, None),
+        for construtor, juiz, orcamento, rodadas, motivo, veredito, saldo, ganho in (
+            ("normal", "bloqueio", 1, 1, "orcamento", "UNKNOWN", 3, None),
+            ("normal", "bloqueio", 4, 2, "sem_ganho", "UNKNOWN", 3, 0),
+            ("inédito", "bloqueio", 4, 2, "sem_ganho", "UNKNOWN", 3, 0),
+            ("melhora", "melhora", 4, 2, "sem_bloqueio", "UNPROVEN", 0, 3),
+            ("normal", "veto", 1, 1, "orcamento", "UNKNOWN", 3, None),
+            ("normal", "misto", 1, 1, "orcamento", "UNKNOWN", 3, None),
+            ("normal", "misto", 4, 1, "revisao_inconclusiva", "UNKNOWN", 3, None),
         ):
             with self.subTest(construtor=construtor, juiz=juiz, motivo=motivo):
                 n = {"misto": 2, "melhora": 3}.get(juiz, 1)
                 fim, eventos, _ = self.rodar(construtor, juiz, n=n, orcamento=orcamento)
                 p = eventos[-1]["progresso"]
-                self.assertEqual((fim["motivo"], p["saldo"], p["ganho"]), (motivo, saldo, ganho))
+                self.assertEqual((fim["rodada"], fim["motivo"], fim["veredito"], p["saldo"], p["ganho"]),
+                                 (rodadas, motivo, veredito, saldo, ganho))
 
     def test_recusas_e_controle_identico(self):
         for modo in ("pass", "duplicado", "resumo", "timeout", "grande"):
@@ -838,6 +955,14 @@ if valor == 2:
 
     def test_recusa_cadeia_refeita_e_append(self):
         _, eventos, dados = self.rodar("melhora", "melhora", n=3)
+        inicio, primeiro_fecho, revisao = eventos[:3]
+        hash_completo = revisao["devolucao_sha256"]
+        manifesto_com_feedback_completo = {
+            "entrada.json": _core.sha256_hex(agentes.json_linha({"meta": inicio["meta"], "rodada": 2})),
+            "contrato.json": inicio["contrato_sha256"],
+            "criticas.json": hash_completo,
+            **{f"artefato/{p}": h for p, h in primeiro_fecho["loop"]["arquivos"].items()},
+        }
         linhas = dados.splitlines(keepends=True)
         for indice, evento in enumerate(eventos):
             with self.assertRaisesRegex(_core.EntradaInvalida, "âncora anterior"):
@@ -850,6 +975,9 @@ if valor == 2:
             (2, "revisao", "criticas", [], "J-L6"),
             (2, "revisao", "progresso", {}, "J-L7"),
             (3, "autor", "criticas_recebidas_sha256", None, "J-L6"),
+            (3, "autor", "criticas_recebidas_sha256", hash_completo, "J-L6"),
+            (3, "autor", "entrada_sha256",
+             _core.sha256_hex(_core.json_canonico(manifesto_com_feedback_completo)), "J-L4"),
         ):
             with self.subTest(chave=chave):
                 evento = deepcopy(eventos[indice])

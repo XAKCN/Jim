@@ -86,6 +86,46 @@ def json_linha(valor):
     return _core.json_canonico(valor) + b"\n"
 
 
+def feedback_enxuto(revisao):
+    """Serializa a projeção C0-16 validada por feedback_enxuto em src/cadeia.rs."""
+    completas = list(revisao["criticas"])
+    transformer = revisao.get("transformer")
+    if transformer is not None:
+        def generica(criterio, porque):
+            return {"lado": "real", "criterio": criterio,
+                    "local": {"ponteiro": "/criterios/" + escapar_ponteiro(criterio)},
+                    "bloqueante": True, "tamanho": 3, "indice": 0, "porque": porque}
+        for m in transformer["memoria"]:
+            c = m["critica"]
+            if all(k in c for k in ("lado", "criterio", "local", "bloqueante", "tamanho", "indice")):
+                completas.append(c)
+            else:
+                completas.append(generica(c["criterio"], "Critica anterior ainda nao resolvida."))
+        criterios = sorted({e["criterio"] for k, e in transformer["estados"].items()
+                            if k.startswith("sonda:") and e["resultado"] != "PASS"})
+        for criterio in criterios:
+            completas.append(generica(criterio, "Sonda de desenvolvimento nao aprovada; reavalie o criterio e preserve acertos."))
+    criticas = []
+    for critica in completas:
+        linha, lf, _ = critica["porque"].partition("\n")
+        linha = linha.removesuffix("\r")
+        enxuta = {k: critica[k] for k in ("lado", "criterio", "local", "bloqueante", "tamanho", "indice")}
+        enxuta["porque"] = linha[:200] + ("…" if lf or len(linha) > 200 else "")
+        criticas.append(enxuta)
+
+    criticas.sort(key=lambda c: (
+        c["lado"] != "real", not c["bloqueante"], -c["tamanho"], c["criterio"],
+        _core.json_canonico(c["local"]), _core.json_canonico(c),
+    ))
+    if transformer is not None:
+        unicas = {}
+        for c in criticas:
+            unicas.setdefault(_core.json_canonico(c), c)
+        criticas = list(unicas.values())
+    return json_linha({"rodada": revisao["rodada"], "fecho_sha256": revisao["fecho_sha256"],
+                       "criticas": criticas})
+
+
 def chaves(valor, nomes):
     return isinstance(valor, dict) and valor.keys() == set(nomes.split())
 
@@ -334,13 +374,18 @@ def ponteiro_existe(criterio, ponteiro):
     return True
 
 
-def resposta_valida(valor, lados, criterios):
+def resposta_valida(valor, lados, criterios, *, transformer=False):
     if not (chaves(valor, "escolha veredito criticas") and valor["escolha"] in ("A", "B", "empate")
             and valor["veredito"] in (None, "UNKNOWN") and isinstance(valor["criticas"], list)
             and len(valor["criticas"]) <= 32):
         return False
     for critica in valor["criticas"]:
-        if not (chaves(critica, "lado criterio local porque bloqueante tamanho")
+        if not ((chaves(critica, "lado criterio local porque bloqueante tamanho")
+                 or (transformer and chaves(critica, "lado criterio local porque bloqueante tamanho evidencia")
+                     and chaves(critica["evidencia"], "esperado observado reproducao sonda")
+                     and texto(critica["evidencia"]["reproducao"])
+                     and len(critica["evidencia"]["reproducao"].encode("utf-8")) <= 2000
+                     and (critica["evidencia"]["sonda"] is None or texto(critica["evidencia"]["sonda"]))))
                 and critica["lado"] in ("A", "B") and texto(critica["criterio"])
                 and critica["criterio"] in criterios
                 and texto(critica["porque"]) and len(critica["porque"].encode("utf-8")) <= 1000
@@ -423,7 +468,7 @@ def julgar(perfil, inicio, artefato, inventario, alteracoes, *, cancelar=None, p
                         dados = arquivo.read(LIMITE + 1)
                 resposta = _core.json_estrito(dados) if not erro and len(dados) <= LIMITE else None
                 # As críticas por linha se referem aos bytes do manifesto entregue ao juiz.
-                if not resposta_valida(resposta, lados, criterios) or medir(entrada, manifesto) != manifesto:
+                if not resposta_valida(resposta, lados, criterios, transformer=inicio.get("esquema") == "jim-loop/2") or medir(entrada, manifesto) != manifesto:
                     erro = erro or "protocolo"
             except (OSError, UnicodeError, _core.EntradaInvalida):
                 erro = erro or "protocolo"

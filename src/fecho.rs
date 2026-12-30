@@ -509,6 +509,22 @@ fn conferir_v5_v9(f: &Objeto, contrato_bytes: &[u8], hc_saida: &mut Option<Strin
     Ok(Conferido { c, hc, arquivos, gate: g })
 }
 
+/// Revalida integralmente um fecho registrado no loop; não produz PASS público.
+pub(crate) fn gate_do_fecho(
+    dados: &[u8], contrato: &[u8], atuais: &Inventario,
+) -> Result<Valor, String> {
+    let f = json_estrito(dados)?;
+    let mut canon = json_canonico(&f);
+    canon.push(b'\n');
+    if canon != dados { return Err("J-L2: fecho fora da forma canônica".into()); }
+    validar_formato_fecho(&f)?;
+    let fo = f.como_objeto().ok_or("J-L2: fecho inválido")?;
+    conferir_selo(fo).map_err(|(_, m)| m)?;
+    let conf = conferir_v5_v9(fo, contrato, &mut None, &mut None).map_err(|(_, m)| m)?;
+    if mapa(&conf.arquivos) != mapa(atuais) { return Err("J-L2: inventário diverge do fecho".into()); }
+    Ok(conf.gate.para_valor())
+}
+
 /// V11: gate recalculado ≠ PASS.
 fn conferir_v11(g: &SaidaGate) -> Result<(), Parada> {
     if g.veredito != Res::Pass {

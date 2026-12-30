@@ -142,7 +142,7 @@ O Jim descarta stdout e stderr dos agentes.
 
 **`jim cadeia verificar ARQ [--ancora N:HEX] [--loop]`** chama `verificar_cadeia`. Sai 0 se
 íntegra e ancorada, 3 se íntegra sem âncora e 1 nos demais casos. Com `--loop`, exige a gênese
-`jim-loop/1` e a revisão terminal. **`jim --version`** mostra `jim 0.1.0`.
+de loop reconhecida e a revisão terminal. **`jim --version`** mostra `jim 0.1.0`.
 
 **Códigos de saída de `jim provar` e `jim verificar`**: 0 PASS · 1 FAIL · 2 UNKNOWN · 3 UNPROVEN (J-N2 encerra antes do gate e sem JSON por hash externo do contrato divergente) · 4 erro (uso, I/O,
 `EntradaInvalida`, `NaoImplementado`, falha interna). Fora de J-N2, stdout tem só a linha JSON; diagnóstico vai
@@ -240,6 +240,8 @@ exigido dos dois lados (ver C0-11).
 | C0-13 | 2026-12-16 | Torna executável o ciclo de C0-12 via `jim loop`. Mantém C0-12 como histórico e C0-11 para PASS. Valida a régua no núcleo e preserva o leitor legado (§6.5). A revisão de manutenção segue `AGENTS.md`. |
 | C0-14 | 2026-12-16 | Revisão documental. §6 aponta o registro de ambiguidades para §8. O contrato detalhado dos adaptadores e as garantias e limites do loop no Linux ficam no §3 e no complemento de C0-13. O complemento descreve o ambiente das sondas conforme o executor. |
 | C0-15 | 2026-12-18 | Emenda os §§1, 2 e 4 para limitar ao Modo A (núcleo/CLI) a decisão de PASS sem modelo, o papel decisório do núcleo Rust e as regras da tabela sobre o significado e a emissão de PASS. No Modo B (chat web sem shell), revoga, no escopo do complemento abaixo, a vedação de PASS web e o congelamento de novas regras em prosa no `llms.txt` impostos por C0-10. O Modo A segue §§3–4 e C0-11. |
+| C0-16 | 2026-12-30 | Feedback enxuto ao construtor: sem papel, motivo em uma linha de até 200 pontos de código e “…” quando cortado. Cadeias novas usam jim-loop/1.1; jim-loop/1 permanece verificável com a devolução completa histórica. Veto, parada e PASS inalterados. |
+| C0-17 | 2026-12-30 | Transformer experimental opt-in: checkpoints, contraprovas de desenvolvimento congeladas, devolução mínima e avaliação final externa cega. Ver complemento abaixo. |
 
 Complemento de C0-13. No `jim loop`, FAIL ou UNKNOWN do fecho volta ao construtor com os motivos do gate.
 A primeira devolução com bloqueio pode iniciar outra rodada. A partir da segunda rodada,
@@ -304,3 +306,60 @@ emenda revoga tanto a vedação de PASS web quanto o congelamento de novas regra
   plural. No Modo A o agente não declara PASS nem aprovação manual no template, inclusive no
   anexo. O PASS público de terminal só sai por
   `jim verificar --reproduzir` fora do agente, nas condições do §3 e de C0-11.
+
+### C0-17 — Transformer 2.0 experimental
+
+Emenda opt-in somente para Modo A: `jim loop --transformer 2` usa
+`jim-loop/2`. Sem a flag, o algoritmo C0-13 continua padrão com a projeção C0-16. Cadeias históricas `jim-loop/1` continuam verificáveis; novas cadeias v1 usam `jim-loop/1.1`. A decisão de admissão e parada é exclusivamente Rust;
+o construtor e os juízes não podem alterar a régua, o contrato ou
+as sondas auxiliares fixadas na gênese. O orçamento padrão é quatro
+rodadas, com mínimo um e máximo vinte.
+
+O fecho canônico completo fica vinculado à árvore e à rodada. O
+núcleo recalcula o gate na validação de cada registro. Na primeira
+rodada admite uma linha de base quando a revisão é conclusiva;
+admissões seguintes exigem árvore inédita, pelo menos um estado
+verificado antes não aprovado que se tornou aprovado e nenhuma
+regressão de estado já aprovado. Juízes inválidos e controles
+idênticos tornam a revisão inconclusiva. A tentativa rejeitada não
+substitui o checkpoint. O resultado distingue a tentativa final e
+o checkpoint selecionado; ambos são reconferidos quando presentes.
+
+Sondas auxiliares opcionais são código Python confiável fornecido
+pelo operador, separado do artefato, com conteúdo e hash congelados.
+Não se executam comandos sugeridos pelos juízes. Duas execuções no
+candidato e duas no controle negativo, em cópias novas, devem
+concordar, preservar os arquivos rastreados e rejeitar um controle
+alterado. Sem todas essas condições o estado é inconclusivo. O
+testemunho de execução é observação registrada, não isolamento, nem
+prova de autenticidade de quem executou. O leitor da cadeia recalcula
+as decisões a partir das observações e não reexecuta as sondas.
+
+O 5W2H integral não é obrigatório: a crítica mantém localização,
+motivo e critério, com evidência opcional (esperado, observado,
+reprodução e ID de sonda). Uma crítica bloqueante real não some
+por silêncio na próxima rodada. Só um testemunho associado a uma
+sonda com contraprova reproduzida pode ser resolvido pelo sucesso
+da mesma sonda em candidato admitido. UNKNOWN explícito sem ficha
+também bloqueia. O loop para por inconclusão, regressão, repetição,
+ausência de ganho, ausência de bloqueios ou orçamento. Estratégias
+alternativas automáticas e síntese dinâmica de sondas ficam fora
+desta emenda; exigem avaliação separada. O loop nunca emite PASS
+público; C0-11 permanece íntegra.
+
+A projeção de feedback v2 é derivada no Rust e espelhada em Python:
+críticas atuais e memória bloqueante são projetadas como C0-16,
+omitindo papel, perfil, evidência estruturada, IDs de sondas, estados,
+valores esperado/observado e checkpoint. Para critérios com uma
+sonda de desenvolvimento não aprovada, apenas uma indicação genérica
+por critério é acrescentada. Texto livre dos juízes pode mencionar
+o que inferiram dos dados de desenvolvimento; não é canal de holdout.
+
+A avaliação final cega não é uma sonda de desenvolvimento e não entra
+em nenhuma gênese, régua, manifesto, feedback ou decisão do ciclo.
+O operador congela testes finais separados antes da execução e só
+os executa depois do término sobre uma cópia do candidato selecionado.
+O Jim não recebe arquivos nem resultado do holdout e não troca o
+checkpoint a partir desse resultado. Não há sandbox de caminhos
+externos; mantenha o holdout numa máquina/conta não acessível aos
+agentes ou use adaptador estritamente textual sem ferramentas.

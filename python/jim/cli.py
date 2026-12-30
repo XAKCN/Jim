@@ -113,6 +113,8 @@ def parser_cli():
     loop.add_argument("--raiz", type=Path, default=Path("."))
     loop.add_argument("--saida", type=Path)
     loop.add_argument("--orcamento-rodadas", type=positivo)
+    loop.add_argument("--transformer", choices=("1", "2"), default="1")
+    loop.add_argument("--sondas-auxiliares", type=Path)
     ajuda_cadeia = "Opera sobre a cadeia de registros."
     cadeia = comandos.add_parser("cadeia", help=ajuda_cadeia, description=ajuda_cadeia)
     subcomandos = cadeia.add_subparsers(required=True)

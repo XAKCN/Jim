@@ -39,21 +39,41 @@ if len(sys.argv) == 2:
         sys.exit(1)
     if modo == "falha":
         Path("valor.txt").write_text("8\n" if rodada == 1 else "2\n")
-    if modo == "gate_unknown" and rodada > 1:
+    if modo == "v2_aux":
+        Path("extra.txt").write_text("7" if rodada == 1 else "4")
+    if modo == "v2_parcial":
+        Path("extra.txt").write_text("7" if rodada == 1 else "4")
+        Path("extra2.txt").write_text("7" if rodada < 3 else "4")
+    if modo == "v2_regride":
+        Path("extra.txt").write_text("7" if rodada == 1 else "4")
+        if rodada > 1:
+            Path("valor.txt").write_text("8\n")
+    if rodada > 1:
+        recebido = (entrada / "criticas.json").read_bytes()
         feedback = apresentacao.expandir_campo(json.loads(pacote["criticas.json"]), ("criticas",))
-        critica, = feedback["criticas"]
-        assert critica["bloqueante"] and critica["porque"].startswith("R-2.9")
-    if modo in ("falha", "melhora") and rodada > 1:
-        feedback = apresentacao.expandir_campo(json.loads(pacote["criticas.json"]), ("criticas",))
-        assert feedback == json.loads((entrada / "criticas.json").read_bytes())
+        assert feedback == json.loads(recebido)
         assert feedback["rodada"] == rodada - 1
-        tamanhos = [c["tamanho"] for c in feedback["criticas"]]
-        n = len(tamanhos) // 3
-        assert tamanhos == ([3] if modo == "falha" else [3] * n + [1] * n + [2] * n)
-        assert all(c["lado"] in ("real", "controle") for c in feedback["criticas"])
-        if modo == "falha":
-            assert feedback["criticas"][0]["porque"].startswith("R-")
-    if modo in ("inédito", "melhora", "falha"):
+        assert set(feedback) == {"rodada", "fecho_sha256", "criticas"}
+        for critica in feedback["criticas"]:
+            assert set(critica) == {"lado", "criterio", "local", "porque", "bloqueante", "tamanho", "indice"}
+            assert "\n" not in critica["porque"] and len(critica["porque"].removesuffix("…")) <= 200
+            assert critica["lado"] in ("real", "controle")
+        if modo == "gate_unknown":
+            critica, = feedback["criticas"]
+            assert critica["bloqueante"] and critica["porque"].startswith("R-2.9")
+        if modo in ("falha", "melhora"):
+            tamanhos = [c["tamanho"] for c in feedback["criticas"]]
+            n = len(tamanhos) // 3
+            assert tamanhos == ([3] * len(tamanhos) if modo == "falha" else [3] * n + [1] * n + [2] * n)
+            if modo == "falha":
+                assert feedback["criticas"][0]["porque"].startswith("R-")
+        if modo in ("falha", "gate_unknown", "feedback", "v2_aux", "v2_parcial", "v2_regride") and "JIM_SAIDA" in os.environ:
+            pasta = Path(os.environ["JIM_SAIDA"])
+            (pasta / f"criticas-{rodada}.json").write_bytes(recebido)
+            (pasta / f"pacote-{rodada}.json").write_bytes(agentes.json_linha({
+                nome: dados.decode("utf-8") for nome, dados in pacote.items()
+            }))
+    if modo in ("inédito", "melhora", "falha", "feedback"):
         with Path("sonda.py").open("a") as arquivo:
             arquivo.write(f"\n# rodada {rodada}\n")
     if modo == "env":
@@ -155,6 +175,19 @@ if modo == "bloqueio" or modo == "melhora" and "# rodada 2" not in (entrada / re
     for lado, tamanho in ((controle, 2), (real, 1), (real, 3)):
         resposta["criticas"].append({"lado": lado, "criterio": "dobro", "local": {"arquivo": "sonda.py", "linha": 1},
                                      "porque": "Crítica do stub.", "bloqueante": True, "tamanho": tamanho})
+if modo == "v2_unknown":
+    resposta["veredito"] = "UNKNOWN"
+if modo in ("v2_evidencia", "v2_nao_verificada") and (entrada / real / "extra.txt").read_text() == "7":
+    resposta["criticas"].append({"lado": real, "criterio": "dobro", "local": {"arquivo":"extra.txt","linha":1},
+        "porque":"Valor auxiliar incorreto.", "bloqueante":True,"tamanho":3,
+        "evidencia":{"esperado":{"valor":4},"observado":{"valor":7},"reproducao":"ler extra.txt",
+                     "sonda":"aux0" if modo=="v2_evidencia" else None}})
+if modo == "feedback" and "# rodada 2" not in (entrada / real / "sonda.py").read_text():
+    papel = json.loads(regua)["papel"]
+    for porque in json.loads(os.environ["JIM_MOTIVOS"])[papel]:
+        resposta["criticas"].append({"lado": real, "criterio": "dobro", "local": {"arquivo": "sonda.py", "linha": 1},
+                                     "porque": porque, "bloqueante": True, "tamanho": 3})
+
 if modo == "veto":
     resposta["escolha"] = controle
 if modo == "pass":
